@@ -1,0 +1,9 @@
+# Copy to .github/dependabot.yml.
+# Dependabot proposes updates to the pinned workflow versions, including the Let reusable
+# workflows (nirvanacp/let).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
