@@ -83,3 +83,9 @@
 - Rules and journeys: Home, Profile tab, Messages, sign out.
 - Evidence and supersession: [screen helpers](../src/screen.ts), [Home](../src/screens/home.tsx), [app](../src/app.tsx). None superseded.
 
+## decision-0013: The launcher icon shows the site's favicon on the Nirvana gradient
+
+- Date and origin: 2026-12-04. The developer asked for every applet's icon to carry the site's own favicon (not the Nirvana mark) on a gradient like the Nirvana website's, or on white.
+- Choice and rationale: `shell.icon` is [assets/icon.png](../assets/icon.png), 512 × 512: Instagram's favicon (the glyph in its orange-to-purple gradient on a white tile), as a rounded tile with a soft shadow, centered on the website's ember gradient (`#e8ba5c`, `#d8673f` 45 %, `#a0322f` 75 %, `#4e1430`) running from the top left to the bottom right. The icon is opaque, so the accent no longer shows behind it. The gradient keeps the applets recognizable as one family; the favicon makes each one recognizable as its site. The mark is the site owner's trademark: before a public release, check that the store's and the owner's brand rules allow it.
+- Evidence and supersession: [icon](../assets/icon.png), [manifest](../applet.json). Supersedes earlier icon choices where they differ.
+

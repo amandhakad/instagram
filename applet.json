@@ -25,7 +25,8 @@
   ],
   "capabilities": {},
   "shell": {
-    "accent": "#e8503a"
+    "accent": "#e8503a",
+    "icon": "assets/icon.png"
   },
   "build": {
     "foreground": {

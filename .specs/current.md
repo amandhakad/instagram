@@ -38,7 +38,7 @@ Genesis adaptations:
 - The shell's menu button owns the top-right 44 dp corner. Top-right icons sit to its left.
 - The wireframes' back arrows call the router's Back.
 - The placeholder wordmark "frame" becomes the text "Instagram".
-- No Instagram logo artwork is copied. The applet has no launcher icon of its own yet.
+- The launcher icon is Instagram's favicon on the Nirvana gradient (decision-0013); no other Instagram artwork is copied.
 
 ### Feature map
 
