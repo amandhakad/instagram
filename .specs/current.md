@@ -13,7 +13,7 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Protocol | 2 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
 | SDK and tools | 0.1.0-alpha.1 |
-| Kit | 0.0.0 (see `factory/kit.json`) |
+| Kit | 0.2.0 (see `let/kit.json`) |
 | Applet version | 0.1.2 in `published/` (built with Genesis `f3f32cce9f2f`), not tagged yet |
 
 ## Product scope

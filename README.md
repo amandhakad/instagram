@@ -13,7 +13,7 @@ npm run build
 npx genesis-applet dev install . --device <serial>
 ```
 
-Genesis setup is described in [factory/guides/getting-started.md](factory/guides/getting-started.md).
+Genesis setup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md). Until the Let packages are on npm, install them from a Let checkout instead of the registry: in a workspace, `node ../let/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
 
 ## Known limits
 
