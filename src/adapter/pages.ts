@@ -99,13 +99,35 @@ const lastOf = (doc: Document, selector: string) => {
 };
 
 /**
- * Scrolls the page to its end, which makes Instagram load the next posts. A new last item is the
- * evidence; a page whose last item stays put has nothing more right now.
+ * Where `loadMore` scrolls: just past the last item, so it leaves the view, as does every item
+ * above it, and Instagram's loader below it comes in. Never the document's very end, where
+ * Instagram keeps autoplaying a video for nobody. Null (the end) when the page has no layout to
+ * measure or already stands past its last item.
+ */
+export function stepTo(doc: Document, selector: string): number | null {
+  const items = doc.querySelectorAll(selector);
+  const last = items[items.length - 1];
+  const view = doc.defaultView;
+  if (!last || !view || typeof last.getBoundingClientRect !== "function") return null;
+  const rect = last.getBoundingClientRect();
+  const height = view.innerHeight || 0;
+  const end = Math.max(0, (doc.scrollingElement?.scrollHeight ?? 0) - height);
+  if (!(rect.height > 0) || !(height > 0)) return null;
+  const below = Math.round(rect.bottom + view.scrollY);
+  // Already there, and nothing came: the end it is, as before.
+  if (view.scrollY >= below - 1) return null;
+  return Math.max(0, Math.min(below, end));
+}
+
+/**
+ * Scrolls the page past its last item, which makes Instagram load the next posts. A new last item
+ * is the evidence; a page whose last item stays put has nothing more right now.
  */
 export function loadMore(doc: Document, args?: Record<string, unknown>): CommandResult {
   const selector = args?.grid ? `main :is(${GRID})` : "main article";
   const before = lastOf(doc, selector);
-  return { steps: [{ op: "scroll", to: "end" }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
+  const y = stepTo(doc, selector);
+  return { steps: [{ op: "scroll", to: y === null ? "end" : { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
 }
 
 /** Opens a story from the tray; the story viewer is the website's (decision-0006). */

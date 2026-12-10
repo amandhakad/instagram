@@ -28,6 +28,7 @@ import {
 import { answer } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { quietVideos } from "./quiet.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -57,6 +58,8 @@ export function startPage(page: PageRuntime) {
   // Not `media`: Instagram's player fetches a cancelled video segment again at once, without end,
   // which kept a core busy in the app and one in the page while the applet sat idle.
   page.net.block({ types: ["image", "font"] });
+  // Nor do its videos play for nobody: they stop unless the person started them on the website.
+  quietVideos(page.document);
   const handles = new Map<string, FeedHandle>();
   const handle = (name: string, key?: string) => {
     const id = key === undefined ? name : `${name}\u0000${key}`;
