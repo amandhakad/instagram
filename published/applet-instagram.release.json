@@ -2,37 +2,36 @@
   "releaseFormat": 1,
   "appletId": "instagram",
   "name": "Instagram",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "bundle": {
     "file": "applet-instagram.bundle.json",
-    "sha256": "1de7aa2e8b89be5736d57c460b0aca15c927a534fffb139a25e508e5aa89d324",
-    "size": 429307
+    "sha256": "1576cdc95bbf53c6649d62346c726ed5cb1d0789a8346e28a126996b338a4723",
+    "size": 659920
   },
   "compat": {
     "manifestSchema": 6,
     "bundleFormat": 3,
     "protocol": 2,
     "adapterApi": 1,
-    "sdk": "0.0.0",
-    "tools": "0.0.0",
-    "builtAt": "2026-11-18T18:23:32Z"
+    "sdk": "0.4.0",
+    "tools": "0.4.0",
+    "builtAt": "2026-12-10T22:57:37Z"
   },
   "origins": [
     "https://www.instagram.com"
   ],
   "capabilities": {
-    "storage": false,
+    "storage": true,
     "services": []
   },
   "toolchain": {
-    "genesisCommit": "88bfab3595ef7675405676b53730b42fd58fc785",
     "node": "24.15.0",
-    "tools": "0.0.0",
-    "sdk": "0.0.0"
+    "tools": "0.4.0",
+    "sdk": "0.4.0"
   },
   "home": {
-    "fullName": "nirvanacp/applets",
-    "path": "instagram"
+    "fullName": "nirvana-applets/instagram",
+    "path": "."
   },
-  "builtAt": "2026-11-18T18:23:32Z"
+  "builtAt": "2026-12-10T22:57:37Z"
 }
