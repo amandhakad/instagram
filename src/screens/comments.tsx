@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter, VirtualList } from "@nirvanacp/sdk/react";
+import { useRouterActions, VirtualList } from "@nirvanacp/sdk/react";
 import { profileUrl, type CommentView } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { Avatar, Icon, InlineError, LoadError, Notice, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
@@ -59,7 +59,7 @@ const commentText = (comment: CommentView | null | undefined) => comment ? flat(
  */
 function Composer({ code, context, disabled, matches }: { code: string; context: string; disabled: boolean; matches: (text: string) => number }) {
   const { actions, known } = useData();
-  const router = useRouter();
+  const router = useRouterActions();
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useRouter, useScreen, useScreenActive } from "@nirvanacp/sdk/react";
+import { useRouterActions, useScreen, useScreenActive } from "@nirvanacp/sdk/react";
 import { videoUrl, type MediaItem } from "../model";
 import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
@@ -16,7 +16,7 @@ const DOUBLE_TAP_MS = 300;
  */
 export function MediaScreen() {
   const screen = useScreen();
-  const { back } = useRouter();
+  const { back } = useRouterActions();
   const context = useScreenContext();
   const code = screen?.params.code ?? "";
   const post = useData().known.post(code);

@@ -1,4 +1,4 @@
-import { useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
@@ -21,7 +21,7 @@ const SECTIONS = [
  * grids. Until the page answers, the name and picture seen with a post or in a list draw at once.
  */
 export function ProfileScreen() {
-  const { navigate } = useRouter();
+  const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("profile");
   const { known } = useData();
   const header = useFeed<never, ProfileHeader>(FEEDS.profile, key(FEEDS.profile), context);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useGenesis, useRouter, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "@nirvanacp/sdk/react";
+import { useGenesis, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "@nirvanacp/sdk/react";
 import type { FeedSnapshot } from "./data/index.ts";
 import { ROUTES } from "./routes";
 import { pageKeys, type FeedName } from "./shared/feeds.ts";
@@ -89,7 +89,7 @@ export const REFRESH_LIMIT_MS = 10_000;
  * per reload; `failed` shows "Couldn't refresh" over the kept copy, and `retry` reloads.
  */
 export function useRefresh(page: RouteStatus, context: string): { busy: boolean; failed: boolean; retry: () => void } {
-  const { reload } = useRouter();
+  const { reload } = useRouterActions();
   const loading = page.status === "loading";
   const [late, setLate] = useState(false);
   const [round, setRound] = useState(0);

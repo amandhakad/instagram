@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommand, useRouter } from "@nirvanacp/sdk/react";
+import { useCommand, useRouterActions } from "@nirvanacp/sdk/react";
 import { ORIGIN, tagUrl, type GridItem } from "../model";
 import { FEEDS, normQuery, type SearchValue } from "../shared/feeds";
 import { Grid } from "../components/grid";
@@ -26,7 +26,7 @@ function GridBody({ screen, empty }: { screen: string; empty: string }) {
 
 /** Explore: a search field that opens Search, and Instagram's Explore grid. */
 export function ExploreScreen() {
-  const { navigate } = useRouter();
+  const { navigate } = useRouterActions();
   const { page, context } = useScreenPage("explore");
   const refresh = useRefresh(page, context);
   return <PageScroller busy={refresh.busy} context={context}>
@@ -45,7 +45,7 @@ export function ExploreScreen() {
  * answer suggests show below, keyed by the query. Enter searches posts by keyword or hashtag.
  */
 export function SearchScreen() {
-  const { navigate, back } = useRouter();
+  const { navigate, back } = useRouterActions();
   const { page, context, here } = useScreenPage("search");
   const search = useCommand<{ q: string }>("search", context);
   const [q, setQ] = useState("");

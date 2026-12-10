@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type TouchEvent } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
+import { useRouterActions } from "@nirvanacp/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
 const PULL_MAX = 112;
@@ -44,7 +44,7 @@ function endPull(indicator: HTMLDivElement | null): number | undefined {
 
 /** Spread `handlers` on the screen's scroller. `loading` is `status.status === "loading" || status.stale`. */
 export function usePullToRefresh(loading: boolean, contextId?: string): PullState {
-  const { reload } = useRouter();
+  const { reload } = useRouterActions();
   const [active, setActive] = useState(false);
   const indicator = useRef<HTMLDivElement>(null);
   const pull = useRef(0);

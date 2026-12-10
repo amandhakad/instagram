@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef, useState } from "react";
-import { useRouter, useScreenActive, useStore, type PendingInput } from "@nirvanacp/sdk/react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouterActions, useScreenActive, type PendingInput } from "@nirvanacp/sdk/react";
 import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
 import { useData } from "../ui/data";
 import { tap } from "../ui/press";
@@ -21,8 +21,9 @@ export function invoked<A>(input: PendingInput, command: string): A | undefined 
  */
 export function useWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, context: string) {
   const { actions } = useData();
-  useStore(actions.version);
-  const entry = actions.shown(action, target);
+  // This target's entry only: a write on another post does not render this one again.
+  const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
+  const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const shown = entry && entry.phase !== "failed" && entry.phase !== "dry" ? entry.on : value;
   const toggle = () => void actions.write({ action, target, id, on: !shown, context });
   return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", dry: entry?.phase === "dry", toggle };
@@ -79,7 +80,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
   post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
-  const { navigate, viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouterActions();
   const [slide, setSlide] = useState(0);
   const like = useWrite("like", post.code, post.id, post.liked, context);
   const save = useWrite("save", post.code, post.id, post.saved, context);

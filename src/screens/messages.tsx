@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -12,7 +12,7 @@ import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
  * module can tap). A new chat starts on Instagram's page; requests stay there too.
  */
 export function InboxScreen() {
-  const { navigate, viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouterActions();
   const { page, context, here } = useScreenPage("inbox");
   const threads = useList<ThreadRow>(FEEDS.threads, context, here);
   const open = useCommand<{ key: string }>("openThread", context);

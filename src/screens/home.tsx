@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useCommand, usePending, useRouter, VirtualList } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions, VirtualList } from "@nirvanacp/sdk/react";
 import { ORIGIN, type PostView, type StoryRing } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked, PostCard } from "../components/post";
@@ -26,7 +26,7 @@ const CREATE_WAIT_MS = 15_000;
 
 /** Home: the stories tray and the feed, with Instagram's Following and Favorites feeds as modes. */
 export function HomeScreen() {
-  const { navigate, viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouterActions();
   const { page, context, here, key } = useScreenPage("home");
   // For you and the tray persist, so a start shows the last copy at once.
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
@@ -98,7 +98,7 @@ export function HomeScreen() {
  * tray lists every ring, the page holds the first few).
  */
 function StoryTray({ stories, context }: { stories: readonly StoryRing[]; context: string }) {
-  const { navigate, viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouterActions();
   const openStory = useCommand<{ user: string }>("openStory", context);
   const pending = usePending(undefined, context).map(input => invoked<{ user: string }>(input, "openStory")?.user).find(Boolean);
   const [failed, setFailed] = useState(false);

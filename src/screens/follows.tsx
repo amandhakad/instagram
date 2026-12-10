@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
+import { useRouterActions } from "@nirvanacp/sdk/react";
 import { profileUrl, type PersonRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { PeopleList } from "../components/people";
@@ -9,7 +9,7 @@ import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
 
 /** Followers and following of a profile. */
 export function FollowsScreen() {
-  const { navigate } = useRouter();
+  const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("follows");
   const people = useFeed<PersonRow>(FEEDS.people, key(FEEDS.people), context);
   const user = page.params.user ?? "";
