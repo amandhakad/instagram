@@ -2,7 +2,7 @@
 
 The `create` templates start with plain text notices and a few color tokens. A native-feeling applet needs more before its first screen: motion tokens, skeletons that shimmer, a screen stack that animates screen changes, toasts with Undo, a delayed progress bar, buttons that stay busy long enough to be seen, a website cue and pull to refresh. This guide gives that foundation as code to copy into `src/`. The code is React with the router helper and is the shape the bundled applets were verified with on a device; with another framework, port the same behavior ([frameworks](frameworks.md)).
 
-Copy the foundation before writing the first screen, then change the tokens to the product's look. Keep the behavior: each piece implements a rule from [native feel](native-feel.md), [motion](motion.md), [presentation](presentation.md) or [defaults](defaults.md), and a replacement must keep the same behavior. An existing applet that already has equivalents keeps its own; add only the missing pieces.
+Copy the foundation before writing the first screen, then change the tokens to the product's look. Keep the behavior: each piece implements a rule from [native feel](native-feel.md), and a replacement must keep the same behavior. An existing applet that already has equivalents keeps its own; add only the missing pieces.
 
 | File | Contents |
 | --- | --- |
@@ -12,7 +12,7 @@ Copy the foundation before writing the first screen, then change the tokens to t
 | [`src/ui/pull.tsx`](#pull-to-refresh) | `usePullToRefresh` and `PullIndicator` |
 | [`src/app.tsx`](#wiring) | The shell that wires the screen stack, the tabs and the toast region |
 
-Screen motion is not copied: `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](motion.md#the-screen-stack)).
+Screen motion is not copied: `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](native-feel.md#the-screen-stack)).
 
 ## Theme
 
@@ -107,7 +107,7 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 /* Skeletons fade in after a moment, so fast loads never flash, then shimmer.
    Only .sk paints and animates; shape classes set size only, so no selector can outrank the shimmer.
    The shine is a pseudo-element moved by transform, which the compositor runs without repainting. */
-.skeleton { animation: fade .2s .12s both; }
+.skeleton { animation: fade .2s .25s both; }
 .sk { position: relative; display: block; overflow: hidden; border-radius: 6px; background: var(--skeleton); }
 .sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--shimmer), transparent); transform: translateX(-100%); animation: shimmer 1.4s linear infinite; }
 .sk-line { height: 12px; }
@@ -404,11 +404,11 @@ export function PullIndicator({ state }: { state: PullState }) {
 }
 ```
 
-Keep a labeled Refresh control as well, for people who do not pull ([defaults](defaults.md)).
+Keep a labeled Refresh control as well, for people who do not pull ([native feel](native-feel.md#pull-to-refresh)).
 
 ## Wiring
 
-The shell renders the screen stack, the tab bar on tab roots and the toast region. The stack gives each history entry its own screen element and keeps the few under the front one mounted, so Back returns to a screen with its state. Screens presented as sheets, drawers or modals render inside a `SheetHost`, over the screen under them ([motion](motion.md#sheets-drawers-and-modals)).
+The shell renders the screen stack, the tab bar on tab roots and the toast region. The stack gives each history entry its own screen element and keeps the few under the front one mounted, so Back returns to a screen with its state. Screens presented as sheets, drawers or modals render inside a `SheetHost`, over the screen under them ([motion](native-feel.md#sheets-drawers-and-modals)).
 
 ```tsx
 // src/app.tsx
@@ -498,4 +498,4 @@ export function FeedScreen() {
 }
 ```
 
-`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](patterns.md#the-data-layer). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).
+`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](services-and-data.md#feed-stores). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).

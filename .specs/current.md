@@ -38,7 +38,7 @@ Genesis adaptations:
 - The shell's menu button owns the top-right 44 dp corner. Top-right icons sit to its left.
 - The wireframes' back arrows call the router's Back.
 - The placeholder wordmark "frame" becomes the text "Instagram".
-- The launcher icon is Instagram's favicon on the Nirvana gradient (decision-0013); no other Instagram artwork is copied.
+- The launcher icon is Instagram's favicon tile, full bleed (decision-0016); no other Instagram artwork is copied.
 
 ### Feature map
 

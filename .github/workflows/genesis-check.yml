@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   check:
-    uses: nirvanacp/let/.github/workflows/applet-check.yml@v0.2.0
+    uses: nirvanacp/let/.github/workflows/applet-check.yml@v0.0.3
     # Only when an applet has a local service: the repository and full commit sha that hold its
     # servelets, and the exact Go version that built them (go version).
     # with:

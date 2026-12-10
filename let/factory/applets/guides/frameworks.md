@@ -17,7 +17,7 @@ Both templates use `build.foreground: { entry }`, so the tool bundles the UI wit
 
 ## The renderer seam
 
-Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ genesis, router, data }`, and `src/main.ts` calls it ([patterns](patterns.md#the-renderer-seam)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
+Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ genesis, router, data }`, and `src/main.ts` calls it ([patterns](getting-started.md#project-layout)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
 
 A renderer subscribes to the stores it draws (`subscribe` and `getSnapshot`, the shape React's `useSyncExternalStore` and most frameworks' external stores take) and to the router. Stores that share the data layer's scheduler change together once per frame, so a renderer draws at most once per frame.
 
@@ -72,7 +72,7 @@ State that should survive Genesis recreating the UI goes through `genesis.save({
 
 ## Components, styles and assets
 
-- Any component library that runs in a browser bundle works. Check that it renders well at phone width and respects the system color scheme, and follow [design](design.md) for the rest.
+- Any component library that runs in a browser bundle works. Check that it renders well at phone width and respects the system color scheme, and follow [native feel](native-feel.md#design) for the rest.
 - Import CSS from the code, or use a CSS framework that runs at build time. In the source entry mode, imported CSS ends up in `foreground.css`.
 - Ship fonts, icons and images inside the bundle so the applet does not depend on a third-party server. In Vite, files in `public/` are copied to the output directory and imported files are hashed into `assets/`.
 - Keep the UI small. Every file is in the import file, and the first layout should not wait on large scripts.

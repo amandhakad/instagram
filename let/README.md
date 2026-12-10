@@ -176,13 +176,13 @@ The applet declares the servelet as a service and calls it like any HTTP backend
 | [`@nirvanacp/sdk`](packages/sdk/README.md) | 0.4.0 | What your applet imports: the client, page modules (`/page`), the data layer (`/data`), the router (`/router`) and React bindings (`/react`) |
 | [`@nirvanacp/applet-tools`](packages/applet-tools/README.md) | 0.4.0 | The `let-applet` command |
 | [`@nirvanacp/servelet-tools`](packages/servelet-tools/README.md) | 0.4.0 | The `let-servelet` command, with the Go library |
-| [`@nirvanacp/let`](packages/let/REFERENCE.md) | 0.0.2 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`@nirvanacp/let`](packages/let/REFERENCE.md) | 0.0.3 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
 | [`github.com/nirvanacp/let/go/servelet`](go/servelet/README.md) | | The Go library every servelet imports |
 
 `create` adds the SDK and the tools to your applet for you. The other packages install `@nirvanacp/let` themselves. Install it directly only to use its rules in your own code:
 
 ```sh
-npm install @nirvanacp/let@0.0.2 --save-exact
+npm install @nirvanacp/let@0.0.3 --save-exact
 ```
 
 ```ts
@@ -239,7 +239,7 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 ## Versions and compatibility
 
-The SDK and the tools share a version line with Genesis: SDK and tools 0.4.0 build applets for Genesis 0.4.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
+The SDK and the tools share a version line with Genesis: SDK and tools 0.4.0 build applets for Genesis 0.4.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.3, and the SDK and tools depend on the exact version they need.
 
 If your applet and Genesis don't match, you find out early:
 

@@ -46,7 +46,7 @@ Each command, with how it proves its target, its `dryRun` result, the response t
 
 ## Website features
 
-Each feature the website offers that needs visible UI: attachments, saving, sharing, other apps, fullscreen, sign-in windows, dialogs, location, camera. Handling names the [website features](../website-features.md) recipe, or the website for the features that stay there.
+Each feature the website offers that needs visible UI: attachments, saving, sharing, other apps, fullscreen, sign-in windows, dialogs, location, camera. Handling names the [website features](../interactions.md#website-features) recipe, or the website for the features that stay there.
 
 | Feature and where the site offers it | Handling | Status | Evidence |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ Each feature the website offers that needs visible UI: attachments, saving, shar
 
 ## Native feel
 
-The [acceptance bar](../native-feel.md#acceptance-bar), each item marked verified, failed, not applicable or not checked, with the evidence and the date. Website pages shown on purpose in the core journeys: list them here or mark them in the route table.
+The [acceptance bar](../native-feel.md#acceptance), each item marked verified, failed, not applicable or not checked, with the evidence and the date. Website pages shown on purpose in the core journeys: list them here or mark them in the route table.
 
 - [ ] Cold start signed in and signed out, from cached rows, with no website or skeleton flash
 - [ ] Response-to-paint median within 0.3 s, measured as [verification](../verification.md#performance) describes
