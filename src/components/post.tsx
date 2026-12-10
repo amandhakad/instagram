@@ -5,7 +5,7 @@ import { useData } from "../ui/data";
 import { tap } from "../ui/press";
 import { Avatar, Icon, InlineError, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
-import { claim, useReleased } from "../ui/video.ts";
+import { claim, posterOf, useReleased } from "../ui/video.ts";
 
 /** Whether `input` is a pending `invoke` of `command`. */
 export const invoking = (input: PendingInput, command: string) => input.op === "invoke" && input.args.command === command;
@@ -61,7 +61,7 @@ function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void 
     return () => observer.disconnect();
   }, [playing]);
   return <>
-    <video ref={video} src={src ?? undefined} poster={item.src ?? undefined} playsInline preload="none" loop
+    <video ref={video} src={src ?? undefined} poster={posterOf(item.src)} playsInline preload="none" loop
       onPlay={event => { claim(event.currentTarget); setPlaying(true); }} onPause={() => setPlaying(false)} onEnded={onEnded} aria-label={item.alt || "Video"} />
     {!playing && <button type="button" className="play-badge" aria-label="Play"
       onClick={event => { event.stopPropagation(); void video.current?.play().catch(() => setPlaying(false)); }}>

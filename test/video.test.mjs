@@ -1,7 +1,7 @@
 // One video plays at a time, and a released one holds no source.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claim, release } from "../src/ui/video.ts";
+import { BLANK_POSTER, claim, posterOf, release } from "../src/ui/video.ts";
 
 const fake = () => {
   const video = { paused: false, src: "https://scontent.cdninstagram.com/v.mp4", loads: 0 };
@@ -22,4 +22,11 @@ test("starting a video pauses the one before; releasing frees it", () => {
   assert.equal(b.loads, 1);
   claim(a);
   assert.equal(b.paused, true);
+});
+
+test("a video with no picture gets a blank poster, so WebView draws no play glyph over it", () => {
+  assert.equal(posterOf(null), BLANK_POSTER);
+  assert.equal(posterOf(""), BLANK_POSTER);
+  assert.match(BLANK_POSTER, /^data:image\/gif;base64,/);
+  assert.equal(posterOf("https://scontent.cdninstagram.com/p.jpg"), "https://scontent.cdninstagram.com/p.jpg");
 });

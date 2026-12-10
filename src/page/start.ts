@@ -123,6 +123,8 @@ export function startPage(page: PageRuntime) {
   const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
     const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
     if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
+    // A first page that says there is nothing clears what an earlier answer left.
+    else if (!cursor && complete === true) merge(FEEDS.grid, key, [], { way: "replace", complete, max: ROWS_MAX });
     return rows.length;
   };
   /** A single post's answer: its `post` record, keyed by its code. */
@@ -408,6 +410,16 @@ export function startPage(page: PageRuntime) {
       merge(name, key, rows, { way: merging && lists.get(idOf(name, key))?.rows.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
     };
     for (const { feed: name, key } of pageKeys(href)) {
+      // A chat's page draws no `main`: its messages and header are read from the whole document.
+      if (name === FEEDS.messages) {
+        domList(name, key, [...doc.querySelectorAll(MESSAGE)], readMessage, messageKey, false);
+        continue;
+      }
+      if (name === FEEDS.thread) {
+        const header = key ? readThreadHeader(doc) : null;
+        if (key && header) handle(name, key).set(header);
+        continue;
+      }
       if (!main) break;
       if (name === FEEDS.home) {
         domList(name, key, [...main.querySelectorAll("article")], article => readPost(article) as PostView | null, postKey);
@@ -428,11 +440,6 @@ export function startPage(page: PageRuntime) {
         domList<GridItem>(name, key, [...main.querySelectorAll(GRID)], readGridItem, gridItemKey);
       } else if (name === FEEDS.people) {
         domList<PersonRow>(name, key, [...main.querySelectorAll(AVATAR)], readPerson, personKey, false);
-      } else if (name === FEEDS.messages) {
-        domList(name, key, [...doc.querySelectorAll(MESSAGE)], readMessage, messageKey, false);
-      } else if (name === FEEDS.thread && key) {
-        const header = readThreadHeader(doc);
-        if (header) handle(name, key).set(header);
       }
     }
     if (/^\/notifications\/?$/.test(path)) {

@@ -259,3 +259,11 @@ export function imageUrl(src: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * Whether a profile's posts section has nothing to show: its header counts no posts. Instagram
+ * answers nothing for an empty grid, so the grid's own feed never says it is empty.
+ */
+export function postsShowNone(posts: string | null | undefined, section: string): boolean {
+  return section === "" && typeof posts === "string" && posts.trim() === "0";
+}

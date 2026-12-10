@@ -5,7 +5,7 @@ import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
 import { useData } from "../ui/data";
 import { useScreenContext } from "../screen";
-import { claim, useReleased } from "../ui/video.ts";
+import { claim, posterOf, useReleased } from "../ui/video.ts";
 
 const DOUBLE_TAP_MS = 300;
 
@@ -78,6 +78,6 @@ function Slide({ item, current }: { item: MediaItem; current: boolean }) {
       void element.play().catch(() => {});
     } else element.pause();
   }, [current, front]);
-  if (src) return <video ref={video} src={src} poster={item.src ?? undefined} playsInline loop controls preload="metadata" aria-label={item.alt || "Video"} />;
+  if (src) return <video ref={video} src={src} poster={posterOf(item.src)} playsInline loop controls preload="metadata" aria-label={item.alt || "Video"} />;
   return item.src ? <img src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer" /> : <span className="media-empty" />;
 }

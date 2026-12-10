@@ -1,5 +1,5 @@
 import { useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
-import { ORIGIN, profileUrl, type GridItem, type ProfileHeader } from "../model";
+import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
@@ -38,11 +38,12 @@ export function ProfileScreen() {
 
   let content;
   if (profile?.private && grid.items.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
-  else if (gridView === "content") content = <>
+  else if (postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
+  else if (gridView === "content" && grid.items.length > 0) content = <>
     <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} />
     <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </>;
-  else if (gridView === "empty") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;
+  else if (gridView === "empty" || gridView === "content") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;
   else content = <Skeleton label="Loading posts" kind="grid" />;
 
   return <PageScroller busy={refresh.busy} context={context}>
