@@ -3,7 +3,7 @@ import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
-import { act, actResult, comment, locate } from "./page/act.ts";
+import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
 
@@ -51,6 +51,8 @@ export default definePageModule({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
     actResult: ({ document }) => actResult(document),
+    reveal: ({ document }, args) => reveal(document, args),
+    confirmUnfollow: ({ document }) => confirmUnfollow(document),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),

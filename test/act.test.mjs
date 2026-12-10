@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseHTML } from "linkedom";
-import { act, comment, locate } from "../src/page/act.ts";
+import { act, comment, confirmUnfollow, locate, reveal } from "../src/page/act.ts";
 import { sendMessage } from "../src/adapter/pages.ts";
 import { answer, answerOf, resetExpected, resultOf } from "../src/page/mutations.ts";
 
@@ -65,12 +65,38 @@ test("a write marks the one control and waits for Instagram's answer", () => {
   assert.equal(doc.querySelector("[data-genesis-act]"), null);
 });
 
-test("follow finds the profile header's button; unfollow confirms", () => {
+test("follow finds the profile header's button; unfollow confirms only when a dialog asks", () => {
+  resetExpected();
   const doc = page('<header><h2>test.author</h2><button>Following</button></header>', "/test.author/");
   assert.equal(locate(doc, { action: "follow", user: "test.author", on: true }).report.status, "satisfied");
-  const steps = act(doc, { action: "follow", user: "test.author", on: false });
-  assert.equal(steps.steps.length, 2);
-  assert.equal(steps.steps[1].target.text, "Unfollow");
+  const steps = act(doc, { action: "follow", user: "test.author", on: false, id: "1001" });
+  assert.equal(steps.steps.length, 1);
+  assert.equal(steps.until(doc), false);
+  // No dialog (a withdrawn request): nothing to confirm, the answer decides.
+  assert.equal(confirmUnfollow(doc).status, "no-dialog");
+  // The dialog ends the click; confirmUnfollow clicks its button and waits for the answer.
+  doc.body.insertAdjacentHTML("beforeend", '<div role="dialog"><button>Unfollow</button><button>Cancel</button></div>');
+  assert.equal(steps.until(doc), true);
+  const confirm = confirmUnfollow(doc);
+  assert.equal(confirm.steps[0].target.text, "Unfollow");
+  assert.equal(confirm.until(doc), false);
+  answer({ action: "follow", on: false, id: "1001", ok: true, status: 200, at: Date.now() });
+  assert.equal(confirm.until(doc), true);
+  assert.equal(confirmUnfollow(doc).status, "answered");
+});
+
+test("reveal scrolls toward a post the page took off, by the feed's order", () => {
+  const order = ["AAAAA11111", "BBBBB22222", "CCCCC33333", "DDDDD44444"];
+  const doc = page(article("BBBBB22222") + article("CCCCC33333"));
+  assert.equal(reveal(doc, { code: "BBBBB22222" }, order).status, "shown");
+  const down = reveal(doc, { code: "DDDDD44444" }, order);
+  assert.ok(down.steps[0].to.by.y > 0);
+  assert.equal(down.until(doc), false);
+  assert.ok(reveal(doc, { code: "AAAAA11111" }, order).steps[0].to.by.y < 0);
+  assert.equal(reveal(doc, { code: "ZZZZZ99999" }, order).status, "not-found");
+  assert.equal(reveal(doc, { code: "x" }, order).status, "bad-args");
+  doc.querySelector("main").insertAdjacentHTML("beforeend", article("DDDDD44444"));
+  assert.equal(down.until(doc), true);
 });
 
 test("a comment needs its own post page and an empty box", () => {

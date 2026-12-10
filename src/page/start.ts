@@ -26,7 +26,7 @@ import {
   nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
-import { joined, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { joined, setFeedOrder, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -95,6 +95,7 @@ export function startPage(page: PageRuntime) {
     if (options.complete !== undefined) state.complete = options.complete;
     const kept = trimmed(state.rows, options.max, BYTES_MAX);
     if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
+    if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
   const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));

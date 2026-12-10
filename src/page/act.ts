@@ -16,6 +16,7 @@ import type { CommandSteps } from "@nirvanacp/sdk/page";
 import { postRef, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
 import { expect, resultOf } from "./mutations.ts";
+import { feedOrderOf } from "./lists.ts";
 
 export type ActAction = "like" | "save" | "follow";
 export type ActStatus = "would-click" | "satisfied" | "not-found" | "ambiguous" | "no-control" | "busy" | "bad-args";
@@ -156,18 +157,40 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: found.action as ActAction, on: found.on!, id });
   setTimeout(() => clearMark(doc, token), WRITE_MS + CONFIRM_MS);
+  const unfollow = found.action === "follow" && !found.on;
   const settled = (now: Document) => {
     const done = resultOf(token) !== null;
     if (done) clearMark(now, token);
-    return done;
+    // Unfollowing asks to confirm in a dialog; withdrawing a request often does not. Either ends
+    // this click, and `confirmUnfollow` clicks the dialog's button when there is one.
+    return done || (unfollow && unfollowButton(now) !== null);
   };
   return {
-    steps: [
-      { op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } },
-      ...(found.action === "follow" && !found.on ? [{ op: "click" as const, target: { css: `${DIALOG} ${BUTTONS}`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }] : []),
-    ],
+    steps: [{ op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } }],
     until: settled,
-    deadlineMs: WRITE_MS + (found.action === "follow" && !found.on ? CONFIRM_MS : 0),
+    deadlineMs: WRITE_MS,
+  };
+}
+
+/** The Unfollow button of the confirm dialog, when exactly one shows. */
+function unfollowButton(doc: Document): Element | null {
+  const found = [...doc.querySelectorAll(`${DIALOG} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * After an unfollow's click: confirms in the dialog when it asks, and waits for Instagram's answer.
+ * A report when the answer came already (`answered`) or no dialog asks (`no-dialog`): a withdrawn
+ * request ends without one, and its outcome is the tapped answer (`actResult`).
+ */
+export function confirmUnfollow(doc: Document): { status: "answered" | "no-dialog" } | CommandSteps {
+  const token = `act.${tokens}`;
+  if (!tokens || resultOf(token) !== null) return { status: "answered" };
+  if (!unfollowButton(doc)) return { status: "no-dialog" };
+  return {
+    steps: [{ op: "click", target: { css: `${DIALOG} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
+    until: () => resultOf(token) !== null,
+    deadlineMs: WRITE_MS,
   };
 }
 
@@ -222,6 +245,39 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
     ],
     until: () => resultOf(token) !== null,
     deadlineMs: 15_000,
+  };
+}
+
+export interface RevealReport {
+  status: "shown" | "not-found" | "bad-args";
+  /** Which way the page would scroll, or did: -1 up, 1 down. */
+  direction?: -1 | 1;
+  reason?: string;
+}
+
+/** How far one `reveal` scrolls, as a share of the viewport. */
+const REVEAL_SHARE = 0.8;
+
+/**
+ * `reveal({ code })`: brings the article of post `code` back onto the page when the site has taken
+ * it off (it keeps a few articles of a long feed). The feed's order (`feedOrderOf`) says whether
+ * it lies above or below the articles shown; one step scrolls that way and waits for its
+ * permalink. A report when it is shown already or cannot be placed; the caller repeats a few
+ * times and then writes, still failing closed when the article never shows.
+ */
+export function reveal(doc: Document, args: { code?: unknown } | undefined, order: readonly string[] = feedOrderOf()): RevealReport | CommandSteps {
+  const code = validCode(args?.code) ? args.code : null;
+  if (!code) return { status: "bad-args", reason: "needs a code" };
+  if (articlesOf(doc, code).length) return { status: "shown" };
+  const at = order.indexOf(code);
+  const shown = [...doc.querySelectorAll("article")].map(article => order.indexOf(permalinkOf(article)?.code ?? "")).filter(index => index >= 0);
+  if (at < 0 || !shown.length) return { status: "not-found", reason: "the feed does not place this post" };
+  const direction = at < Math.min(...shown) ? -1 : 1;
+  const height = doc.defaultView?.innerHeight || 800;
+  return {
+    steps: [{ op: "scroll", to: { by: { y: Math.round(direction * REVEAL_SHARE * height) } } }],
+    until: now => articlesOf(now, code).length > 0,
+    deadlineMs: 2500,
   };
 }
 

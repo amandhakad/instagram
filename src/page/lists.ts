@@ -55,3 +55,11 @@ export function trimmed(rows: readonly Row[], max: number, bytes: number): Row[]
   }
   return kept;
 }
+
+/**
+ * The post order of the feed list the page module filled last, for `reveal`: where a post the
+ * site has taken off its page lies, above or below the articles it still shows.
+ */
+let feedOrder: readonly string[] = [];
+export const setFeedOrder = (keys: readonly string[]) => { feedOrder = keys; };
+export const feedOrderOf = () => feedOrder;

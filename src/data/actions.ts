@@ -16,7 +16,7 @@
 import type { Genesis } from "@nirvanacp/sdk";
 import type { Store } from "@nirvanacp/sdk/data";
 import type { Mutation } from "../shared/feeds.ts";
-import type { ActReport } from "../page/act.ts";
+import type { ActReport, RevealReport } from "../page/act.ts";
 import type { SendReport } from "../adapter/pages.ts";
 
 export type WriteAction = "like" | "save" | "follow";
@@ -61,6 +61,8 @@ export interface Actions {
 const ACT_DEADLINE_MS = 18_000;
 const COMMENT_DEADLINE_MS = 18_000;
 const SEND_DEADLINE_MS = 18_000;
+/** How many scrolls `reveal` may take toward a post the site took off its page. */
+const REVEAL_TRIES = 8;
 /** How long a settled write's overlay stays over records that may still be older copies. */
 const KEEP_MS = 120_000;
 
@@ -120,8 +122,34 @@ export function createActions(genesis: Genesis): Actions {
     return otherwise;
   }
 
+  /**
+   * Brings post `code` back onto the context's page when the site took its article off: a few
+   * scrolls toward it (`reveal`). True when the article shows.
+   */
+  async function revealed(context: string, code: string): Promise<boolean> {
+    for (let tries = 0; tries < REVEAL_TRIES; tries++) {
+      let result;
+      try {
+        result = await genesis.context(context).invoke<RevealReport>("reveal", { code }, { deadlineMs: 4000 });
+      } catch { return false; }
+      const value = result.value;
+      // A report: shown already, or the page cannot place the post.
+      if (value && typeof value === "object" && "status" in value) return value.status === "shown";
+      if (result.outcome === "observed") return true;
+      if (result.outcome === "failed" && result.code !== "DEADLINE") return false;
+    }
+    return false;
+  }
+
+  /** Clicks the Unfollow dialog's button when one asks; the outcome is read after (`confirmed`). */
+  async function confirmUnfollow(context: string): Promise<void> {
+    try {
+      await genesis.context(context).invoke("confirmUnfollow", {}, { deadlineMs: 14_000 });
+    } catch { /* the answer, or its absence, decides */ }
+  }
+
   /** Runs one `act` or `comment` invoke and reads its outcome. */
-  async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number): Promise<Outcome> {
+  async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number, again = true): Promise<Outcome> {
     const dryRun = dryRunAll();
     let result;
     try {
@@ -136,15 +164,22 @@ export function createActions(genesis: Genesis): Actions {
         genesis.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
         if (value.status === "satisfied") return "satisfied";
         if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
+        // A post the site took off its page: scroll it back, then try once more.
+        if (value.status === "not-found" && again && command === "act" && typeof args.code === "string" && await revealed(context, args.code)) {
+          return invoke(command, context, args, deadlineMs, false);
+        }
         // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
         return "failed";
       }
+      // An unfollow's click may have opened the confirm dialog: confirm there, when it asks.
+      if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
       // The clicks ran and the answer came: read it back. One that cannot be read stays unknown.
       return confirmed(context, "unknown");
     }
     // Refused before any click, or cancelled by a navigation: nothing was written.
     if (result.outcome === "failed" || result.outcome === "cancelled") return "failed";
-    // Clicked, then the answer did not come in time.
+    // Clicked, then the answer did not come in time; an unfollow's dialog may still ask.
+    if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
     return confirmed(context, "unknown");
   }
 
