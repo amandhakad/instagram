@@ -252,7 +252,7 @@ export function imageUrl(src: string | null | undefined): string | null {
   if (!src) return null;
   try {
     const url = new URL(src);
-    return url.protocol === "https:" && /(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(url.hostname) ? url.href : null;
+    return url.protocol === "https:" && /(^|\.)(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(url.hostname) ? url.href : null;
   } catch {
     return null;
   }
