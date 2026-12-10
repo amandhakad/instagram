@@ -5,7 +5,7 @@ description: Audit an existing Genesis applet against the native feel bar on a d
 
 # Polish a Genesis applet
 
-Read [factory instructions](../../AGENTS.md), [rules](../../guides/rules.md), [records](../../guides/applet-records.md), [native feel](../../guides/native-feel.md) and the [UI kit](../../guides/ui-kit.md), then the applet's `.specs/current.md`, `src/routes.ts`, its page module and its screens. Polish keeps the applet's features, data, routes and the user's explicit choices; it changes how they look and respond, and adds routes only for pages a journey already reaches.
+Read [factory instructions](../../AGENTS.md), [rules](../../guides/rules.md), [records](../../guides/applet-records.md), [native feel](../../guides/native-feel.md), [performance](../../guides/performance.md) and the [UI kit](../../guides/ui-kit.md), then the applet's `.specs/current.md`, `src/routes.ts`, its page module and its screens. Polish keeps the applet's features, data, routes and the user's explicit choices; it changes how they look and respond, and adds routes only for pages a journey already reaches.
 
 ## 1. Static audit
 
@@ -27,7 +27,7 @@ Check the code before the device, so the device time goes to what only the devic
 | Flicker | No `key` built from an index, a status or a render count; a seeded screen and its real data render the same nodes; loaders wait about 250 ms before showing and stay about 500 ms; no animation restarts on a re-render ([native feel](../../guides/native-feel.md#screen-states)) |
 | Long lists and images | Lists over 50 rows use `VirtualList`; each `<img>` has `width`, `height`, `loading="lazy"` and `decoding="async"` |
 | Kept data | First-screen feeds set `persist` in the page module and the feed store; sign-out calls `genesis.forgetCached()`; no website data copied into storage or a servelet as a cache |
-| Budgets | `npm run check` and `npm run build` print no size warnings |
+| Budgets | `npm run check` and `npm run build` print no size warnings; [Common regressions](../../guides/performance.md#common-regressions) finds nothing |
 
 ## 2. Coverage audit on the device
 
@@ -46,14 +46,14 @@ Record the screen during each probe and step through the recording frame by fram
 - turn the network off, then tap Retry, Refresh, a toggle and a command;
 - a refused or failing service call, when the applet has a backend;
 - reduced motion, dark theme, 200% text and the narrowest width on each changed screen;
-- cold opens timed against the official app, and response-to-paint, as [verification](../../guides/verification.md#performance) measures them;
-- with the applet's debug log on, the same journeys, then read the log for errors and `frame.long` lines during taps ([verification](../../guides/verification.md#diagnosing)); each tap's `screen.shown` is at most 100 ms, with no `frame.long` over 100 ms after it.
+- cold opens timed against the official app, response-to-paint and scrolling, as [measuring](../../guides/performance.md#measuring) describes;
+- with the applet's debug log on, the same journeys, then read the [debug log](../../guides/performance.md#the-debug-log) for errors, `frame.long` and `scroll.frames` lines against the [budgets](../../guides/performance.md#budgets).
 
 Then inspect every screen in light and dark, read-only. A screen is broken when it shows clipped or overlapping text; an image or avatar missing where the official app shows one; a control under the Genesis menu corner or a tap target under 48 px; a skeleton over 5 s with data present; a count or time that differs from the official app; a theme color not applied; a dead control; a layout jump when rows arrive; or the website where a screen exists. Repeat the pass after fixing until it finds nothing broken.
 
 ## 4. Fix in order of impact
 
-1. The website where a screen belongs, states that never end (endless skeleton, stuck spinner), and a response-to-paint median over 0.3 s.
+1. The website where a screen belongs, states that never end (endless skeleton, stuck spinner), and any [budget](../../guides/performance.md#budgets) missed by the first paint of records.
 2. Taps that show nothing or land late: missing pressed states, busy states and outcomes, and long frames during taps.
 3. Wrong states: fallbacks shown as content, empty shown while loading, another destination's skeleton.
 4. Motion: flicker (a remount on data arrival, a loader blinking on and off, an animation restarting), missing direction, leftover copies, animations that run under reduced motion.
@@ -63,4 +63,4 @@ Fix the owner, as [verification](../../guides/verification.md#diagnosing) descri
 
 ## 5. Re-verify and record
 
-Rerun each probe that failed and the journeys next to it. Run `npm run check` and `npm run build`. Mark every [acceptance bar](../../guides/native-feel.md#acceptance-bar) item in the current spec's Native feel section with its evidence, write a change record, and commit. Report what remains failed or unchecked.
+Rerun each probe that failed and the journeys next to it. Run `npm run check` and `npm run build`. Mark every [acceptance bar](../../guides/native-feel.md#acceptance) item in the current spec's Native feel section with its evidence, write a change record, and commit. Report what remains failed or unchecked.
