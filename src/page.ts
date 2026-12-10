@@ -1,18 +1,37 @@
-import { definePageModule, value } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, value } from "@nirvanacp/sdk/page";
 import {
-  accountEvidence, activity, activityReady, addComment, comments, commentsReady, exploreReady, feed, feedReady, followPerson, followsReady,
-  grid, inboxReady, keywordReady, loadMore, me, message, messages, openCreate, openStory, openThread, people, post, postReady, profile,
-  profileReady, query, results, search, tags, searchReady, sendMessage, setFollowing, setLiked, setSaved, stories, thread, threadReady,
-  threads, title,
+  accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
+  openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
+import { act, actResult, comment, locate } from "./page/act.ts";
+import { markMore, startPage } from "./page/start.ts";
+import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
 
 /**
- * The page module: readers the screens watch and commands they invoke. Every reader reads only the
- * page it runs in, and every command clicks or types into instagram.com's own controls, which
- * carry the account's session; the session never leaves the page.
+ * The page module. `start` (`src/page/start.ts`) publishes the feeds from Instagram's own API and
+ * GraphQL answers, tapped as its page receives them, and from the page's DOM where no answer was
+ * tapped; Direct and the session are always read from the page. The value readers left tell the
+ * router when a page is ready and whether an account is signed in.
+ *
+ * Every write clicks or types into instagram.com's own controls, which carry the account's
+ * session: `act` and `comment` prove their target first and fail closed (`src/page/act.ts`).
  */
 export default definePageModule({
   readers: {
+    [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX, persist: true }),
+    [FEEDS.stories]: feed({ persist: true }),
+    [FEEDS.post]: feed({ shape: "value", keyed: true }),
+    [FEEDS.comments]: feed({ keyed: true }),
+    [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
+    [FEEDS.grid]: feed({ keyed: true, persist: true }),
+    [FEEDS.people]: feed({ keyed: true }),
+    [FEEDS.search]: feed({ shape: "value", keyed: true }),
+    [FEEDS.activity]: feed({ persist: true }),
+    [FEEDS.threads]: feed(),
+    [FEEDS.messages]: feed({ keyed: true }),
+    [FEEDS.thread]: feed({ shape: "value", keyed: true }),
+    [FEEDS.session]: feed({ shape: "value", persist: true }),
+    [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     "ready.feed": value(feedReady),
     "ready.post": value(postReady),
     "ready.comments": value(commentsReady),
@@ -25,35 +44,25 @@ export default definePageModule({
     "ready.inbox": value(inboxReady),
     "ready.thread": value(threadReady),
     account: value(accountEvidence),
-    me,
-    feed,
-    stories,
-    post,
-    comments,
-    profile,
-    grid,
-    people,
-    results,
-    tags,
     query,
     title,
-    activity,
-    threads,
-    messages,
-    thread,
   },
   commands: {
-    setLiked: ({ document }, args) => setLiked(document, args),
-    setSaved: ({ document }, args) => setSaved(document, args),
-    loadMore: ({ document }, args) => loadMore(document, args),
+    act: ({ document }, args) => act(document, args),
+    comment: ({ document }, args) => comment(document, args),
+    actResult: ({ document }) => actResult(document),
+    /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
+    locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
+    loadMore: ({ document }, args) => {
+      markMore();
+      return loadMore(document, args);
+    },
     openStory: ({ document }, args) => openStory(document, args),
-    addComment: ({ document }, args) => addComment(document, args),
     openCreate: ({ document }) => openCreate(document),
-    setFollowing: ({ document }, args) => setFollowing(document, args),
-    followPerson: ({ document }, args) => followPerson(document, args),
     message: ({ document }) => message(document),
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
   },
+  start: startPage,
 });

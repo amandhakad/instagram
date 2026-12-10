@@ -1,0 +1,93 @@
+// The write commands on constructed pages: they prove the target, fail closed, and a dry run
+// clicks nothing. The markup is made up in the shapes Instagram's page uses.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseHTML } from "linkedom";
+import { act, comment, locate } from "../src/page/act.ts";
+import { answer, answerOf, resetExpected, resultOf } from "../src/page/mutations.ts";
+
+// The readers use the DOM's `Node` and `Element`, as a page has them.
+const dom = parseHTML("<html></html>");
+globalThis.Node ??= dom.Node;
+globalThis.Element ??= dom.Element;
+
+const article = (code, liked = false) => `<article>
+  <header><a href="/test.author/">test.author</a></header>
+  <img src="https://scontent.cdninstagram.com/${code}.jpg" alt="photo">
+  <section>
+    <div role="button"><svg aria-label="${liked ? "Unlike" : "Like"}"></svg></div>
+    <div role="button"><svg aria-label="Comment"></svg></div>
+    <div role="button"><svg aria-label="Save"></svg></div>
+  </section>
+  <a href="/p/${code}/"><time datetime="2026-12-01T00:00:00Z">1w</time></a>
+</article>`;
+
+function page(body, path = "/") {
+  const { document } = parseHTML(`<!doctype html><html><body><main>${body}</main></body></html>`);
+  Object.defineProperty(document, "location", { value: new URL(`https://www.instagram.com${path}`), configurable: true });
+  return document;
+}
+
+test("a dry run proves the post and clicks nothing", () => {
+  const doc = page(article("ABCDE12345") + article("FGHIJ67890"));
+  const report = act(doc, { action: "like", code: "ABCDE12345", on: true, dryRun: true });
+  assert.equal(report.status, "would-click");
+  assert.equal(report.proven, 1);
+  assert.equal(report.state, "off");
+  assert.equal(doc.querySelector("[data-genesis-act]"), null);
+});
+
+test("a post already in the wanted state is satisfied", () => {
+  const doc = page(article("ABCDE12345", true));
+  assert.equal(locate(doc, { action: "like", code: "ABCDE12345", on: true }).report.status, "satisfied");
+  assert.equal(locate(doc, { action: "save", code: "ABCDE12345", on: false }).report.status, "satisfied");
+});
+
+test("a post not on the page, or twice, fails closed", () => {
+  assert.equal(locate(page(article("ABCDE12345")), { action: "like", code: "ZZZZZ99999", on: true }).report.status, "not-found");
+  assert.equal(locate(page(article("ABCDE12345") + article("ABCDE12345")), { action: "like", code: "ABCDE12345", on: true }).report.status, "ambiguous");
+  assert.equal(locate(page(article("ABCDE12345")), { action: "like", on: true }).report.status, "bad-args");
+  assert.equal(locate(page(article("ABCDE12345") + '<div role="dialog"></div>'), { action: "like", code: "ABCDE12345", on: true }).report.status, "busy");
+});
+
+test("a write marks the one control and waits for Instagram's answer", () => {
+  resetExpected();
+  const doc = page(article("ABCDE12345"));
+  const steps = act(doc, { action: "like", code: "ABCDE12345", on: true, id: "310" });
+  assert.equal(steps.steps.length, 1);
+  const marked = doc.querySelectorAll("[data-genesis-act]");
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].querySelector("svg").getAttribute("aria-label"), "Like");
+  assert.equal(steps.until(doc), false);
+  answer({ action: "like", on: true, id: "310", ok: true, status: 200, at: Date.now() });
+  assert.equal(steps.until(doc), true);
+  assert.equal(doc.querySelector("[data-genesis-act]"), null);
+});
+
+test("follow finds the profile header's button; unfollow confirms", () => {
+  const doc = page('<header><h2>test.author</h2><button>Following</button></header>', "/test.author/");
+  assert.equal(locate(doc, { action: "follow", user: "test.author", on: true }).report.status, "satisfied");
+  const steps = act(doc, { action: "follow", user: "test.author", on: false });
+  assert.equal(steps.steps.length, 2);
+  assert.equal(steps.steps[1].target.text, "Unfollow");
+});
+
+test("a comment needs its own post page and an empty box", () => {
+  const box = '<form><textarea aria-label="Add a comment…"></textarea><div role="button">Post</div></form>';
+  assert.equal(comment(page(box, "/p/ABCDE12345/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "would-click");
+  assert.equal(comment(page(box, "/p/OTHER12345/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "not-found");
+  assert.equal(comment(page(box, "/p/ABCDE12345/"), { code: "ABCDE12345", text: "", dryRun: true }).status, "bad-args");
+});
+
+test("an answer without an id goes to a write only when it is the one waiting", () => {
+  const writes = [
+    { token: "a", action: "like", on: true, id: "1", since: 0, result: null },
+    { token: "b", action: "like", on: true, id: "2", since: 0, result: null },
+  ];
+  assert.equal(answerOf(writes, "like", true, null), null);
+  assert.equal(answerOf(writes, "like", true, "2").token, "b");
+  assert.equal(answerOf(writes.slice(0, 1), "like", true, null).token, "a");
+  assert.equal(answerOf(writes, "save", true, "1"), null);
+  resetExpected();
+  assert.equal(resultOf("missing"), null);
+});

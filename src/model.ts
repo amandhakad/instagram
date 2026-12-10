@@ -8,7 +8,23 @@ export interface TextPart {
   href?: string;
 }
 
+/** One slide of a post, from Instagram's responses: an image, or a video with its poster. */
+export interface MediaItem {
+  kind: "image" | "video";
+  /** The image, or the video's poster. */
+  src: string | null;
+  /** The video file, https on Instagram's CDN; null for an image. */
+  video: string | null;
+  width: number | null;
+  height: number | null;
+  alt: string;
+}
+
 export interface PostView {
+  /** Instagram's media id (`pk`), when the post came from a response; the DOM does not show it. */
+  id?: string | null;
+  /** Every slide with its video file, when the post came from a response; `images` otherwise. */
+  media?: MediaItem[];
   /** False on a feed post that Instagram has taken off its page; its buttons cannot reach it there. */
   present?: boolean;
   /** The shortcode, Instagram's id in `/p/<code>/` and `/reel/<code>/`. */
@@ -67,6 +83,8 @@ export interface CommentView {
 }
 
 export interface ProfileHeader {
+  /** Instagram's user id, when the profile came from a response. */
+  id?: string | null;
   user: string;
   avatar: string | null;
   verified: boolean;
@@ -98,6 +116,8 @@ export interface GridItem {
 }
 
 export interface PersonRow {
+  /** Instagram's user id, when the row came from a response. */
+  id?: string | null;
   user: string;
   url: string;
   avatar: string | null;
@@ -223,6 +243,9 @@ export function safeLink(href: string | null | undefined, base = ORIGIN): string
     return null;
   }
 }
+
+/** A CDN video URL, https on Instagram's or Facebook's CDN only. */
+export const videoUrl = (src: string | null | undefined) => imageUrl(src);
 
 /** A CDN image URL, https only. */
 export function imageUrl(src: string | null | undefined): string | null {

@@ -1,4 +1,4 @@
-import { list, one, value, type CommandSteps } from "@nirvanacp/sdk/page";
+import { value, type CommandSteps } from "@nirvanacp/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
   accountOf, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
@@ -81,99 +81,15 @@ export function accountEvidence(doc: Document): string | false | null {
   return found === null ? null : found === false ? false : found.user;
 }
 
-// ---- Data readers -----------------------------------------------------------------------------
-
-/** Posts of the feed. Instagram removes posts far from the screen, so the list keeps them. */
-export const feed = list({ root: "main", items: "article", key: postKey, read: readPost, virtualized: true });
-
-/** The post of a post page. */
-export const post = one({ root: "main", read: main => {
-  const code = postRef(main.ownerDocument.location.pathname)?.code;
-  const articles = [...main.querySelectorAll("article")];
-  const article = articles.find(element => permalinkOf(element)?.code === code) ?? articles[0];
-  return article ? readPost(article) : null;
-} });
-
-export const stories = list({ root: "main", items: 'div[role="button"][aria-label^="Story by "]', key: storyKey, read: readStory });
-
-export const comments = list({ root: "main", items: "time", key: commentKey, read: readComment, extent: time => [commentRow(time)] });
-
-/** A profile's header. One's own profile can have none on Instagram's mobile website; see `ownProfile`. */
-export const profile = one({ root: "main", read: main => {
-  const header = main.querySelector("header");
-  return header ? readProfile(header) : ownProfile(main, path(main.ownerDocument).split("/")[1] ?? "");
-} });
-
-/** A profile's grid, Explore and keyword results. Grids load more as the page scrolls. */
-export const grid = list({ root: "main", items: GRID, key: gridKey, read: readGridItem, virtualized: true });
-
-/** Rows of people: followers, following and search results. */
-export const people = list({ root: "main", items: AVATAR, key: personKey, read: readPerson, extent: avatar => [personRow(avatar)] });
-
-/** Search results: account rows under the search box. Instagram lists them inside a `nav`, so only the tab bar is left out. */
-export const results = list({ root: "body", items: `a[href] > img${AVATAR.slice(3)}, a[href] ${AVATAR}`, key: personKey, read: (avatar: Element) => {
-  if (navOf(avatar.ownerDocument)?.contains(avatar)) return null;
-  return readPerson(avatar);
-}, extent: avatar => [personRow(avatar)] });
-
-/** Hashtag results under the search box. */
-export const tags = list({ root: "body", items: 'a[href^="/explore/tags/"]', key: link => link.getAttribute("href") ?? "", read: readTag });
-
-export const activity = list({ root: "body", items: "abbr[aria-label]", key: activityKey, read: readActivity, extent: time => [activityRow(time)] });
+// ---- Value readers ----------------------------------------------------------------------------
 
 /** The page title (`h1`), such as a hashtag on a keyword page. */
 export const title = value(doc => clean(doc.querySelector("main h1")?.textContent, 80) || null, { root: "main" });
 
 /** The search box's text, so the screen can show what the website searched for. */
-export const query = one({ root: "body", fields: true, read: body => {
-  const input = body.querySelector<HTMLInputElement>('input[placeholder="Search"]');
-  return input ? input.value : null;
-} });
-
-export const threads = list({ root: "body", items: THREAD, key: threadKey, read: readThread });
-
-/** A chat's messages. Whose message it is comes from its place on the screen, so size changes read again. */
-export const messages = list({ root: "body", items: MESSAGE, key: messageKey, read: readMessage, measure: true });
-
-export const thread = value(readThreadHeader, { root: "body" });
-
-export const me = value(doc => accountOf(doc) || null, { root: "body" });
+export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: "body", fields: true });
 
 // ---- Commands ---------------------------------------------------------------------------------
-
-/** The innermost button around an icon with this label. */
-const buttonOf = (scope: string, label: string) =>
-  `${scope} [role=button]:has(svg[aria-label="${label}"]):not(:has([role=button] svg[aria-label="${label}"]))`;
-
-const articleOf = (code: string) => `article:has(a[href*="/${code}/"] time)`;
-
-const findArticle = (doc: Document, code: string) => [...doc.querySelectorAll("article")].find(article => permalinkOf(article)?.code === code);
-
-/**
- * A desired-state toggle of a post's like or save. Nothing happens when the post already shows the
- * state; otherwise the website's own button is clicked until its icon changes.
- */
-function togglePost(doc: Document, args: Record<string, unknown> | undefined, field: string, labels: { on: string; off: string }): CommandResult {
-  const code = args?.code;
-  const want = args?.[field];
-  if (!validCode(code)) throw new Error("Not a post");
-  if (typeof want !== "boolean") throw new Error("Needs a boolean");
-  const article = findArticle(doc, code);
-  if (!article) throw new Error("This post isn't on the page");
-  // The post's action bar is its first section, as `readPost` reads it; comments have like buttons too.
-  const shows = (element: Element) => element.querySelector("section")?.querySelector(`svg[aria-label="${labels.off}"]`) != null;
-  if (shows(article) === want) return { satisfied: true };
-  return {
-    steps: [{ op: "click", target: { css: buttonOf(`${articleOf(code)} section`, want ? labels.on : labels.off) } }],
-    until: now => {
-      const found = findArticle(now, code);
-      return found !== undefined && shows(found) === want;
-    },
-  };
-}
-
-export const setLiked = (doc: Document, args?: Record<string, unknown>) => togglePost(doc, args, "liked", { on: "Like", off: "Unlike" });
-export const setSaved = (doc: Document, args?: Record<string, unknown>) => togglePost(doc, args, "saved", { on: "Save", off: "Remove" });
 
 /** The key of the last item a list shows. */
 const lastOf = (doc: Document, selector: string) => {
@@ -199,91 +115,6 @@ export function openStory(doc: Document, args?: Record<string, unknown>): Comman
   const ring = `div[role="button"][aria-label^="Story by ${user},"]`;
   if (!doc.querySelector(ring)) throw new Error("This story isn't on the page");
   return { steps: [{ op: "click", target: { css: ring } }], navigates: true };
-}
-
-/** Posts a comment through the website's comment box. The box empties once Instagram took it. */
-export function addComment(doc: Document, args?: Record<string, unknown>): CommandResult {
-  const text = typeof args?.text === "string" ? args.text.trim() : "";
-  if (!text || text.length > 2200) throw new Error("A comment needs 1 to 2200 characters");
-  const box = 'textarea[aria-label^="Add a comment"]';
-  if (!doc.querySelector(box)) throw new Error("This page has no comment box");
-  return {
-    steps: [
-      { op: "fill", target: { css: box }, value: text },
-      { op: "click", target: { css: "form [role=button]", text: "Post", exact: true }, timeoutMs: 3000 },
-    ],
-    until: now => {
-      const area = now.querySelector<HTMLTextAreaElement>(box);
-      return area !== null && area.value === "";
-    },
-    deadlineMs: 15_000,
-  };
-}
-
-const FOLLOW = /^(Follow|Follow Back)$/;
-const BUTTONS = "button, [role=button]";
-/** The confirm button of Instagram's unfollow menu. */
-const UNFOLLOW = { css: BUTTONS, text: "Unfollow", exact: true };
-
-/** A locator for one button of the page: its place among the page's buttons with the same text. */
-function buttonTarget(doc: Document, button: Element) {
-  const label = clean(button.textContent, 30);
-  const same = [...doc.querySelectorAll(BUTTONS)].filter(element => clean(element.textContent, 30) === label);
-  return { css: BUTTONS, text: label, exact: true, nth: same.indexOf(button) };
-}
-const FOLLOWING = /^(Following|Requested)$/;
-
-/** The follow button of the profile header. */
-function headerFollow(doc: Document): Element | null {
-  return [...doc.querySelectorAll("main header :is(button, [role=button])")]
-    .find(button => FOLLOW.test(buttonLabel(button)) || FOLLOWING.test(buttonLabel(button))) ?? null;
-}
-
-/** Follows or unfollows the profile shown. Unfollowing confirms in Instagram's menu. */
-export function setFollowing(doc: Document, args?: Record<string, unknown>): CommandResult {
-  const want = args?.following;
-  if (typeof want !== "boolean") throw new Error("Needs a boolean");
-  const button = headerFollow(doc);
-  if (!button) throw new Error("This profile shows no follow button");
-  const following = (now: Document) => FOLLOWING.test(buttonLabel(headerFollow(now)));
-  if (following(doc) === want) return { satisfied: true };
-  const target = buttonTarget(doc, button);
-  return {
-    steps: want
-      ? [{ op: "click", target }]
-      : [{ op: "click", target }, { op: "click", target: UNFOLLOW, timeoutMs: 8000 }],
-    until: now => following(now) === want,
-    deadlineMs: 15_000,
-  };
-}
-
-/** The follow button of a person row, found by the row's profile picture. */
-function rowButton(doc: Document, user: string): Element | null {
-  const avatar = doc.querySelector(`img[alt="${user}'s profile picture"]`);
-  if (!avatar) return null;
-  const row = personRow(avatar).closest("[data-pressable-container]") ?? personRow(avatar);
-  return [...row.querySelectorAll("button, [role=button]")].find(button => /^(Follow|Follow Back|Following|Requested)$/.test(buttonLabel(button))) ?? null;
-}
-
-/** Follows or unfollows a person from a row: followers, search results and notifications. */
-export function followPerson(doc: Document, args?: Record<string, unknown>): CommandResult {
-  const user = args?.user;
-  const want = args?.following;
-  if (!validUser(user)) throw new Error("Not an account");
-  if (typeof want !== "boolean") throw new Error("Needs a boolean");
-  const state = (now: Document) => {
-    const text = buttonLabel(rowButton(now, user));
-    return text ? FOLLOWING.test(text) : null;
-  };
-  const current = state(doc);
-  if (current === null) throw new Error("This row shows no follow button");
-  if (current === want) return { satisfied: true };
-  const target = buttonTarget(doc, rowButton(doc, user)!);
-  return {
-    steps: want ? [{ op: "click", target }] : [{ op: "click", target }, { op: "click", target: UNFOLLOW, timeoutMs: 8000 }],
-    until: now => state(now) === want,
-    deadlineMs: 15_000,
-  };
 }
 
 /** Opens the chat with the profile shown, through the header's Message button. */
