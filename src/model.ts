@@ -160,6 +160,8 @@ export interface ThreadRow {
   verified: boolean;
   preview: string | null;
   time: string | null;
+  /** Whether Instagram marks the chat unread; null when the row shows no mark either way. */
+  unread?: boolean | null;
 }
 
 export interface MessageView {

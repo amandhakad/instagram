@@ -10,6 +10,10 @@
  * - A row is new only past the high-water mark (an activity's time) or, without a time, above the
  *   first row already seen, and when its id is not among the ids seen. The marks hold ids, hashes
  *   and times only, never content.
+ * - An inbox row is named by its title and preview, which change for many reasons besides a new
+ *   message (a reaction, a "Seen" line, a message read elsewhere). A changed row notifies on its
+ *   own only when Instagram marks it unread; a row Instagram marks read never does; a row whose
+ *   mark is not known only names the message a rise of the Direct count announces.
  * - The account's own actions and messages never notify.
  * - While the person looks at the screen a source belongs to, it notifies nothing and what was
  *   waiting for it is dropped.
@@ -91,8 +95,12 @@ const TITLES: Record<Kind, string> = {
   likes: "New like", comments: "New comment", follows: "New follower", mentions: "New mention", messages: "New message",
 };
 
-/** One row as a candidate: its id, its time, its kind and the notification it would be on its own. */
-interface Found { id: string; at: number; kind: Kind | null; own: boolean; alert: Alert }
+/**
+ * One row as a candidate: its id, its time, its kind and the notification it would be on its own.
+ * `sure` is false for a row that may have changed without news: it only names a count's rise.
+ * `quiet` rows never notify.
+ */
+interface Found { id: string; at: number; kind: Kind | null; own: boolean; alert: Alert; sure: boolean; quiet?: boolean }
 
 /** An activity row of the `activity` feed; `viewer` is the account's username in lower case. */
 export function foundActivity(row: ActivityRow, viewer: string): Found {
@@ -104,6 +112,7 @@ export function foundActivity(row: ActivityRow, viewer: string): Found {
     kind,
     own: row.user !== null && row.user.toLowerCase() === viewer,
     alert: { id: alertId("ig-a", row.id), title: kind ? TITLES[kind] : "New activity", body: cut(text, BODY_MAX) || undefined, url: igUrl(row.url) ?? ACTIVITY_URL },
+    sure: true,
   };
 }
 
@@ -119,6 +128,8 @@ export function foundThread(row: ThreadRow): Found {
     kind: "messages",
     own: OWN_PREVIEW.test(preview),
     alert: { id: alertId("ig-t", hash(`${row.title}\u0000${preview}`)), title: TITLES.messages, body: cut(preview ? `${row.title}: ${preview}` : row.title, BODY_MAX), url: INBOX_URL },
+    sure: row.unread === true,
+    quiet: row.unread === false,
   };
 }
 
@@ -126,9 +137,12 @@ const summary = (channel: Channel, n: number): Alert => channel === "dm"
   ? { id: "ig-messages", title: n === 1 ? "1 new message" : `${n} new messages`, url: INBOX_URL }
   : { id: "ig-activity", title: n === 1 ? "1 new notification" : `${n} new notifications`, url: ACTIVITY_URL };
 
-/** What waits for a channel: rows on their own, and the counts' rises by source. */
-interface Pending { singles: Alert[]; seen: Set<string>; rises: Map<string, number> }
-const emptyPending = (): Pending => ({ singles: [], seen: new Set(), rises: new Map() });
+/**
+ * What waits for a channel: rows on their own, the counts' rises by source, and `hints`, changed
+ * rows that are not news on their own but name the one message a count's rise announces.
+ */
+interface Pending { singles: Alert[]; hints: Alert[]; seen: Set<string>; rises: Map<string, number> }
+const emptyPending = (): Pending => ({ singles: [], hints: [], seen: new Set(), rises: new Map() });
 const sizeOf = (queue: Pending) => Math.max(queue.singles.length, ...queue.rises.values());
 
 const ACTIVITY_KINDS = ["likes", "comments", "follows", "mentions"] as const;
@@ -204,11 +218,11 @@ export function createDetector(options: { marks: Marks; prefs: Prefs }): Detecto
       const fresh = !seenIds.has(row.id) && (row.at > 0 ? row.at > mark : firstSeen > index);
       remember(row.id);
       if (row.at > marks.notice) { marks.notice = row.at; changed = true; }
-      if (baseline || !fresh || looking || row.own || !wants(row.kind)) return;
+      if (baseline || !fresh || looking || row.own || row.quiet || !wants(row.kind)) return;
       const queue = pending[channel];
       if (queue.seen.has(row.id)) return;
       queue.seen.add(row.id);
-      queue.singles.push(row.alert);
+      (row.sure ? queue.singles : queue.hints).push(row.alert);
     });
   }
 
@@ -264,7 +278,8 @@ export function createDetector(options: { marks: Marks; prefs: Prefs }): Detecto
         const times = sent[channel];
         if (times.length && now - times[times.length - 1]! < GAP_MS) continue;
         if (times.length >= HOUR_MAX) continue;
-        out.push(n === 1 && queue.singles.length === 1 ? queue.singles[0]! : summary(channel, n));
+        const single = n === 1 ? (queue.singles.length === 1 ? queue.singles[0] : queue.singles.length === 0 && queue.hints.length === 1 ? queue.hints[0] : undefined) : undefined;
+        out.push(single ?? summary(channel, n));
         times.push(now);
         pending[channel] = emptyPending();
       }
