@@ -4,8 +4,11 @@
  * only for a page whose answer was not tapped (a server-rendered first page, or a shape the
  * normalizers do not know), and is the only source of the session and of Direct.
  *
- * Lists accumulate per feed and key: an answer to a request with a cursor, or one that comes soon
- * after `more`, appends; any other goes on top, Instagram's newest first. Each is capped.
+ * Lists accumulate per feed and key, the DOM's first page and the tapped pages in one state: where
+ * a page goes is decided by its content (`./lists.ts`), never by the clock. Each is capped.
+ *
+ * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
+ * profile answer gives that id; the page's DOM names it only until an answer does.
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "@nirvanacp/sdk/page";
 import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
@@ -19,27 +22,26 @@ import {
   type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
-  PATTERNS, activityOf, collectMedia, commentsOf, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, mediaOfNode, nodesOf,
-  parseBody, peopleOf, postOf, profileIn, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  PATTERNS, activityOf, collectMedia, commentsOf, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
+import { joined, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 
-/** An answer this soon after `more` is that list's next page. */
-const MORE_MS = 12_000;
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
 const BYTES_MAX = 180_000;
-const encoder = new TextEncoder();
+/** The lists the page module keeps, by feed and key; the oldest go first. */
+const LISTS_MAX = 120;
+/** Query parameters that mark a request for a list's next page. */
+const CURSORS = ["max_id", "after", "next_max_id", "page", "min_id"];
 
-type Row = { key: string; value: unknown };
-interface ListState { rows: Row[]; complete: boolean | undefined }
-
-/** The time `more` last ran, read by the tap to append. */
-let moreAt = 0;
-export const markMore = () => { moreAt = Date.now(); };
-
-/** The applet's own account, as the page shows it, for "own" flags. */
+/** The applet's own username, for "own" flags: from a profile answer for `meId`, else the page. */
 let me: string | null = null;
+/** The applet's own user id, from the site's `ds_user_id` cookie. */
+let meId: string | null = null;
+/** Whether `me` came from an answer, which the DOM then does not overrule. */
+let meFromAnswer = false;
 /** The username of each user id seen, so a followers answer finds its profile. */
 const users = new Map<string, string>();
 /** The shortcode of each media id seen, so a comments answer finds its post. */
@@ -68,38 +70,34 @@ export function startPage(page: PageRuntime) {
   const tapped = new Set<string>();
   const idOf = (name: string, key?: string) => (key === undefined ? name : `${name}\u0000${key}`);
 
-  /** Merges rows into a list and publishes it, trimmed to `max` rows and the byte cap. */
-  const merge = (name: string, key: string | undefined, rows: Row[], options: { way: "top" | "append" | "replace"; complete?: boolean; max: number }) => {
-    const id = idOf(name, key);
-    tapped.add(id);
+  /** The list state of a feed and key, newest used last; `tapped` follows its trim. */
+  const stateOf = (id: string): ListState => {
     const state = lists.get(id) ?? { rows: [], complete: undefined };
     lists.delete(id);
     lists.set(id, state);
-    if (lists.size > 120) lists.delete(lists.keys().next().value!);
-    const fresh = new Map(rows.map(row => [row.key, row]));
-    if (options.way === "replace") state.rows = [...fresh.values()];
-    else if (options.way === "append") {
-      state.rows = state.rows.map(row => fresh.get(row.key) ?? row);
-      const have = new Set(state.rows.map(row => row.key));
-      state.rows = state.rows.concat([...fresh.values()].filter(row => !have.has(row.key)));
-    } else {
-      state.rows = [...fresh.values(), ...state.rows.filter(row => !fresh.has(row.key))];
+    while (lists.size > LISTS_MAX) {
+      const oldest = lists.keys().next().value!;
+      lists.delete(oldest);
+      tapped.delete(oldest);
     }
+    return state;
+  };
+  /**
+   * Joins a page of rows into a list and publishes it, trimmed to `max` rows and the byte cap. The
+   * way is the page's content's (`wayOf`) unless given; `cursor` says the request asked for a next
+   * page. The DOM's rows (`fromDom`) join the same state without marking the list tapped.
+   */
+  const merge = (name: string, key: string | undefined, rows: Row[], options: { way?: Way; cursor?: boolean; complete?: boolean; max: number; dom?: boolean }) => {
+    const id = idOf(name, key);
+    if (!options.dom) tapped.add(id);
+    const state = stateOf(id);
+    state.rows = joined(state.rows, rows, options.way ?? wayOf(state.rows, rows, options.cursor));
     if (options.complete !== undefined) state.complete = options.complete;
-    let bytes = 2;
-    const kept: Row[] = [];
-    for (const row of state.rows) {
-      bytes += encoder.encode(JSON.stringify({ key: row.key, data: row.value })).length + 1;
-      if (kept.length >= options.max || bytes > BYTES_MAX) break;
-      kept.push(row);
-    }
+    const kept = trimmed(state.rows, options.max, BYTES_MAX);
     if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
-  const wayOf = (params?: URLSearchParams): "top" | "append" => {
-    const cursor = params && ["max_id", "after", "next_max_id", "page", "min_id"].some(name => params.get(name));
-    return cursor || Date.now() - moreAt < MORE_MS ? "append" : "top";
-  };
+  const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));
   const set = (name: string, key: string | undefined, value: unknown) => {
     tapped.add(idOf(name, key));
     handle(name, key).set(value);
@@ -110,7 +108,7 @@ export function startPage(page: PageRuntime) {
   const keysHere = () => pageKeys(page.location.href);
   const keyHere = (feed: string) => keysHere().find(entry => entry.feed === feed)?.key;
 
-  const posts = (items: unknown[], name: string, key: string, way: "top" | "append" | "replace", complete?: boolean) => {
+  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean) => {
     const rows: Row[] = [];
     for (const item of items) {
       const post = postOf(item);
@@ -118,12 +116,12 @@ export function startPage(page: PageRuntime) {
       if (post.id) remember(codes, post.id, post.code);
       rows.push({ key: post.code, value: post });
     }
-    if (rows.length || way === "replace") merge(name, key, rows, { way, complete, max: POSTS_MAX });
+    if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
     return rows.length;
   };
-  const grid = (items: unknown[], key: string, way: "top" | "append" | "replace", complete?: boolean) => {
+  const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
     const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
-    if (rows.length) merge(FEEDS.grid, key, rows, { way, complete, max: ROWS_MAX });
+    if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
     return rows.length;
   };
   /** A single post's answer: its `post` record, keyed by its code. */
@@ -149,7 +147,7 @@ export function startPage(page: PageRuntime) {
     const owner = userId ? users.get(userId) : null;
     const key = which && owner ? peopleKey(which, owner) : here;
     if (!key) return;
-    merge(FEEDS.people, key, found.people.map(person => ({ key: person.user, value: person })), { way: wayOf(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
+    merge(FEEDS.people, key, found.people.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
   };
   /** `show_many`: the button of each person row of the people list shown. */
   const statuses = (map: Map<string, Friendship>) => {
@@ -159,17 +157,25 @@ export function startPage(page: PageRuntime) {
     const rows = state.rows.map(row => {
       const person = row.value as PersonRow;
       const status = person.id ? map.get(person.id) : undefined;
-      if (!status || (me && person.user.toLowerCase() === me.toLowerCase())) return row;
+      if (!status || isMe(person)) return row;
       const button = status.following ? "Following" : status.requested ? "Requested" : status.followsMe ? "Follow Back" : "Follow";
       return { key: row.key, value: { ...person, button } };
     });
     merge(FEEDS.people, key, rows, { way: "replace", complete: state.complete, max: ROWS_MAX });
   };
+  /** The profile answers kept, so a later known `me` can mark the applet's own again. */
+  const profileAnswers = new Map<string, unknown>();
   const profile = (json: unknown) => {
-    const header = profileIn(json, me);
+    const header = profileIn(json, me, meId);
     if (!header) return false;
     if (header.id) remember(users, header.id, header.user);
+    remember(profileAnswers, header.user.toLowerCase(), json);
+    if (profileAnswers.size > 20) profileAnswers.delete(profileAnswers.keys().next().value!);
     set(FEEDS.profile, profileKey(header.user), header);
+    if (meId !== null && header.id === meId && me !== header.user) identify(header.user, true);
+    // `web_profile_info` carries the first page of the profile's posts.
+    const media = profileMedia(json);
+    if (media.items.length) grid(media.items, gridKey({ user: header.user, section: "posts" }), false, media.more === false ? true : undefined);
     return true;
   };
   const write = (found: { action: Mutation["action"]; on: boolean; id: string | null }, response: NetResponse, json: unknown) => {
@@ -185,40 +191,40 @@ export function startPage(page: PageRuntime) {
     let match: RegExpExecArray | null;
     if (path === "/feed/timeline/") {
       const items = (Array.isArray((json as { feed_items?: unknown[] }).feed_items) ? (json as { feed_items: unknown[] }).feed_items : nodesOf(json));
-      return void posts(items, FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), wayOf(params), hasMore(json) === false ? true : undefined);
+      return void posts(items, FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), cursorIn(params), hasMore(json) === false ? true : undefined);
     }
     if (path === "/feed/reels_tray/") return void stories(json);
     if ((match = /^\/media\/(\d+)\/info\/$/.exec(path))) return single(nodesOf(json));
     if ((match = /^\/media\/(\d+)\/comments\/$/.exec(path))) return comments(json, match[1], params);
     if (path === "/users/web_profile_info/") return void profile(json);
-    if ((match = /^\/feed\/user\/([^/]+)\/$/.exec(path))) {
+    if ((match = /^\/feed\/user\/([^/]+)\/(?:username\/)?$/.exec(path))) {
       const owner = users.get(match[1]) ?? (/^\d+$/.test(match[1]) ? null : match[1]);
       const key = sectionHere("posts", owner ?? undefined);
-      return void (key && grid(nodesOf(json), key, wayOf(params), hasMore(json) === false ? true : undefined));
+      return void (key && grid(nodesOf(json), key, cursorIn(params), hasMore(json) === false ? true : undefined));
     }
     if (path === "/feed/saved/posts/" || path.startsWith("/feed/collection/")) {
       const key = sectionHere("saved") ?? (me ? gridKey({ user: me, section: "saved" }) : null);
-      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, wayOf(params), hasMore(json) === false ? true : undefined));
+      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, cursorIn(params), hasMore(json) === false ? true : undefined));
     }
     if ((match = /^\/usertags\/(\d+)\/feed\/$/.exec(path))) {
       const key = sectionHere("tagged");
-      return void (key && grid(nodesOf(json), key, wayOf(params), hasMore(json) === false ? true : undefined));
+      return void (key && grid(nodesOf(json), key, cursorIn(params), hasMore(json) === false ? true : undefined));
     }
     if (path.startsWith("/clips/user/")) {
       const key = sectionHere("reels");
-      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, wayOf(params)));
+      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, cursorIn(params)));
     }
     if (path.startsWith("/discover/web/explore_grid/") || path.startsWith("/discover/topical_explore/")) {
-      return void grid(collectMedia(json), gridKey({ explore: true }), wayOf(params));
+      return void grid(collectMedia(json), gridKey({ explore: true }), cursorIn(params));
     }
     if (path.startsWith("/fbsearch/web/top_serp/") || path.startsWith("/fbsearch/serp/")) {
       const query = params.get("query") ?? params.get("q");
-      if (query) grid(collectMedia(json), query.startsWith("#") ? gridKey({ tag: query }) : gridKey({ query }), wayOf(params));
+      if (query) grid(collectMedia(json), query.startsWith("#") ? gridKey({ tag: query }) : gridKey({ query }), cursorIn(params));
       return;
     }
     if (path.startsWith("/tags/")) {
       const tag = params.get("tag_name") ?? /^\/tags\/([^/]+)\//.exec(path)?.[1];
-      if (tag && tag !== "web_info") grid(collectMedia(json), gridKey({ tag: decodeURIComponent(tag) }), wayOf(params));
+      if (tag && tag !== "web_info") grid(collectMedia(json), gridKey({ tag: decodeURIComponent(tag) }), cursorIn(params));
       return;
     }
     if (path === "/web/search/topsearch/" || path.startsWith("/fbsearch/web/")) {
@@ -243,34 +249,33 @@ export function startPage(page: PageRuntime) {
       const root = roots[name];
       if (name === "xdt_api__v1__feed__timeline__connection") {
         used = true;
-        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), wayOf(), hasMore(root) === false ? true : undefined);
+        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined);
       } else if (name === "xdt_api__v1__feed__reels_tray") {
         used = true;
         stories(root);
       } else if (/^xdt_api__v1__media__shortcode__web_info$|^xdt_api__v1__media__.*__info$/.test(name)) {
         used = true;
         single(nodesOf(root));
-      } else if (/comments/.test(name)) {
+      } else if (isCommentsRoot(name)) {
         used = true;
         comments(json, null);
       } else if (name === "xdt_api__v1__feed__user_timeline_graphql_connection") {
         used = true;
-        const nodes = nodesOf(root);
-        const owner = postOf(nodes[0])?.user ?? null;
-        const key = sectionHere("posts", owner);
-        if (key) grid(nodes, key, wayOf(), hasMore(root) === false ? true : undefined);
+        // Keyed by the profile shown only: the first post's author may be a collaborator.
+        const key = sectionHere("posts");
+        if (key) grid(nodesOf(root), key, false, hasMore(root) === false ? true : undefined);
       } else if (/clips__user/.test(name)) {
         used = true;
         const key = sectionHere("reels");
-        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, wayOf(), hasMore(root) === false ? true : undefined);
+        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, false, hasMore(root) === false ? true : undefined);
       } else if (/usertags/.test(name)) {
         used = true;
         const key = sectionHere("tagged");
-        if (key) grid(nodesOf(root), key, wayOf(), hasMore(root) === false ? true : undefined);
+        if (key) grid(nodesOf(root), key, false, hasMore(root) === false ? true : undefined);
       } else if (/saved/.test(name)) {
         used = true;
         const key = sectionHere("saved") ?? (me ? gridKey({ user: me, section: "saved" }) : null);
-        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, wayOf(), hasMore(root) === false ? true : undefined);
+        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, false, hasMore(root) === false ? true : undefined);
       } else if (/topsearch/.test(name)) {
         used = true;
         const query = (page.document.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
@@ -288,12 +293,15 @@ export function startPage(page: PageRuntime) {
     if (used) return;
     // Explore and keyword pages read answers whose names vary: their media, wherever they are.
     const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
-    if (here?.key) grid(collectMedia(json), here.key, wayOf());
+    if (here?.key) grid(collectMedia(json), here.key, false);
   }
 
+  let storiesAnswer: unknown = null;
   function stories(json: unknown) {
-    const rings = storiesOf(json, me);
-    if (rings.length) merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
+    const rings = storiesOf(json, me, meId);
+    if (!rings.length) return;
+    storiesAnswer = json;
+    merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
   }
   function comments(json: unknown, mediaId: string | null, params?: URLSearchParams) {
     const found = commentsOf(json);
@@ -301,12 +309,44 @@ export function startPage(page: PageRuntime) {
     const key = code ?? keyHere(FEEDS.comments);
     if (!key || (!found.comments.length && found.more !== false)) return;
     merge(FEEDS.comments, key, found.comments.map(row => ({ key: row.id, value: row })), {
-      way: wayOf(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
+      cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
     });
   }
   function activity(json: unknown) {
     const rows = activityOf(json);
     if (rows.length) merge(FEEDS.activity, undefined, rows.map(row => ({ key: row.id, value: row })), { way: "replace", max: ROWS_MAX });
+  }
+
+  // ---- The applet's own account --------------------------------------------------------------
+
+  const isMe = (person: { id?: string | null; user: string }) =>
+    (meId !== null && person.id === meId) || (me !== null && person.user.toLowerCase() === me.toLowerCase());
+  /**
+   * Sets the applet's own username and marks it again wherever it was published before it was
+   * known: the profiles and the stories tray from their answers, and the people rows' buttons.
+   */
+  function identify(user: string | null, fromAnswer: boolean) {
+    if (user === me) { meFromAnswer ||= fromAnswer; return; }
+    me = user;
+    meFromAnswer = fromAnswer;
+    for (const json of [...profileAnswers.values()]) profile(json);
+    if (storiesAnswer !== null) stories(storiesAnswer);
+    for (const [id, state] of lists) {
+      if (!id.startsWith(`${FEEDS.people}\u0000`)) continue;
+      const key = id.slice(FEEDS.people.length + 1);
+      const rows = state.rows.map(row => (isMe(row.value as PersonRow) ? { key: row.key, value: { ...(row.value as PersonRow), button: null } } : row));
+      merge(FEEDS.people, key, rows, { way: "replace", complete: state.complete, max: ROWS_MAX, dom: !tapped.has(id) });
+    }
+  }
+  /** Another account (or none): nothing kept for the one before is shown as this one's. */
+  function switchAccount(id: string | null) {
+    meId = id;
+    me = null;
+    meFromAnswer = false;
+    lists.clear();
+    tapped.clear();
+    profileAnswers.clear();
+    storiesAnswer = null;
   }
 
   page.net.tap(PATTERNS, response => {
@@ -325,19 +365,33 @@ export function startPage(page: PageRuntime) {
 
   let session: string | null = null;
   const fromDom = (doc: Document) => {
+    const cookieId = userIdOf(doc);
+    if (cookieId !== meId) {
+      // Signed in after being signed out keeps the public lists; one account after another does not.
+      if (meId !== null) switchAccount(cookieId);
+      else {
+        meId = cookieId;
+        for (const json of [...profileAnswers.values()]) profile(json);
+      }
+    }
     const account = accountOf(doc);
     if (account !== null) {
       const value: SessionValue = account === false ? false : { user: account.user, avatar: account.avatar };
       const text = JSON.stringify(value);
       if (text !== session) {
         session = text;
-        me = account === false ? null : account.user;
         handle(FEEDS.session).set(value);
       }
+      if (!meFromAnswer) identify(account === false ? null : account.user, false);
     }
     const href = doc.location.href;
     const path = doc.location.pathname;
     const main = doc.querySelector("main");
+    /**
+     * A list the page shows and no answer filled: its rows join the list's state, merged in place
+     * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
+     * comes later joins them rather than replacing them.
+     */
     const domList = <T>(name: string, key: string | undefined, elements: Element[], read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
       if (tapped.has(idOf(name, key))) return;
       const rows: Row[] = [];
@@ -350,8 +404,7 @@ export function startPage(page: PageRuntime) {
         rows.push({ key: rowKey, value });
       }
       if (!rows.length) return;
-      // The DOM keeps what Instagram took off its page: a merge, like the virtualized list reader.
-      handle(name, key).publish(rows.slice(0, ROWS_MAX), merging ? { replace: false } : {});
+      merge(name, key, rows, { way: merging && lists.get(idOf(name, key))?.rows.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
     };
     for (const { feed: name, key } of pageKeys(href)) {
       if (!main) break;
@@ -422,3 +475,11 @@ export function startPage(page: PageRuntime) {
 
 /** The number of records a list feed keeps, by feed, for its declaration. */
 export const MAX = { home: POSTS_MAX, rows: ROWS_MAX, mutations: MUTATIONS_MAX };
+
+/** The signed-in user's id from the site's `ds_user_id` cookie, or null. */
+export function userIdOf(doc: Document): string | null {
+  let cookie = "";
+  try { cookie = doc.cookie ?? ""; } catch { return null; }
+  const found = /(?:^|;\s*)ds_user_id=(\d{1,30})(?:;|$)/.exec(cookie);
+  return found ? found[1]! : null;
+}

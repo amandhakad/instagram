@@ -4,7 +4,7 @@ import {
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, locate } from "./page/act.ts";
-import { markMore, startPage } from "./page/start.ts";
+import { startPage } from "./page/start.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
 
 /**
@@ -53,10 +53,7 @@ export default definePageModule({
     actResult: ({ document }) => actResult(document),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
-    loadMore: ({ document }, args) => {
-      markMore();
-      return loadMore(document, args);
-    },
+    loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),
