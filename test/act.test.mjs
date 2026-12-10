@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseHTML } from "linkedom";
 import { act, comment, locate } from "../src/page/act.ts";
+import { sendMessage } from "../src/adapter/pages.ts";
 import { answer, answerOf, resetExpected, resultOf } from "../src/page/mutations.ts";
 
 // The readers use the DOM's `Node` and `Element`, as a page has them.
@@ -90,4 +91,30 @@ test("an answer without an id goes to a write only when it is the one waiting", 
   assert.equal(answerOf(writes, "save", true, "1"), null);
   resetExpected();
   assert.equal(resultOf("missing"), null);
+});
+
+const chat = (held = "") => `<h2>chat</h2><div role="article" aria-roledescription="message">hi</div>
+  <div role="textbox" contenteditable="true">${held}</div>`;
+
+test("a message dry run finds the box of the chat named, and types nothing", () => {
+  const doc = page(chat(), "/direct/t/1234567890/");
+  const box = doc.querySelector('[role="textbox"]');
+  let inputs = 0;
+  box.addEventListener("input", () => { inputs += 1; });
+  const report = sendMessage(doc, { thread: "1234567890", text: "Hello", dryRun: true });
+  assert.equal(report.status, "would-send");
+  assert.equal(report.dryRun, true);
+  assert.equal(report.steps, undefined);
+  assert.equal(inputs, 0);
+  assert.equal(box.textContent, "");
+});
+
+test("a message goes only to the chat its id names", () => {
+  assert.equal(sendMessage(page(chat(), "/direct/t/1234567890/"), { thread: "999", text: "Hello" }).status, "not-found");
+  assert.equal(sendMessage(page(chat(), "/direct/inbox/"), { thread: "1234567890", text: "Hello" }).status, "not-found");
+  assert.equal(sendMessage(page(chat(), "/direct/t/1234567890/"), { text: "Hello" }).status, "bad-args");
+  assert.equal(sendMessage(page(chat("other"), "/direct/t/1234567890/"), { thread: "1234567890", text: "Hello" }).status, "busy");
+  assert.equal(sendMessage(page(chat() + chat(), "/direct/t/1234567890/"), { thread: "1234567890", text: "Hello" }).status, "no-control");
+  const steps = sendMessage(page(chat(), "/direct/t/1234567890/"), { thread: "1234567890", text: "Hello" });
+  assert.deepEqual(steps.steps.map(step => step.op), ["click", "type", "press"]);
 });

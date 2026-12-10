@@ -156,18 +156,42 @@ export function openThread(doc: Document, args?: Record<string, unknown>): Comma
   return { steps: [{ op: "click", target: { css: THREAD, nth: index } }], navigates: true };
 }
 
+/** What `sendMessage` reports instead of sending: a dry run, or a refusal. Ids and counts, never text. */
+export interface SendReport {
+  dryRun: boolean;
+  status: "would-send" | "not-found" | "no-control" | "busy" | "bad-args";
+  thread: string | null;
+  path: string;
+  /** Message boxes found on the page. */
+  controls: number;
+  reason?: string;
+}
+
+/** The thread id of a chat path (`/direct/t/<id>/`), or null. */
+export const threadOf = (pathname: string) => /^\/direct\/t\/([A-Za-z0-9_-]{1,80})\/?$/.exec(pathname)?.[1] ?? null;
+
 /**
- * Sends a message through the chat's own message box: types it and presses Enter. The box empties
- * once sent. Typing appends, so a box that already holds this text is only sent, and a box that
- * holds other text is left for the person to check on Instagram.
+ * Sends a message through the chat's own message box: types it and presses Enter. It types only
+ * once the page proves it is the chat `thread` names (its id in the URL) and shows exactly one
+ * message box, and the box is empty or holds this very text. `dryRun: true` locates the box and
+ * reports `would-send`, and types nothing. The box empties and the chat shows one more message once
+ * sent; Direct's answers come over a socket the tap does not see, so that is the evidence.
  */
-export function sendMessage(doc: Document, args?: Record<string, unknown>): CommandResult {
+export function sendMessage(doc: Document, args?: Record<string, unknown>): CommandResult | SendReport {
+  const dryRun = args?.dryRun === true;
+  const pathname = path(doc) ?? "";
+  const thread = typeof args?.thread === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(args.thread) ? args.thread : null;
   const text = typeof args?.text === "string" ? args.text.trim() : "";
-  if (!text || text.length > 1000) throw new Error("A message needs 1 to 1000 characters");
-  const box = doc.querySelector(BOX);
-  if (!box) throw new Error("This page has no message box");
+  const report = (status: SendReport["status"], controls = 0, reason?: string): SendReport =>
+    ({ dryRun, status, thread, path: pathname, controls, ...(reason ? { reason } : {}) });
+  if (!thread || !text || text.length > 1000) return report("bad-args", 0, "needs a thread and 1 to 1000 characters");
+  if (threadOf(pathname) !== thread) return report("not-found", 0, "this page is not the chat");
+  const boxes = doc.querySelectorAll(BOX);
+  if (boxes.length !== 1) return report("no-control", boxes.length, "needs one message box");
+  const box = boxes[0]!;
   const held = clean(box.textContent, 2000);
-  if (held && held !== clean(text, 2000)) throw new Error("Check the chat on Instagram before sending again.");
+  if (held && held !== clean(text, 2000)) return report("busy", 1, "the message box holds other text");
+  if (dryRun) return report("would-send", 1);
   const count = doc.querySelectorAll(MESSAGE).length;
   return {
     steps: [
@@ -175,7 +199,7 @@ export function sendMessage(doc: Document, args?: Record<string, unknown>): Comm
       ...(held ? [] : [{ op: "type" as const, target: { css: BOX }, text }]),
       { op: "press", target: { css: BOX }, key: "Enter" },
     ],
-    until: now => clean(now.querySelector(BOX)?.textContent) === "" && now.querySelectorAll(MESSAGE).length > count,
+    until: now => threadOf(now.location.pathname) === thread && clean(now.querySelector(BOX)?.textContent) === "" && now.querySelectorAll(MESSAGE).length > count,
     deadlineMs: 15_000,
   };
 }

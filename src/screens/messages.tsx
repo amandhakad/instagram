@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
-import { invoked, invoking } from "../components/post";
+import { invoked } from "../components/post";
 import { Avatar, Icon, InlineError, LoadError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
-import { useFeed, useList } from "../ui/data";
+import { useData, useFeed, useList } from "../ui/data";
 import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
 
 /**
@@ -74,7 +74,7 @@ export function ThreadScreen() {
         : view === "error" ? <LoadError error={page.error ?? messages.error} /> : <Skeleton label="Loading chat" />}
       <div ref={end} />
     </PageScroller>
-    {here && <Composer context={context} disabled={page.stale || page.status !== "ready"}
+    {here && key(FEEDS.thread) && <Composer thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
       matches={text => rows.filter(message => message.mine && message.text === text).length} />}
   </div>;
 }
@@ -83,15 +83,16 @@ export function ThreadScreen() {
 const flat = (value: string) => value.replace(/\s+/g, " ").trim();
 
 /**
- * The message box. After a send whose outcome is unknown, Send stays off until the person edits
- * the text or the chat shows the message, so one tap never sends it twice.
+ * The message box. It sends through the data layer's one-at-a-time writes, so the dry-run switch
+ * applies, and only into the chat `thread` names. After a send whose outcome is unknown, Send stays
+ * off until the person edits the text or the chat shows the message, so one tap never sends it twice.
  */
-function Composer({ context, disabled, matches }: { context: string; disabled: boolean; matches: (text: string) => number }) {
+function Composer({ thread, context, disabled, matches }: { thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
+  const { actions } = useData();
   const [text, setText] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<{ text: string; count: number } | null>(null);
-  const send = useCommand<{ text: string }>("sendMessage", context);
-  const sending = usePending(undefined, context).some(input => invoking(input, "sendMessage"));
+  const [sending, setSending] = useState(false);
   const arrived = unsure !== null && matches(unsure.text) > unsure.count;
   useEffect(() => {
     if (!arrived) return;
@@ -101,15 +102,18 @@ function Composer({ context, disabled, matches }: { context: string; disabled: b
   }, [arrived]);
   const submit = () => {
     const value = text.trim();
-    if (!value || unsure) return;
+    if (!value || unsure || sending) return;
     const count = matches(flat(value));
     setFailed(null);
-    void send({ text: value }).then(result => {
-      if (result.outcome === "observed") setText("");
+    setSending(true);
+    void actions.send({ thread, text: value, context }).then(result => {
+      setSending(false);
+      if (result.outcome === "ok") setText("");
+      else if (result.outcome === "dry-run") setFailed("Dry run: the message box was found and nothing was sent.");
       else if (result.outcome === "unknown") {
         setUnsure({ text: flat(value), count });
         setFailed("Instagram hasn't shown the message yet. Check the chat before sending again.");
-      } else setFailed(result.outcome === "failed" ? result.message ?? "Instagram didn't send the message." : "Instagram didn't send the message.");
+      } else setFailed(result.message ?? "Instagram didn't send the message.");
     });
   };
   const edit = (value: string) => {

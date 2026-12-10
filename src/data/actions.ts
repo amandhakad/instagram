@@ -17,14 +17,17 @@ import type { Genesis } from "@nirvanacp/sdk";
 import type { Store } from "@nirvanacp/sdk/data";
 import type { Mutation } from "../shared/feeds.ts";
 import type { ActReport } from "../page/act.ts";
+import type { SendReport } from "../adapter/pages.ts";
 
 export type WriteAction = "like" | "save" | "follow";
-export type Outcome = "ok" | "satisfied" | "failed" | "unknown";
+/** `dry-run`: the page found the one control it would use and clicked or typed nothing. */
+export type Outcome = "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
 
 /** A write as the overlay shows it, per action and target (a shortcode, or a username in lower case). */
 export interface Shown {
   on: boolean;
-  phase: "pending" | "done" | "failed";
+  /** `dry`: a dry run found the control and clicked nothing; the record's state shows. */
+  phase: "pending" | "done" | "failed" | "dry";
   at: number;
 }
 
@@ -47,6 +50,8 @@ export interface Actions {
   write(input: WriteInput): Promise<Outcome>;
   /** Posts a comment on the post `code`, which the context's page must show. */
   comment(input: { code: string; text: string; id?: string | null; context: string }): Promise<Outcome>;
+  /** Sends a direct message in the chat `thread`, which the context's page must show. */
+  send(input: { thread: string; text: string; context: string }): Promise<{ outcome: Outcome; message?: string }>;
   /** The context a write runs in, or null: the shell keeps it running meanwhile. */
   running: Store<string | null>;
   clear(): void;
@@ -55,11 +60,15 @@ export interface Actions {
 /** The click, Unfollow's confirm and Instagram's answer, with room for the bridge. */
 const ACT_DEADLINE_MS = 18_000;
 const COMMENT_DEADLINE_MS = 18_000;
+const SEND_DEADLINE_MS = 18_000;
 /** How long a settled write's overlay stays over records that may still be older copies. */
 const KEEP_MS = 120_000;
 
 const isReport = (value: unknown): value is ActReport =>
   value !== null && typeof value === "object" && typeof (value as ActReport).status === "string";
+
+const isSendReport = (value: unknown): value is SendReport =>
+  value !== null && typeof value === "object" && typeof (value as SendReport).status === "string" && "thread" in (value as object);
 
 function dryRunAll(): boolean {
   try { return localStorage.getItem("instagram.dryRun") === "1"; } catch { return false; }
@@ -126,7 +135,7 @@ export function createActions(genesis: Genesis): Actions {
       if (isReport(value)) {
         genesis.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
         if (value.status === "satisfied") return "satisfied";
-        if (value.status === "would-click") return value.dryRun ? "satisfied" : "failed";
+        if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
         // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
         return "failed";
       }
@@ -194,7 +203,8 @@ export function createActions(genesis: Genesis): Actions {
       return enqueue(key, job.context, () => invoke("act", job.context, args(job), ACT_DEADLINE_MS), job).then(outcome => {
         const now = overlay.get(key);
         if (now && now.on === job.on) {
-          overlay.set(key, { on: job.on, phase: outcome === "failed" ? "failed" : "done", at: Date.now() });
+          // A dry run changed nothing: the record's state shows again, with a notice.
+          overlay.set(key, { on: job.on, phase: outcome === "failed" ? "failed" : outcome === "dry-run" ? "dry" : "done", at: Date.now() });
           bump();
         }
         return outcome;
@@ -203,6 +213,31 @@ export function createActions(genesis: Genesis): Actions {
     comment(input) {
       const args = { code: input.code, text: input.text, id: input.id ?? undefined };
       return enqueue(`comment:${input.code}`, input.context, () => invoke("comment", input.context, args, COMMENT_DEADLINE_MS));
+    },
+    send(input) {
+      return new Promise(resolve => {
+        void enqueue(`send:${input.thread}`, input.context, async () => {
+          const dryRun = dryRunAll();
+          let result;
+          try {
+            result = await genesis.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun }, { deadlineMs: SEND_DEADLINE_MS });
+          } catch (error) {
+            genesis.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+            resolve({ outcome: "failed" });
+            return "failed";
+          }
+          const value = result.value;
+          let outcome: Outcome;
+          if (result.outcome === "observed" && isSendReport(value)) {
+            genesis.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
+            outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
+          } else if (result.outcome === "observed") outcome = "ok";
+          else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
+          else outcome = "unknown";
+          resolve({ outcome, ...(result.outcome === "failed" && result.message ? { message: result.message } : {}) });
+          return outcome;
+        });
+      });
     },
     clear() {
       overlay.clear();
