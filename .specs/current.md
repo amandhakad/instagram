@@ -173,7 +173,7 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when exactly one article proves by its permalink that it shows the post (or one header or row shows the user) and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
 | `comment` | `{ code, text, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
-| `locate` | Finds a post's article for a write |
+| `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
 | `loadMore` | Scrolls to the end until a new last item shows |
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
 | `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box (unchanged rules) |
