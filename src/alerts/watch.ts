@@ -16,6 +16,7 @@ import type { ActivityRow, ThreadRow } from "../model.ts";
 import { FEEDS, type Badges, type SessionValue } from "../shared/feeds.ts";
 import type { Settings } from "../settings.ts";
 import { createDetector, marksOf, type Detector, type Looking, type Prefs } from "./detect.ts";
+import { putDocument } from "./put.ts";
 
 const COLLECTION = "notify";
 const KEY = "marks";
@@ -86,7 +87,7 @@ export function createAlerts({ genesis, router, session }: AlertsInput) {
     let seenActivity: readonly ActivityRow[] | null = null;
     let seenThreads: readonly ThreadRow[] | null = null;
 
-    const write = (value: unknown) => genesis.storage.commit({ puts: [{ collection: COLLECTION, key: KEY, value }] });
+    const write = (value: unknown) => putDocument(genesis.storage, COLLECTION, KEY, value);
     const save = () => {
       if (saveTimer || !detector) return;
       saveTimer = setTimeout(() => {

@@ -3,6 +3,7 @@
  * in a store without a UI framework, so the notifications and the Settings screen read the same.
  */
 import type { Genesis } from "@nirvanacp/sdk";
+import { putDocument } from "./alerts/put.ts";
 import type { Store } from "@nirvanacp/sdk/data";
 
 export interface Settings {
@@ -66,7 +67,7 @@ export function createSettings(genesis: Pick<Genesis, "storage" | "debug">): Set
       if (!state.loaded) early = { ...early, ...change };
       set({ ...state, settings: { ...state.settings, ...change } });
       const value = state.settings;
-      queue = queue.then(() => genesis.storage.commit({ puts: [{ collection: COLLECTION, key: KEY, value }] }))
+      queue = queue.then(() => putDocument(genesis.storage, COLLECTION, KEY, value))
         .then(() => undefined, () => { genesis.debug("settings.save", { ok: false }); });
       return queue;
     },
