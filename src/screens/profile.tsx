@@ -110,6 +110,7 @@ function Follow({ profile, label, context, actionable }: { profile: ProfileHeade
       {changed ? (follow.shown ? "Following" : "Follow") : label}
     </button>
     {follow.failed && <InlineError>That didn't go through on Instagram.</InlineError>}
+    {follow.dry && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
   </>;
 }
 

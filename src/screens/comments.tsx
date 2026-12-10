@@ -87,7 +87,8 @@ function Composer({ code, context, disabled, matches }: { code: string; context:
         setUnsure({ text: flat(value), count });
         setFailed("Instagram hasn't shown the comment yet. Check the comments before posting again.");
         router.reload(context);
-      } else setFailed("Instagram didn't take the comment.");
+      } else if (outcome === "dry-run") setFailed("Dry run: the comment box was found and nothing was posted.");
+      else setFailed("Instagram didn't take the comment.");
     });
   };
   const edit = (value: string) => {

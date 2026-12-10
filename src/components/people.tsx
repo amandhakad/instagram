@@ -18,6 +18,7 @@ export function FollowButton({ user, id, label, context }: { user: string; id?: 
       {follow.busy || follow.shown !== FOLLOWING.test(label) ? (follow.shown ? "Following" : "Follow") : label}
     </button>
     {follow.failed && <span className="sr-only" role="alert">That didn't go through on Instagram.</span>}
+    {follow.dry && <span className="sr-only" role="status">Dry run: nothing was clicked.</span>}
   </>;
 }
 

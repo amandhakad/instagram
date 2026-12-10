@@ -22,9 +22,9 @@ export function useWrite(action: WriteAction, target: string, id: string | null 
   const { actions } = useData();
   useStore(actions.version);
   const entry = actions.shown(action, target);
-  const shown = entry && entry.phase !== "failed" ? entry.on : value;
+  const shown = entry && entry.phase !== "failed" && entry.phase !== "dry" ? entry.on : value;
   const toggle = () => void actions.write({ action, target, id, on: !shown, context });
-  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", toggle };
+  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", dry: entry?.phase === "dry", toggle };
 }
 
 /** A post's slides: Instagram's answer's media when the post came from one, else the pictures the page showed. */
@@ -145,6 +145,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
       <button type="button" className={save.shown ? "action saved" : "action"} aria-pressed={save.shown} disabled={!actionable}
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
+    {(like.dry || save.dry) && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
     {(like.failed || save.failed) && <InlineError>
       That didn't go through on Instagram.{!focus && <> <button type="button" className="link" onClick={() => open(post.url)}>Open the post</button> to try again.</>}
     </InlineError>}
