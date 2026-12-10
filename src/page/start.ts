@@ -53,7 +53,9 @@ const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
 };
 
 export function startPage(page: PageRuntime) {
-  page.net.block({ types: ["image", "media", "font"] });
+  // Not `media`: Instagram's player fetches a cancelled video segment again at once, without end,
+  // which kept a core busy in the app and one in the page while the applet sat idle.
+  page.net.block({ types: ["image", "font"] });
   const handles = new Map<string, FeedHandle>();
   const handle = (name: string, key?: string) => {
     const id = key === undefined ? name : `${name}\u0000${key}`;
