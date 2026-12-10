@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCommand, usePending, useRouter, VirtualList } from "@nirvanacp/sdk/react";
 import { ORIGIN, type PostView, type StoryRing } from "../model";
 import { FEEDS } from "../shared/feeds";
@@ -7,6 +7,7 @@ import { LoadMore } from "../components/more";
 import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, PageScroller, SignInPrompt, Skeleton } from "../components/ui";
 import { useFeed, useList } from "../ui/data";
 import { tap } from "../ui/press";
+import { openRing } from "../ui/stories.ts";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
 
 const VARIANTS = [
@@ -91,16 +92,28 @@ export function HomeScreen() {
   </PageScroller>;
 }
 
-/** The stories tray. A story plays in Instagram's own viewer (decision-0006). */
+/**
+ * The stories tray. A story plays in Instagram's own viewer (decision-0006): the ring on the page
+ * is clicked when the page still shows it, and the story's own page opens when it does not (the
+ * tray lists every ring, the page holds the first few).
+ */
 function StoryTray({ stories, context }: { stories: readonly StoryRing[]; context: string }) {
-  const { viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouter();
   const openStory = useCommand<{ user: string }>("openStory", context);
   const pending = usePending(undefined, context).map(input => invoked<{ user: string }>(input, "openStory")?.user).find(Boolean);
-  return <nav className="stories" aria-label="Stories">
-    {stories.map(story => <button type="button" key={story.user} className="story" disabled={pending !== undefined} aria-label={story.label}
-      onClick={() => void openStory({ user: story.user }).then(result => { if (result.outcome !== "failed") viewWebsite(context); })}>
-      <Avatar src={story.avatar} size={62} ring seen={story.seen} name={story.user} />
-      <span className="story-name">{story.own ? "Your story" : story.user}</span>
-    </button>)}
-  </nav>;
+  const [failed, setFailed] = useState(false);
+  const open = async (user: string) => {
+    setFailed(false);
+    if (!await openRing({ openStory, navigate, viewWebsite }, user, context)) setFailed(true);
+  };
+  return <>
+    <nav className="stories" aria-label="Stories">
+      {stories.map(story => <button type="button" key={story.user} className="story" disabled={pending !== undefined} aria-label={story.label}
+        onClick={() => void open(story.user)}>
+        <Avatar src={story.avatar} size={62} ring seen={story.seen} name={story.user} />
+        <span className="story-name">{story.own ? "Your story" : story.user}</span>
+      </button>)}
+    </nav>
+    {failed && <InlineError>Couldn't open this story.</InlineError>}
+  </>;
 }
