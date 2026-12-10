@@ -1,6 +1,8 @@
 # Page control
 
-An applet reads and drives the website through the page agent, a script Genesis runs in every page of the applet's contexts. The UI asks the agent to read the page, to keep a read up to date (a watch), and to send input. This guide covers what each of those does in the page and what the UI gets back.
+An applet reads and drives the website through the page agent, a script Genesis runs in every page of the applet's contexts. The UI asks the agent to keep a read up to date (a watch), to read one fact once, and to send input. This guide covers what each of those does in the page and what the UI gets back.
+
+An applet's lists and records come from feeds: the page module copies the website's own responses, or reads its documents, and publishes records that the UI watches (see [page modules](page-modules.md#the-data-path)). The locators, reads and inputs below are for acting on the page and proving what happened: clicking the site's controls, filling its forms, and checking a fact before or after an input.
 
 The examples use `@nirvanacp/sdk`. Every call is a `page.call` message underneath; [the protocol](protocol.md) specifies the messages, and [the SDK reference](sdk-reference.md) lists every function. Readers and commands that run inside the page are covered in [page modules](page-modules.md).
 
@@ -24,7 +26,7 @@ A locator says which element an operation acts on. It is plain JSON, and the age
 | `css(".titleline > a")` | `{ css }` | Elements matching a CSS selector. |
 | `role("button", "Reply")` | `{ role, name }` | Elements with an ARIA role whose accessible name contains the text. |
 | `text("More", { exact: true })` | `{ text, exact }` | The deepest elements whose text contains (or equals) the text. |
-| `record("stories", key, ".votearrow")` | `{ record, css }` | Inside the element of one record of an open list watch. |
+| `record("stories", key, ".votearrow")` | `{ record, css }` | Inside the element of one record of an open DOM list watch. Feed records have no element, so a feed-based applet locates by the site's own ids instead. |
 
 Each helper takes the other locator keys as options:
 
@@ -39,43 +41,34 @@ Each helper takes the other locator keys as options:
 | `frame` | Search inside a same-origin iframe. |
 
 ```ts
-const reply = role("link", "reply", { within: record("comments", "41234570") });
+const reply = role("link", "reply", { within: css('tr.comtr[id="41234570"]') });
 const firstStory = css("tr.athing", { nth: 0 });
 const loginForm = css("form", { has: css("input[name=acct]") });
 ```
 
-Prefer `record` for anything inside a list item: it finds the item by its key, not by its position, so it still finds the right row after the list changes. Prefer `role` and visible text over class names that a website build renames. Text comparisons ignore case and collapse white space.
+Locate anything inside a list item by the site's own id for the item, such as an `id` attribute or a permalink, never by its position, so the locator still finds the right row after the list changes. Prefer `role` and visible text over class names that a website build renames. Text comparisons ignore case and collapse white space.
 
 A locator that matches nothing fails with `NOT_FOUND`, and a record key no longer on the page fails with `TARGET_NOT_FOUND`. A locator with several matches uses the first unless it is `strict`.
 
 ## Reads
 
-`read` takes a read specification and returns its value once.
+`read` takes a read specification and returns its value once. Use it for a fact at the moment of a call, such as evidence before an input or a check in a test, never to poll the page for data; data arrives through feed watches.
 
 | Shape | Value |
 | --- | --- |
+| `{ reader, args?, key? }` | The page module's reader: a feed's current records or value (`key` names the entity of a keyed feed), or what a `value` reader returns. |
 | `{ one, fields }` | One record, or null when `one` matches nothing. |
-| `{ list, key, fields }` | `{ order, records, truncated?, complete? }` |
-| `{ reader, args? }` | Whatever the page module's reader returns. |
+| `{ list, key, fields }` | `{ order, records, truncated?, complete? }`, every element `list` matches. Kept for one-off checks; do not build screens on it. |
 
 A field says where to look (`at`, a selector inside the element) and what to take. The `field` helpers build them: `field.text(at)`, `field.ownText(at)`, `field.number(at)`, `field.url(at)`, `field.value(at)`, `field.checked(at)`, `field.visible(at)`, `field.rect(at)`, `field.exists(at)`, `field.count(at)` and `field.attr(name, at)`.
 
 ```ts
-interface Story {
-  title: string;
-  link: string | null;
-  points: number | null;
-}
-
-const front = await hn.read<{ order: string[]; records: Record<string, Story> }>({
-  list: css("tr.athing"),
-  key: field.attr("id"),
+const form = await hn.read<{ signedIn: boolean; title: string | null } | null>({
+  one: css("form[action=comment]"),
   fields: {
-    title: field.text(".titleline > a"),
-    link: field.url(".titleline > a"),
-    points: field.number(".score"),
+    signedIn: field.exists("textarea[name=text]"),
+    title: field.text("input[type=submit]"),
   },
-  limit: 30,
 });
 ```
 
@@ -103,22 +96,22 @@ The agent never reads a password, a hidden input, or a field marked for one-time
 
 ## Watches
 
-A watch keeps a read up to date. The agent observes the page, re-reads what changed, and sends the difference; the handle holds the current value. A read specification whose fields take `value` or `checked` also reads again on `input` and `change` events. Content inside a same-origin frame or an open shadow root that the watch's locators reached (`frame`, `pierce`) is observed too. A page module reader is observed only in the top document; its `fields: true` turns on the input events.
+A watch keeps a read up to date; the handle holds the current value. On a feed reader the page sends what the module publishes, as the difference from what it last sent. On a `value` reader or a JSON specification the agent observes the page, reads again what changed, and sends the result. A read whose fields take `value` or `checked`, or a reader with `fields: true`, also reads again on `input` and `change` events.
+
+Applets open feed watches through `feedStore` from `@nirvanacp/sdk/data`, which wraps the watch below in a store any renderer reads (see [the data layer](services-and-data.md#the-data-layer)). The handle underneath:
 
 ```ts
-const stories = hn.watch<never, Story>(
-  "stories",
-  {
-    list: css("tr.athing"),
-    key: field.attr("id"),
-    fields: { title: field.text(".titleline > a"), link: field.url(".titleline > a") },
-  },
-  { when: [{ pattern: "/" }, { pattern: "/news" }] },
-);
+interface Story {
+  title: string;
+  points: number | null;
+}
+
+const stories = hn.watch<never, Story>("stories", { reader: "stories" }, { persist: true });
+const thread = hn.watch<never, Story>("thread:41234567", { reader: "thread", key: "41234567" });
 
 const stop = stories.subscribe(() => {
   const value = stories.get();
-  if (value.status === "ready") console.log(value.order.length, "stories");
+  if (value.status === "ready") console.log(value.order.length, "stories", thread.get().order.length, "replies");
 });
 ```
 
@@ -129,12 +122,15 @@ const stop = stories.subscribe(() => {
 | `status` | `loading` until the first snapshot of the current page, then `ready` or `error`. |
 | `idle` | The page URL matches none of the `when` guards, so the agent is not reading. |
 | `stale` | The data comes from an earlier copy of this page. |
-| `value` | A `one` or `reader` read's value; null for a list. |
-| `order`, `records` | A list's keys in page order and its records by key. |
-| `error` | The failure when `status` is `error`. |
-| `truncated` | The list has more items than the read keeps. |
-| `complete` | For a reader with a "more" link: false while the page offers more. |
+| `value` | A value feed's, a `value` reader's or a `one` read's value; null for a list. |
+| `order`, `records` | A list's keys in order and its records by key. |
+| `error` | The failure when `status` is `error`, such as a page module whose `start` failed. |
+| `truncated` | The list has more items than the watch keeps. |
+| `complete` | False while the website has more records to load, as the module published it. |
 | `view` | The page the data was read from. |
+| `bound` | The value was read from the page the context is on, or is going to: false for kept copies, values kept on the phone, and while nothing has been read. |
+
+When the context starts a navigation (`navigate`, `back`, `forward`), every watch of the context shows at once what belongs to the page it goes to: the kept copy of that history entry, `stale`, or an empty `loading` value. Reads that the page being left still sends update only its own kept copy, and the first read of the new page makes the value `bound`. A navigation that commits nowhere new shows the page's own value again.
 
 Records keep their object identity while their data is unchanged, so a UI can compare them by reference.
 
@@ -142,7 +138,7 @@ Opening the same id with the same specification returns a handle to the same wat
 
 ### `when` and idle
 
-`when` lists URL guards, `{ pattern, query? }`, in route syntax. While the URL matches none, the watch is `idle` and costs nothing; when the URL matches again, a fresh snapshot arrives. Give every watch a `when` that names the pages it belongs to, so a watch of the front page does not read a comment page and report an empty list.
+`when` lists URL guards, `{ pattern, query? }`, in route syntax. While the URL matches none, the watch is `idle` and costs nothing; when the URL matches again, a fresh snapshot arrives. Give every `value` watch a `when` that names the pages it belongs to, so a readiness check of the front page does not read a comment page. A feed watch needs none: the module publishes only what the page in front of it received.
 
 A single-page website changes its URL without loading a new document. The agent counts such route changes as a new view, waits for the DOM to settle, and sends a fresh snapshot, so records of the old route never mix with the new one.
 
@@ -158,25 +154,22 @@ A website the applet covers does not need to draw, so Genesis runs it at one of 
 
 | Level | The page | When |
 | --- | --- | --- |
-| Awake | Runs at full speed | While it loads, during a call, an input or a navigation and for a few seconds after, during a one-time grant, and while the website is shown |
-| Running | Scripts, timers and media run; nothing is drawn | While the applet holds it with `context.hold()` |
+| Awake | Runs at full speed | While it loads and until the first data reaches an open watch, during a call, an input or a navigation and for a few seconds after, during a one-time grant, and while the website is shown |
+| Running | Scripts, requests and media run; nothing is drawn. On GeckoView the document is hidden to the website: timers fire at most about once a second, and animations and frame callbacks stop | While a watch of the page is open, and while the applet holds it with `context.hold()` |
 | Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
 
 - Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet has to wake a page.
-- A watch on a resting page still delivers the changes the website makes, up to about a second late.
-- Contexts start one after another, the one on screen first (see [navigation](navigation.md#contexts-start-one-after-another)). A call to a context that has not started starts it at once.
-- Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time.
-- A covered website does not load its images, on the WebView engine. Image URLs are still in the DOM, so readers return them and the applet's screens load them. Showing the website loads its images. A page module must never read an image's size, pixels or load state (`naturalWidth`, `complete`, `onload`, a canvas): on a covered page those never arrive.
+- Once the first data reaches an open watch, the page drops from awake to running, so a page whose responses keep arriving keeps feeding its watches without drawing.
+- The router also holds the page of the active context while its route loads and while a navigation it started is open.
+- Contexts start one after another, the one on screen first, and a context declared `"start": "lazy"` starts only when the applet first uses it (see [navigation](navigation.md#lazy-contexts)).
+- Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time, and neither does a running page on GeckoView.
+- A module's `net.block` rule keeps a covered page from downloading images, media and fonts; Genesis lifts it while the website shows. A module never reads an image's size, pixels or load state.
 - The host reopens every subscribed watch in each new page of the context. A page module never opens or reopens watches itself.
-- For work the page does alone, such as playing music, hold it: `const release = context.hold()` keeps it running until `release()`, and `useHold(active)` does the same from a component. `hold("awake")` is full speed for at most 30 seconds. An applet left in the background for more than 30 seconds starts again when the user returns; while it holds a page it does not, so the music keeps playing. See the [SDK reference](sdk-reference.md#holds).
-
-### Virtualized lists
-
-Some websites keep only the visible rows in the DOM. Mark such a list `virtualized: true`: records whose elements leave the DOM stay in the list with `present: false` in their data, so the list grows as the user scrolls the website instead of losing rows. A record with `present: false` cannot be the target of input until it is back on the page; scroll it into view first. When the website returns to a view in the same document, as a single-page app does on Back, it renders only the rows around its scroll position. The list then continues from the records it had in that view, as long as one of those rows is among them, so a screen keeps its length and scroll position. When Back or Forward loads a new document instead, the applet sends that page the records it kept of the history entry, and the list continues from them under the same rule. This copy lasts as long as the applet's document: a reload, a first visit and a cold start begin the list with the rows on the page.
+- For work the page does alone, such as playing music, hold it: `const release = context.hold()` keeps it running until `release()`, and `useHold(active)` does the same from a component. `hold("awake")` is full speed for at most 30 seconds. See the [SDK reference](sdk-reference.md#holds).
 
 ### Large lists
 
-A list keeps at most `limit` items, and never more than five times `limits.patchRecordsMax`. Past that, the value has `truncated: true`. Set `limit` to what the screen shows. A virtualized list that grows past `limits.pageMaxBytes` drops the records farthest from the screen; any other watch over that size reports `error` with `PAGE_TOO_LARGE`.
+A feed keeps at most its `max` records, 150 by default, and reports `truncated: true` beyond that (see [page modules](page-modules.md#limits)). A JSON list read keeps at most `limit` items, and never more than five times `limits.patchRecordsMax`. A watch snapshot larger than `limits.pageMaxBytes` is sent in parts for a feed, and fails with `PAGE_TOO_LARGE` for any other read.
 
 ## Input
 
@@ -325,12 +318,23 @@ An input's result says what is known about its effect:
 `until` is evidence that the input worked on the same page: `{ target, state }` with `state` of `attached`, `visible`, `hidden` or `detached`, or `{ read }`, which holds when the value is truthy (a list, when it has a record). The agent waits for it after the input, until the call's budget runs out. Without `until`, an input that does not leave the page is `observed` once it ran.
 
 ```ts
-const vote = record("stories", "41234567", ".votearrow");
+const vote = css('[id="up_41234567"]');
 const result = await hn.click(vote, { until: { target: vote, state: "hidden" } });
 if (result.outcome === "unknown") await hn.read({ one: css("#hnmain"), fields: { ok: field.exists() } });
 ```
 
 A missing `until` on an input whose effect matters makes `observed` mean only "the events were sent". Give evidence for every input that changes something.
+
+### Confirmation from a tapped response
+
+A changed page is weak evidence for a write: a site may draw the new state at once and roll it back when its server refuses. The strongest evidence is the site's own response to the write. The page module taps the write's URL, keeps the answer, and the command's `until` waits for it:
+
+```ts
+until: () => answer?.id === id,
+deadlineMs: 8000,
+```
+
+The command then reads the answer back with a second command, or publishes each answer to a small list feed (a mutations log) that the data layer watches. A response that failed makes the write `failed`; no response within the deadline makes it `unknown`, and the UI neither repeats nor rolls back the write. [Page modules](page-modules.md#writes) has the whole command.
 
 ### `expect`
 
@@ -350,6 +354,24 @@ const login = await hn.submit(css("form[action=login]"), {
 
 The client waits up to `limits.actionTimeoutMs` for the destination to bind. A destination that matches `url` and passes `read` is `observed`; one that matches `notUrl` is `failed` `REJECTED`; anything else is `unknown`. Without `expect`, an input that navigates answers `unknown`. Pass `navigates: true` on an input that leaves the page but is not `submit`, such as a click on a link.
 
+### Bounded commands
+
+`command(name, args?, options?)`, and `useBoundedCommand` in React, run a page module command and answer what a screen acts on:
+
+| Outcome | Meaning |
+| --- | --- |
+| `done` | The page ran the command; `value` is what it returned. |
+| `failed` | The page refused it (`code` says why), or it was cancelled (`CANCELLED`). |
+| `retry` | Nothing is known to have happened; the user may try again. `code` is `NOT_READY` or `CONTEXT_REPLACED` (the page was not there), `UNKNOWN` (it may have run) or `DEADLINE` (no answer in time). |
+
+The promise never rejects and settles within `deadlineMs`, at most and by default `limits.actionTimeoutMs`; an answer after that is ignored. `onNavigate: "retry"` runs a command that did not reach the page, because the page was not ready or was replaced, again on the next bound page within the deadline; the default `"cancel"` answers `retry` at once. A `NOT_READY` page that becomes ready without a new document does not run it again: the call waits for its deadline and answers `retry`. A command that reached the page is never sent twice. `invoke` and `useCommand` keep their `ActionResult` and take the same options; one cut short by the deadline answers `unknown` with `DEADLINE`.
+
+```tsx
+const loadMore = useBoundedCommand("loadMore");
+const result = await loadMore(undefined, { deadlineMs: 5000 });
+if (result.outcome === "failed") showError(result.message);
+```
+
 ## Edge cases
 
 | Situation | What happens |
@@ -359,19 +381,18 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website re-renders an element | Locators resolve when the operation runs, so the new element is used. |
 | A record's row is gone | `TARGET_NOT_FOUND`. |
 | A single-page website changes route | A new view: watches send a snapshot of the new route, and watches whose `when` no longer matches go idle. |
-| A virtualized list scrolls | Records that left the DOM stay with `present: false`. |
-| Infinite scroll | `scroll("end")`, with `until` on the row count or a reader's `complete`. |
+| Infinite scroll | A command scrolls the page to its end or clicks the site's "more" control; the site requests the next page, and the module merges the tapped response into the feed. |
 | The target is hidden, disabled or covered | `failed` with `NOT_ACTIONABLE` and the reason. |
 | An input's effect is unknown | `unknown`. The SDK never repeats it. |
 | The user double-taps an applet button | One input, one shared promise. |
 | The website changes many rows at once | The agent batches changes and splits large patches. |
 | A patch is lost or out of order | The client asks for a fresh snapshot. |
 | The user goes Back | The watch shows its earlier copy as stale until the new snapshot. |
-| The page never binds | The router shows the website after `limits.documentReadyMs`, or the applet's error screen with `onError: "applet"`. |
+| The page never binds | The router shows the applet's error screen after `limits.documentReadyMs`, or the website with `onError: "website"`. |
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |
-| The applet resumes from the background | Every watch asks for a fresh snapshot. |
+| The applet resumes from the background | Every watch a screen has open asks for a fresh snapshot, except one whose `when` does not match the page now. |
 | The content is in a cross-origin iframe or a closed shadow root | It cannot be read or targeted; `frame` reports `cross-origin-frame`. |
 | A rich text editor ignores typing | `type` fails with `editor-needs-trusted-input`; use `input: "trusted"`. |
 | A menu opens only on CSS `:hover` | Use `hover` with `input: "trusted"`. |
@@ -380,4 +401,4 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | A picked file expired, was released or cannot be read | `attachFiles` fails with `FILE_UNAVAILABLE` before anything is dispatched. Ask the user to pick the file again. |
 | The website refuses an attached file | The site's own error shows on the page; `until` does not hold, so the result is `unknown` with `DEADLINE`. Read the site's message and show it. |
 | The website's scripts try to call Genesis | The agent removes the bridge before any website script runs, and the host checks every message's size and role. |
-| The page's renderer stops | Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |
+| The page's renderer stops | When Android ends a GeckoView page process to free memory, Genesis restores the page quietly. After a crash, or three such stops within a minute, Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |

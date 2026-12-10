@@ -1,6 +1,5 @@
-import type { UrlGuard } from "@nirvanacp/sdk/page";
 import type { RouterRoute } from "@nirvanacp/sdk/react";
-import { RESERVED } from "./model";
+import { RESERVED } from "./model.ts";
 
 const ACCOUNT = { requiresAccount: true };
 const POST = { screen: "post", ready: { reader: "ready.post" }, ...ACCOUNT };
@@ -23,7 +22,9 @@ const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct",
  */
 export const ROUTES: RouterRoute[] = [
   ...WEBSITE.map((pattern, index) => ({ id: `website-${index}`, pattern, website: true })),
-  { id: "home", pattern: "/", screen: "home", context: "primary", ready: { reader: "ready.feed" }, ...ACCOUNT },
+  // Home asks for no account: signed out, it shows its own Sign in prompt, so Done on the sign-in
+  // page returns to it instead of leaving the applet (the router leaves an auth-pinned start page).
+  { id: "home", pattern: "/", screen: "home", context: "primary", ready: { reader: "ready.feed" } },
   { id: "activity", pattern: "/notifications", screen: "activity", context: "primary", ready: { reader: "ready.activity" }, ...ACCOUNT },
   { id: "keyword", pattern: "/explore/search/keyword", query: ["q"], ...KEYWORD },
   { id: "search", pattern: "/explore/search", screen: "search", context: "explore", ready: { reader: "ready.search" }, ...ACCOUNT },
@@ -48,18 +49,25 @@ export const ROUTES: RouterRoute[] = [
 /** Instagram's sign-in page. Instagram returns to the page that asked for it afterwards. */
 export const signInUrl = () => "/accounts/login/";
 
-const guards = new Map<string, UrlGuard[]>();
+/**
+ * Screens of the applet's own, opened over the context's page: the full-screen media viewer, which
+ * grows from the tapped picture and plays a video from Instagram's answer, and the applet's Settings.
+ */
+export const OVERLAY_SCREENS = ["media", "settings"];
+
+/** The tab bar's tabs. */
+export type TabId = "home" | "reels" | "messages" | "search" | "profile";
 
 /**
- * The URLs a screen's routes match, as watch guards: a screen's watches read only on its own
- * pages. One array per screen, so a watch keeps the same options across renders.
+ * The tab a page of the primary context belongs to, or null for one of no tab (a post, another
+ * account). The website view can take the primary context anywhere, such as the inbox from Reels'
+ * own tab bar, and the tab bar then marks the screen it shows, not the last tab chosen.
  */
-export function whenScreen(screen: string): UrlGuard[] {
-  let found = guards.get(screen);
-  if (!found) {
-    found = ROUTES.filter(route => !route.website && (route.screen ?? route.id) === screen)
-      .map(route => (route.query ? { pattern: route.pattern, query: route.query } : { pattern: route.pattern }));
-    guards.set(screen, found);
-  }
-  return found;
+export function primaryTabOf(path: string, user: string | null): TabId | null {
+  if (path === "/") return "home";
+  if (user && path.toLowerCase().startsWith(`/${user.toLowerCase()}/`)) return "profile";
+  if (path.startsWith("/direct/")) return "messages";
+  if (path.startsWith("/explore/")) return "search";
+  if (path.startsWith("/reels/")) return "reels";
+  return null;
 }

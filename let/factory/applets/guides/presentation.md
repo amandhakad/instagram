@@ -1,105 +1,136 @@
 # Presentation
 
-At any moment each context shows either the applet's screen for its page or the website itself. The UI decides which. It renders the screen and its loading, stale and error states, and it shows a context's website with `genesis.website.show(contextId)` and covers it again with `genesis.website.hide()`. This guide covers what the user sees while pages load and change.
+At any moment each context shows either the applet's screen for its page or the website itself. This guide covers that choice, and what the screen shows while its data loads, changes and fails.
 
-## Who decides
+## The rule
 
-The router helper, `createRouter` from `@nirvanacp/sdk/router` (or `mount(element, { router })` in React), makes the decision for you with the default table below. It reads the routes in `src/routes.ts`, opens a watch of each route's `ready` read and of the account, and calls `website.show` and `website.hide` as the table says. Use it unless the product needs other rules.
+The website shows for three reasons, and no others:
 
-- Pass `decide(context, route)` in the router options to replace the table. It returns `"custom"` for the applet screen or `"website"`, and the router still makes the calls.
-- Without the router, call `website.show` and `website.hide` yourself, and listen with `genesis.website.on("viewWebsite" | "showContext" | "done", fn)` for the user's choices in the shell. Without a listener, the client shows the website for View website and for a link opened from outside, and hides it on Done.
+1. **Signed out.** The page needs an account the person is not signed in to, so the website shows its own sign-in until a page reports an account again.
+2. **The person asked.** They chose View website in the Genesis menu, or a control such as "Open on the website", and the website shows until Done.
+3. **On purpose.** The URL has no applet screen, or its route is marked `website: true`, such as the site's settings or messages when the applet does not customize them.
 
-Whoever decides, keep the rules below: the user is never left on a blank or stuck screen, and the website shows only when the table says so or the user asks.
+A slow page, a failed page or an empty page never shows the website. The screen shows its own loading, error and empty states, and no timer decides anything. A person who sees the website flash over the applet sees a broken app.
 
-## When the applet shows and when the website shows
+Write the rule as the router's `decide` in `src/data/presentation.ts`. `let-applet create` scaffolds it:
 
-The router's default table:
+```ts
+import type { RouterOptions } from "@nirvanacp/sdk/router";
 
-| Context state | What shows |
-| --- | --- |
-| A ready page on a route | The applet screen |
-| A route page that is loading, within 15 seconds | The applet screen, with its skeleton or the last copy |
-| A route page still loading after 15 seconds | The website |
-| A route page in `error` while the last copy of that entry is still shown, within the deadline | The applet screen, with an inline error |
-| Any other `error` | The website |
-| A route with `requiresAccount` while the account watch reads signed out (`auth`) | The website, at the router's `account.signInUrl` when it returns one |
-| A route with `onError: "applet"` that is loading past the deadline or in error | The applet screen, with its own error state |
-| A route with `website: true`, a URL with no route, or another origin | The website |
-| The user chose View website | The website, until Done |
+export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => {
+  if (context.pin !== "none") return "website";
+  if (context.url === null) return "custom";
+  if (route === null || route.website) return "website";
+  return context.page.status === "auth" ? "website" : "custom";
+};
+```
 
-A route's page is ready when its `ready` read is truthy; a route without `ready` is ready once the page is bound. The website appears under a website bar with Done, below the floating menu button. A window the website opens for another site appears as a sheet over the revealed website, only from a tap. A hidden context opens one only with a `window` grant from the user's tap on the applet UI; it appears as a sheet over the applet, under the website bar, and closing it returns to the applet (see [website features](website-features.md#sign-in-with-another-provider)). Overlay screens always render over the active context, whatever it shows. Screens never decide this themselves: `useRouter().presentation(contextId)` reports it, and `useRouter().revealed` names the context whose website is shown.
+`context.pin` is `"user"` while the person asked for the website and `"auth"` while the router sent them to sign in; `route` is the route the URL matches, or `null`. Pass it to the router with `createRouter(genesis, { routes: ROUTES, decide })`. The router calls `genesis.website.show` and `genesis.website.hide` as `decide` says, and screens never decide this themselves: `useRouter().presentation(contextId)` reports it, and `useRevealed()` names the context whose website is shown.
+
+Without `decide`, the router applies a default table that also shows the website for a route with `onError: "website"` once its page misses the readiness deadline. Do not rely on it: pass `decide`.
+
+### What the person sees on each side
+
+- While the website is shown, Genesis lifts the page module's block rule, so the page loads the images, media and fonts it had skipped and is complete. The rule returns when the applet covers it again.
+- The website appears under a website bar with Done, below the floating menu button. A window the website opens for another site appears as a sheet over the revealed website, only from a tap. A hidden context opens one only with a `window` grant from the person's tap on the applet UI (see [website features](website-features.md#sign-in-with-another-provider)).
+- When the website is shown the router shows it first and then tells the UI, so the screen changes under the website unseen. When the applet returns it tells the UI first, so the screen renders before the website hides; `router.transition.kind` is `reveal` or `cover` for these changes, and the [`ScreenStack`](motion.md#the-screen-stack) does not animate them.
+- Overlay screens always render over the active context, whatever it shows.
 
 ## Opening a screen
 
-How a screen is opened decides what the user sees while the next page loads:
+How a screen is opened decides what the person sees while the next page loads:
 
-- `navigate({ url })` with the default `push` mode shows the destination route's screen at once, as a pending entry with status `loading`, its own screen id and params, and the next history key. The screen renders its skeleton until the page arrives. The pending entry ends when the page binds, on any other navigation, or after `limits.documentReadyMs`.
-- A click on the website's own link (`context.click(..., { navigates: true })`) and `replace` mode start no pending entry. The previous screen stays until the new page binds, which reads as a dead tap and can show the website in between when the previous entry was the website.
+- `navigate({ url })` with the default `push` mode shows the destination route's screen at once, as a pending entry with status `loading`. The screen draws its cached copy or its skeleton until the page's data arrives. When the page never arrives within `limits.documentReadyMs`, counted while the context is shown, the status becomes `error` with code `NOT_READY`; `reload()` (the screen's Retry) tries again. Back while the entry is pending or failed returns to the screen it left.
+- `navigate({ url, mode: "replace" })` does the same in place, as a new screen at the same history index.
+- A click on the website's own link (`context.click(..., { navigates: true })`) starts no pending entry. The previous screen stays until the new page binds, which reads as a dead tap. Open details, profiles and other destinations with `navigate({ url })` from the URL the record carries.
 
-Open details, profiles and other destinations with `navigate({ url })` from the URL the reader returned. Click the site's link only when the URL is unknown, or when the click does something the URL alone does not.
+A detail opened from a list draws what the list already knows at once: the data layer keeps the record by id, and the detail screen draws it as its header while the page loads the rest.
 
 ## Loaders and skeletons
 
-While a page loads and nothing is cached, the screen renders a skeleton shaped like its destination: rows for a feed, a title and metadata block for a detail, a banner and avatar for a profile. Keep known headings, tabs and the Cancel or Close control available. See [design](design.md#skeletons) for the look.
+The fastest screen is the one Genesis already has. A feed the data layer opens with `persist: true` gets its last copy replayed at start, marked `stale`, before the page has loaded anything. Draw it.
 
-```tsx
-const page = useRouter().status();
-const stories = useWatch<never, Story>("feed:stories", { reader: "stories" }, { when: FEED_PAGES });
-if (stories.order.length === 0) {
-  if (page.status === "ready" && stories.status === "ready") return <Empty />;
-  if (page.status === "error" || stories.status === "error") return <LoadError error={page.error ?? stories.error} />;
-  return <FeedSkeleton />;
+- **Report the first frame after the cached copy.** A skeleton that shows for one frame and is then replaced by cached rows is a flash. Wait up to 150 ms for the persisted copy before reporting the first frame with `genesis.ready()`, then report whatever is drawn.
+- **Show a skeleton only with nothing to show.** A feed in `loading` with no items draws a skeleton shaped like its destination: rows for a feed, a title block for a detail, a banner and avatar for a profile. Keep known headings, tabs and the Close control available. See [design](design.md#skeletons).
+- **Never swap content for a skeleton.** A feed in `stale` draws its items with an unobtrusive refreshing state.
+
+```ts
+import type { FeedStore } from "@nirvanacp/sdk/data";
+
+/** Resolves once `store` has items, or after `ms`, whichever comes first. */
+export function cachedOrAfter(store: FeedStore, ms = 150): Promise<void> {
+  return new Promise(resolve => {
+    if (store.getSnapshot().items.length > 0) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      stop();
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    const stop = store.subscribe(() => {
+      if (store.getSnapshot().items.length > 0) done();
+    });
+  });
 }
 ```
 
-Each watch is in one of five data states, which `watchStatus(value)` and `useWatchStatus` return:
+The renderer calls `void cachedOrAfter(data.home).then(() => requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready())))` after it mounts, so the first frame Genesis shows has the cached rows when there are any. The `create` templates do this: `cachedOrAfter` is in `src/data/index.ts`.
 
-| State | Meaning | The screen shows |
+A screen reads its feed with `useStore` in React, or `subscribe` and `getSnapshot` in any other renderer. A `FeedSnapshot` has one of four statuses:
+
+| Status | Meaning | The screen shows |
 | --- | --- | --- |
-| `loading` | No data yet, the page is reading | The skeleton |
-| `fresh` | Data the page just read | The content |
-| `stale` | Data kept from an earlier visit or entry, while the page reads again | The content, with the refreshing state of [stale pages](#stale-pages) |
-| `empty` | The page read and has nothing, or the watch is idle on this URL | The empty state |
-| `failed` | No data and an error | The error with Retry and the website |
-
-Genesis keeps each watch's last value across pages and, with `persist`, across starts, so most screens open `stale` and never show a skeleton.
-
-`status()` is the route's status for the active context, or for the context you name: `loading`, `ready`, `error`, `auth` or `unsupported`, with `stale`, `error`, `params` and `signedIn`. Between a context's document going away and the next one binding, it is `loading`. Treat empty as a ready page with an empty list, never as "no records yet".
-
-Unknown is not empty either. While the page is loading, a field the reader has not found is missing because the page has not drawn it yet. Show the skeleton for it, and render a fallback such as "(no subject)" or a zero count only once the page is ready and not stale and the field is still missing:
+| `loading` | Nothing yet | The skeleton |
+| `stale` | A kept copy (a persisted value, an earlier visit, the list kept during a navigation), or the page failed after data came | The items, with the refreshing state |
+| `ready` | What the page in front of the context published | The items; when there are none and `complete` is true, the empty state |
+| `error` | The read failed and there is nothing to show | The error, with Retry and View website |
 
 ```tsx
-const known = read.messages.length > 0 || (page.status === "ready" && !page.stale);
-return known ? <Thread read={read} /> : <ThreadSkeleton />;
+import { useStore } from "@nirvanacp/sdk/react";
+
+export function Home() {
+  const stories = useStore(useData().stories);
+  if (stories.items.length === 0) {
+    if (stories.status === "error") return <LoadError message={stories.error?.message} />;
+    if (stories.status === "ready") return <Empty />;
+    return <FeedSkeleton />;
+  }
+  return (
+    <ScrollMemory className="screen" aria-busy={stories.status === "stale"}>
+      {stories.items.map((story, i) => <StoryRow key={stories.keys[i]} story={story} />)}
+    </ScrollMemory>
+  );
+}
 ```
 
-## Stale pages
+Unknown is not empty. A field the record does not have yet is missing because the site has not sent it. Draw a placeholder for it, and a fallback such as "(no title)" or a zero count only once the feed is `ready` and the field is still missing.
 
-Each watch keeps the last ready copy of each history entry (up to 16 per context). When the user goes Back, or a page reloads, the screen shows that copy at once with `stale: true`, on the watch's value and on `status()`, while the page loads again, and updates in place when the new page is ready.
+## Stale data
 
-- Render stale content normally with an unobtrusive refreshing state: `aria-busy` on the scroll container and a thin progress bar under the header that appears after a short delay (see [motion](motion.md#loaders)). Do not replace it with a skeleton.
-- Disable controls that act on the page while it is stale; the records may no longer match what the site shows.
-- When the reload fails, keep the stale content and show a short inline error ("Couldn't refresh. Showing the last copy."). After the deadline the website takes over, unless the route sets `onError: "applet"`.
+Genesis keeps the last copy of each watch per history entry (up to `limits.historyEntriesMax` per context) and, for persisted feeds, across starts. On Back or a reload the screen shows that copy at once as `stale`, and updates in place when the page publishes.
+
+- Render stale content normally with an unobtrusive refreshing state: `aria-busy` on the scroll container and a thin progress bar under the header that appears after a short delay (see [motion](motion.md#loaders)).
+- Writes on stale content are allowed; they run against the website's current page, which proves the target first (see [interactions](interactions.md#writes)).
+- When the reload fails, keep the stale content and show a short inline error ("Couldn't refresh. Showing the last copy.").
 
 ## Errors
 
-A route in `error` carries `status().error` with a code and message, and a watch in `error` carries its own `error`. Show the message, a Retry that calls `reload()`, and a View website control that calls `viewWebsite()`, both from `useRouter`, so the user can see what the site shows. A watch's error affects only what that watch reads: keep the rest of the screen and say which part could not be read.
+A route in `error` carries `status().error` with a code and message, and a feed in `error` carries its own `error`. Show the message, a Retry that calls `reload()`, and a View website control that calls `viewWebsite()`, both from `useRouter`, so the person can see what the site shows. A feed's error affects only what that feed shows: keep the rest of the screen and say which part could not be read.
 
 ## The switch to the website
 
 When a context starts showing the website, the shell reveals that context's page under the website bar; when it returns to the applet, the shell covers it again. No screen code runs for the switch. Design for it:
 
-- A signed-out user who opens a page that needs an account sees the site's sign-in. Done or Back leaves it and returns past the page that needed the account. When nothing is behind it, because the first context's start page needs the account, Done leaves the applet. After signing in, the applet screen returns on its own.
+- A signed-out person who opens a page that needs an account sees the site's sign-in. Done or Back leaves it and returns past the page that needed the account. When nothing is behind it, because the first context's start page needs the account, Done leaves the applet. After signing in, the applet screen returns on its own.
 - A link to a page the applet does not customize opens the website in the same session, with the same history. Back goes to the previous entry, which shows the applet screen again if it has a route.
-- A link shared from another app shows the applet screen when it matches a route, like any other navigation, and the website otherwise (see [navigation](navigation.md#links-from-other-apps)).
-- A page that never becomes ready shows the website after 15 seconds. Fix the route's `ready` read rather than hiding this.
-- While the website or a window it opened covers the applet, Genesis does not draw the applet's page. While the page is quiet its document is hidden (`document.visibilityState` is `hidden`), so animations and `requestAnimationFrame` pause and timers run at most about once a second; scripts and messages keep running. Genesis runs the page in full for about two seconds whenever a message reaches it, and at least every 30 seconds: the document then reports `visible` but still draws nothing, so `requestAnimationFrame` callbacks wait. Do not read `visibilityState` to learn whether the applet is covered; `useRouter().revealed` says that. A script animation (`element.animate`) that starts or is still running when the page is hidden never ends by itself, so end it with `finish()`, as the `Stage` in the [UI kit](ui-kit.md) does. The page draws again when the applet's screen returns.
+- A link shared from another app shows the applet screen when it matches a route, and the website otherwise (see [navigation](navigation.md#links-from-other-apps)).
+- While the website or a window it opened covers the applet, Genesis does not draw the applet's page. While the page is quiet its document is hidden, so animations and `requestAnimationFrame` pause and timers run at most about once a second. Do not read `visibilityState` to learn whether the applet is covered; `useRouter().revealed` says that. End a script animation that is running when the page is hidden with `finish()`, as `ScreenStack` does.
 
 ## Motion
 
 Genesis does not animate the switch between the applet and the website, and the router swaps the screen at once when the page changes. The UI gives its own changes direction and feedback, following [motion](motion.md):
 
-- Animate screen changes from where the screens sit: forward pushes, Back pops, tab roots fade through, sheets rise. Animate a copy of the outgoing screen, so the new screen is live from its first frame and Back never waits for motion. A stale copy shown on Back appears at once, inside the same pop.
-- Fade skeletons in after a short delay and let them shimmer; fade content in once where it replaces a skeleton. Cached content shows without a fade.
-- Animate state changes on a control the user touched, such as a vote arrow or a saved icon, within about 200 ms.
-- Respect `prefers-reduced-motion`: drop non-essential motion entirely, and keep every state change and progress indicator.
+- Animate screen changes from where the screens sit: forward pushes, Back pops, tab roots fade through, sheets rise. Animate a copy of the outgoing screen, so the new screen is live from its first frame and Back never waits for motion.
+- Fade skeletons in after a short delay; fade content in once where it replaces a skeleton. Cached content shows without a fade.
+- Animate state changes on a control the person touched, such as a like or a saved icon, within about 200 ms of the tap, before the site answers.
+- Respect `prefers-reduced-motion`: drop non-essential motion, and keep every state change and progress indicator.

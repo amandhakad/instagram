@@ -1,23 +1,32 @@
 import { useEffect, useRef, type ComponentType } from "react";
-import { useGenesis, useRouter, useWatch } from "@nirvanacp/sdk/react";
+import { ScreenStack, useGenesis, useHold, useRouter, useRouterActions, useStore } from "@nirvanacp/sdk/react";
 import { ORIGIN } from "./model";
+import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";
+import { CONTEXTS } from "./data/index";
+import { useData } from "./ui/data";
+import { tap } from "./ui/press";
 import { Avatar, Icon, type IconName } from "./components/ui";
 import { ActivityScreen } from "./screens/activity";
 import { CommentsScreen } from "./screens/comments";
 import { ExploreScreen, KeywordScreen, SearchScreen } from "./screens/explore";
 import { FollowsScreen } from "./screens/follows";
 import { HomeScreen } from "./screens/home";
+import { MediaScreen } from "./screens/media";
 import { InboxScreen, ThreadScreen } from "./screens/messages";
 import { PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
+import { SettingsScreen } from "./screens/settings";
 
 const SCREENS: Record<string, ComponentType> = {
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
-  post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen,
+  post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
+  settings: SettingsScreen,
 };
 
-type TabId = "home" | "reels" | "messages" | "search" | "profile";
+/** The media viewer grows from the media the person tapped, over the screen it came from. */
+const PRESENTATIONS = { media: "viewer" } as const;
+
 
 /**
  * The tabs, as in the wireframes: Home, Reels, Messages in the middle, Search and Profile. Search
@@ -34,26 +43,50 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
 
 type Me = { user: string; avatar: string | null };
 
+/**
+ * The shell. It reads no router state: the screens follow the router on their own, and only the
+ * tab bar re-renders as the router changes.
+ */
 export function App() {
-  const { screen, active, state, select, navigate, viewWebsite, reload, status } = useRouter();
-  // The account comes from the navigation bar of the primary context's pages. It is forgotten
+  const { reload } = useRouterActions();
+  const data = useData();
+  // Back from the background, the feed may be old. `useAppResume` would also reload on Done, which
+  // cancels Done's own step back, so only the app's resume reloads.
+  const genesis = useGenesis();
+  useEffect(() => genesis.onResume(() => reload("primary")), [genesis, reload]);
+  // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
+  const running = useStore(data.actions.running);
+  useHold(running === CONTEXTS[0], { context: CONTEXTS[0], level: "running" });
+  useHold(running === CONTEXTS[1], { context: CONTEXTS[1], level: "running" });
+  useHold(running === CONTEXTS[2], { context: CONTEXTS[2], level: "running" });
+
+  // The stack keeps the screens under the front one mounted and asleep, so a tap draws its
+  // destination at once and Back shows the screen as it was.
+  return <div className="app">
+    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
+    <Tabs />
+  </div>;
+}
+
+/** The tab bar. A tab opens on the finger's lift, as rows do, not on the later click. */
+function Tabs() {
+  const { active, state, select, navigate, viewWebsite, status } = useRouter();
+  const data = useData();
+  // The account comes from the session feed of the primary context (persisted). It is forgotten
   // once the session reports the person signed out, so Profile never opens the old account.
-  const me = useWatch<Me | null>("app:me", { reader: "me" }, { context: "primary", persist: true }).value;
+  const session = useStore(data.session).value;
+  const me: Me | null = session ? session : null;
   const known = useRef<Me | null>(null);
   if (status("primary").signedIn === false) known.current = null;
   else if (me) known.current = me;
   const account = known.current;
   useForgetOnSignOut(status("primary").signedIn);
-  // Back from the background, the feed may be old. `useAppResume` would also reload on Done, which
-  // cancels Done's own step back, so only the app's resume reloads.
-  const genesis = useGenesis();
-  useEffect(() => genesis.onResume(() => reload("primary")), [genesis, reload]);
 
   const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
   const lastPrimary = useRef<TabId>("home");
-  const primary: TabId | null = path === "/" ? "home"
-    : account && path.toLowerCase().startsWith(`/${account.user.toLowerCase()}/`) ? "profile" : null;
-  if (primary) lastPrimary.current = primary;
+  const primary = primaryTabOf(path, account?.user ?? null);
+  // Home or Profile is where Home returns to; another tab's page shown here only marks that tab.
+  if (primary === "home" || primary === "profile") lastPrimary.current = primary;
   const current: TabId = active === "explore" ? "search" : active === "direct" ? "messages" : primary ?? lastPrimary.current;
 
   // Search and Messages are contexts: selecting one returns to it, and reselecting it returns it to
@@ -69,22 +102,18 @@ export function App() {
       if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary" });
     } else if (!own) select("primary");
-    else if (active === "primary" && path === own) document.querySelector(".screen")?.scrollTo({ top: 0, behavior: "smooth" });
+    else if (active === "primary" && path === own) document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
     else navigate({ url: `${ORIGIN}${own}`, context: "primary" });
   };
 
-  const Screen = screen ? SCREENS[screen.id] : undefined;
-  return <div className="app">
-    <main className="content">{Screen && <Screen key={screen!.key} />}</main>
-    <nav className="tabs" aria-label="Sections">
+  return <nav className="tabs" aria-label="Sections">
       {TABS.map(tab => {
         const here = tab.id === current;
         return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.label}
-          aria-current={here ? "page" : undefined} onClick={() => choose(tab.id)}>
+          aria-current={here ? "page" : undefined} {...tap(() => choose(tab.id))}>
           {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={26} name={account.user} /></span>
             : <Icon name={tab.icon} filled={here} />}
         </button>;
       })}
-    </nav>
-  </div>;
+  </nav>;
 }

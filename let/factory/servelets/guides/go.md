@@ -6,7 +6,7 @@
 
 | File | What it holds |
 | --- | --- |
-| `servelet.json` | The declaration ([contract](contract.md#servelet-json)) |
+| `servelet.json` | The declaration ([contract](contract.md#serveletjson)) |
 | `go.mod` | Module `servelets/<id>`, Go 1.24, the Let Go library |
 | `main.go` | `init` runs the migrations and registers the router; `main` stays empty |
 | `store.go` | The schema and the handlers of the example `notes` resource; replace it with your records |

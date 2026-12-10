@@ -1,33 +1,37 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollMemory, useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
-import { invoked, invoking } from "../components/post";
-import { Avatar, Icon, InlineError, LoadError, Notice, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
-import { delivered, onScreen, usePageStatus, useScreenWatch } from "../screen";
+import { FEEDS } from "../shared/feeds";
+import { invoked } from "../components/post";
+import { Avatar, Icon, InlineError, LoadError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { useData, useFeed, useList } from "../ui/data";
+import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
 
-/** The inbox. A new chat starts on Instagram's page; requests stay there too. */
+/**
+ * The inbox, read from Instagram's page (its chats come over a socket, not an answer the page
+ * module can tap). A new chat starts on Instagram's page; requests stay there too.
+ */
 export function InboxScreen() {
-  const { navigate, viewWebsite } = useRouter();
-  const page = usePageStatus();
-  const threads = useScreenWatch<unknown, ThreadRow | null>("inbox", "threads");
-  const open = useCommand<{ key: string }>("openThread");
-  const opening = usePending().map(input => invoked<{ key: string }>(input, "openThread")?.key).find(Boolean);
-  const here = onScreen(page, "inbox");
-  const rows = here ? threads.order.flatMap(key => threads.records[key] ? [{ key, row: threads.records[key]! }] : []) : [];
-  const website = (path: string) => { navigate({ url: `${ORIGIN}${path}` }); viewWebsite(); };
+  const { navigate, viewWebsite } = useRouterActions();
+  const { page, context, here } = useScreenPage("inbox");
+  const threads = useList<ThreadRow>(FEEDS.threads, context, here);
+  const open = useCommand<{ key: string }>("openThread", context);
+  const opening = usePending(undefined, context).map(input => invoked<{ key: string }>(input, "openThread")?.key).find(Boolean);
+  const view = viewOf(page, [dataOf(here, threads)]);
+  const refresh = useRefresh(page, context);
+  const website = (path: string) => { navigate({ url: `${ORIGIN}${path}`, context }); viewWebsite(context); };
 
-  return <ScrollMemory className="screen" aria-busy={page.stale || page.status === "loading"}>
+  return <PageScroller busy={refresh.busy} context={context}>
     <header className="home-bar">
       <span className="icon-button" />
       <h1>Messages</h1>
       <button type="button" className="icon-button" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /></button>
     </header>
     <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests</button></div>
-    {rows.length === 0
-      ? page.status === "ready" && here && delivered(threads) ? <Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>
-        : page.status === "error" ? <LoadError error={page.error} /> : <Skeleton label="Loading messages" />
-      : <ul className="rows">
-        {rows.map(({ key, row }) => <li key={key}>
+    {view === "content" ? <ul className="rows">
+      {threads.items.map((row, index) => {
+        const key = threads.keys[index]!;
+        return <li key={key}>
           <button type="button" className="row" disabled={opening !== undefined} onClick={() => void open({ key })}>
             <Avatar src={row.avatar} size={56} name={row.title} />
             <span className="row-text">
@@ -35,39 +39,42 @@ export function InboxScreen() {
               <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
             </span>
           </button>
-        </li>)}
-      </ul>}
-  </ScrollMemory>;
+        </li>;
+      })}
+    </ul>
+      : view === "empty" ? <Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>
+      : view === "error" ? <LoadError error={page.error ?? threads.error} /> : <Skeleton label="Loading messages" />}
+  </PageScroller>;
 }
 
-/** A chat: its messages, and a box that sends through Instagram's own message box. */
+/** A chat: its messages, read from the page, and a box that sends through Instagram's own message box. */
 export function ThreadScreen() {
-  const page = usePageStatus();
-  const header = useScreenWatch<ThreadHeader | null>("thread", "thread").value;
-  const messages = useScreenWatch<unknown, MessageView | null>("thread", "messages");
+  const { page, context, here, key } = useScreenPage("thread");
+  const header = useFeed<never, ThreadHeader>(FEEDS.thread, key(FEEDS.thread), context).value;
+  const messages = useFeed<MessageView>(FEEDS.messages, key(FEEDS.messages), context);
   const openUrl = useOpenUrl();
-  const here = onScreen(page, "thread");
-  const rows = here ? messages.order.map(key => messages.records[key]).filter((row): row is MessageView => !!row) : [];
+  const rows = here ? messages.items : [];
+  const view = viewOf(page, [dataOf(here, messages)]);
+  const refresh = useRefresh(page, context);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [rows.length]);
 
   return <div className="screen-with-composer">
-    <ScrollMemory className="screen chat" aria-busy={page.stale || page.status === "loading"}>
-      <TopBar title={header ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
+    <PageScroller busy={refresh.busy} context={context} className="chat">
+      <TopBar title={here && header ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
         <Avatar src={header.avatar} size={28} name={header.title} />{header.title}
       </button> : "Chat"} />
-      {rows.length === 0
-        ? page.status === "error" ? <LoadError error={page.error} />
-          : here && delivered(messages) && page.status === "ready" ? <Notice title="Say hi" /> : <Skeleton label="Loading chat" />
-        : <ol className="messages">
-          {rows.map(message => <li key={message.id} className={message.mine ? "bubble mine" : "bubble"}>
-            {message.image && <img src={message.image} alt="" referrerPolicy="no-referrer" />}
-            {message.text && <p dir="auto">{message.text}</p>}
-          </li>)}
-        </ol>}
+      {view === "content" ? <ol className="messages">
+        {rows.map(message => <li key={message.id} className={message.mine ? "bubble mine" : "bubble"}>
+          {message.image && <img src={message.image} alt="" referrerPolicy="no-referrer" />}
+          {message.text && <p dir="auto">{message.text}</p>}
+        </li>)}
+      </ol>
+        : view === "empty" ? <Notice title="Say hi" />
+        : view === "error" ? <LoadError error={page.error ?? messages.error} /> : <Skeleton label="Loading chat" />}
       <div ref={end} />
-    </ScrollMemory>
-    {here && <Composer disabled={page.stale || page.status !== "ready"}
+    </PageScroller>
+    {here && key(FEEDS.thread) && <Composer thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
       matches={text => rows.filter(message => message.mine && message.text === text).length} />}
   </div>;
 }
@@ -76,15 +83,16 @@ export function ThreadScreen() {
 const flat = (value: string) => value.replace(/\s+/g, " ").trim();
 
 /**
- * The message box. After a send whose outcome is unknown, Send stays off until the person edits
- * the text or the chat shows the message, so one tap never sends it twice.
+ * The message box. It sends through the data layer's one-at-a-time writes, so the dry-run switch
+ * applies, and only into the chat `thread` names. After a send whose outcome is unknown, Send stays
+ * off until the person edits the text or the chat shows the message, so one tap never sends it twice.
  */
-function Composer({ disabled, matches }: { disabled: boolean; matches: (text: string) => number }) {
+function Composer({ thread, context, disabled, matches }: { thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
+  const { actions } = useData();
   const [text, setText] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<{ text: string; count: number } | null>(null);
-  const send = useCommand<{ text: string }>("sendMessage");
-  const sending = usePending().some(input => invoking(input, "sendMessage"));
+  const [sending, setSending] = useState(false);
   const arrived = unsure !== null && matches(unsure.text) > unsure.count;
   useEffect(() => {
     if (!arrived) return;
@@ -94,15 +102,18 @@ function Composer({ disabled, matches }: { disabled: boolean; matches: (text: st
   }, [arrived]);
   const submit = () => {
     const value = text.trim();
-    if (!value || unsure) return;
+    if (!value || unsure || sending) return;
     const count = matches(flat(value));
     setFailed(null);
-    void send({ text: value }).then(result => {
-      if (result.outcome === "observed") setText("");
+    setSending(true);
+    void actions.send({ thread, text: value, context }).then(result => {
+      setSending(false);
+      if (result.outcome === "ok") setText("");
+      else if (result.outcome === "dry-run") setFailed("Dry run: the message box was found and nothing was sent.");
       else if (result.outcome === "unknown") {
         setUnsure({ text: flat(value), count });
         setFailed("Instagram hasn't shown the message yet. Check the chat before sending again.");
-      } else setFailed(result.outcome === "failed" ? result.message ?? "Instagram didn't send the message." : "Instagram didn't send the message.");
+      } else setFailed(result.message ?? "Instagram didn't send the message.");
     });
   };
   const edit = (value: string) => {

@@ -18,7 +18,7 @@ What the tools and the host expect of a servelet. Read it when something fails b
 ```
 
 - `servelet` is the declaration format, 1.
-- `id` matches `[a-z0-9-]+` and equals the directory name.
+- `id` matches `[a-z0-9-]+`, at most 64 characters, and equals the directory name.
 - `language` `go`, `framework` `default`, `chi`, `gin` or `echo`, `runtime` `local`, `engine` `wasm`. Other values are not implemented yet and the tools refuse them.
 - `healthPath` starts with `/`.
 - Unknown keys are refused.

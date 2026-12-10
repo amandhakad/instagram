@@ -2,7 +2,7 @@
 
 The UI of an applet is an ordinary web app. Genesis loads its HTML file from the bundle into the UI WebView, and the app talks to Genesis through `@nirvanacp/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `genesis-applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
 
-The page side does not change with the framework. `page.js` is always built by the tool from the page agent and the optional `build.page` module, which stays plain TypeScript (see [page modules](page-modules.md)).
+The page side and the data layer do not change with the framework. `page.js` is always built by the tool from the page agent and the optional `build.page` module, which stays plain TypeScript (see [page modules](page-modules.md)), and the data layer in `src/data` uses no UI framework.
 
 ## Two templates
 
@@ -14,6 +14,12 @@ The page side does not change with the framework. `page.js` is always built by t
 | `vanilla` | `src/main.ts` | TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router` |
 
 Both templates use `build.foreground: { entry }`, so the tool bundles the UI with esbuild and no other build tool is needed. Start from `vanilla` when you plan to bring another framework and want a small example of the client and router without React.
+
+## The renderer seam
+
+Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ genesis, router, data }`, and `src/main.ts` calls it ([patterns](patterns.md#the-renderer-seam)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
+
+A renderer subscribes to the stores it draws (`subscribe` and `getSnapshot`, the shape React's `useSyncExternalStore` and most frameworks' external stores take) and to the router. Stores that share the data layer's scheduler change together once per frame, so a renderer draws at most once per frame.
 
 ## Two ways to build the UI
 
@@ -73,44 +79,34 @@ State that should survive Genesis recreating the UI goes through `genesis.save({
 
 ## Vite and Vue
 
-This applet watches the Hacker News front page and shows its stories in a Vue screen, with a button that loads the next page through the website's own "More" link.
+This applet is the `vanilla` template with its renderer replaced by Vue. The page module, the shared types and the data layer stay exactly as `create` wrote them; only `src/ui` changes, as [the renderer seam](#the-renderer-seam) promises.
+
+```sh
+npx genesis-applet create hn-vue --id hn-vue --origin https://news.ycombinator.com --template vanilla
+cd hn-vue
+npm install --save-exact vue
+npm install --save-exact --save-dev vite @vitejs/plugin-vue vue-tsc
+```
 
 ```text
 hn-vue/
   applet.json
-  package.json
   vite.config.js
   index.html
-  src/main.js
-  src/App.vue
+  src/main.ts            unchanged: connect, router, data layer, render
+  src/page.ts, src/page/, src/shared/, src/data/, src/view/   unchanged
+  src/ui/app.ts          the Vue renderer
+  src/ui/App.vue         the app and its home screen
+  src/env.d.ts           lets TypeScript import .vue files
 ```
 
-`applet.json` builds the UI with Vite and has no page module, because the JSON read specification below needs no code:
+`applet.json` keeps the page module and builds the UI with Vite:
 
 ```json
-{
-  "schemaVersion": 6,
-  "id": "hn-vue",
-  "name": "HN Vue",
-  "origins": ["https://news.ycombinator.com"],
-  "foreground": { "kind": "web", "entry": "index.html" },
-  "contexts": [{ "id": "primary", "startUrl": "https://news.ycombinator.com/" }],
-  "capabilities": {},
-  "build": { "foreground": { "command": "npx vite build", "dir": "web" } }
-}
-```
-
-`package.json` keeps the `@nirvanacp/sdk` and `@nirvanacp/applet-tools` entries that `create` writes and adds Vue and Vite at exact versions:
-
-```json
-{
-  "name": "hn-vue",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "scripts": { "check": "genesis-applet check .", "build": "genesis-applet build ." },
-  "dependencies": { "@nirvanacp/sdk": "0.2.0", "vue": "3.5.45" },
-  "devDependencies": { "@nirvanacp/applet-tools": "0.2.0", "@vitejs/plugin-vue": "6.0.11", "vite": "8.3.8" }
+"build": {
+  "foreground": { "command": "npx vite build", "dir": "web" },
+  "page": "src/page.ts",
+  "check": "npx vue-tsc --noEmit"
 }
 ```
 
@@ -138,91 +134,78 @@ export default defineConfig({
     <title>HN Vue</title>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
 ```
 
-`src/main.js` connects, starts the router and mounts the app, then reports the first layout:
+`src/ui/app.ts` is the renderer. It takes the same input as every renderer and reports the first painted frame:
 
-```js
+```ts
 import { createApp } from "vue";
-import { connect } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
+import type { Renderer } from "../view/renderer";
 import App from "./App.vue";
 
-async function start() {
-  const genesis = await connect();
-  const router = createRouter(genesis, {
-    routes: [{ id: "home", pattern: "/", screen: "home", context: "primary" }],
-  });
-  createApp(App, { genesis, router }).mount("#app");
-  genesis.ready();
-}
-
-void start();
+export const render: Renderer = (root, input) => {
+  const app = createApp(App, { ...input });
+  app.mount(root);
+  requestAnimationFrame(() => requestAnimationFrame(() => input.genesis.ready()));
+  return () => app.unmount();
+};
 ```
 
-`src/App.vue` renders the home screen when the router picks it. Any other URL shows the website itself:
+`src/ui/App.vue` follows the router and the links feed store, and draws the home screen when the router picks it. Any other URL shows the website itself:
 
 ```vue
-<script setup>
+<script setup lang="ts">
 import { onUnmounted, shallowRef } from "vue";
-import { css } from "@nirvanacp/sdk";
+import type { RendererInput } from "../view/renderer";
 
-const props = defineProps({ genesis: Object, router: Object });
-const primary = props.genesis.context("primary");
-
-const stories = primary.watch("stories", {
-  list: { css: "tr.athing" },
-  key: { take: { attr: "id" } },
-  fields: { title: { at: ".titleline > a", take: "text" } },
-}, { when: [{ pattern: "/" }] });
-
-const value = shallowRef(stories.get());
+const props = defineProps<RendererInput>();
 const screen = shallowRef(props.router.screen());
-const offStories = stories.subscribe(() => { value.value = stories.get(); });
-const offRouter = props.router.subscribe(() => { screen.value = props.router.screen(); });
-const loading = shallowRef(false);
+const links = shallowRef(props.data.links.getSnapshot());
+const stops = [
+  props.router.subscribe(() => { screen.value = props.router.screen(); }),
+  props.data.links.subscribe(() => { links.value = props.data.links.getSnapshot(); }),
+];
+onUnmounted(() => { for (const stop of stops) stop(); });
 
-async function more() {
-  loading.value = true;
-  try {
-    await primary.click(css("a.morelink"), { expect: { url: [{ pattern: "/", query: ["p"] }] } });
-  } finally {
-    loading.value = false;
-  }
-}
-
-onUnmounted(() => {
-  offStories();
-  offRouter();
-  stories.close();
-});
+// The destination's route decides what shows: a URL without a screen shows the website.
+const open = (url: string) => props.router.navigate({ url });
 </script>
 
 <template>
-  <main v-if="screen?.id === 'home'">
-    <p v-if="value.status === 'loading'" role="status">Loading…</p>
-    <p v-else-if="value.status === 'error'" role="alert">This page couldn't be read.</p>
-    <ol v-else>
-      <li v-for="key in value.order" :key="key">{{ value.records[key].title }}</li>
-    </ol>
-    <button type="button" :disabled="loading" @click="more">More</button>
+  <main v-if="screen?.id === 'home'" class="screen">
+    <p v-if="links.items.length === 0 && links.status === 'error'" role="alert" class="notice">This page couldn't be read.</p>
+    <p v-else-if="links.items.length === 0" role="status" class="notice">{{ links.status === "ready" ? "No links on this page." : "Loading…" }}</p>
+    <ul v-else class="links">
+      <li v-for="(link, i) in links.items" :key="links.keys[i]">
+        <button type="button" @click="open(link.url)">{{ link.text || link.url }}</button>
+      </li>
+    </ul>
   </main>
 </template>
+```
+
+`src/env.d.ts` declares `.vue` files for TypeScript:
+
+```ts
+declare module "*.vue" {
+  import type { DefineComponent } from "vue";
+  const component: DefineComponent<object, object, unknown>;
+  export default component;
+}
 ```
 
 Build and install it:
 
 ```sh
-npm install
 npx genesis-applet build .
 npx genesis-applet dev install . --device <serial> --application app.nirvana.genesis.dev
 ```
 
-To type check the Vue files, add `vue-tsc` to `devDependencies`, write the components in TypeScript and set `"check": "npx vue-tsc --noEmit"` in `build`. The watch, inputs and results that `App.vue` uses are described in [page control](page-control.md), and the full API is in the [SDK reference](sdk-reference.md).
+A larger Vue applet keeps one `.vue` file per screen in `src/screens` and a shared component per row. The feed stores, presentation and writes stay in `src/data`, which `check` keeps free of Vue. The full API is in the [SDK reference](sdk-reference.md).
 
 ## Debugging the UI
 

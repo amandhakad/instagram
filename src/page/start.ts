@@ -1,0 +1,601 @@
+/**
+ * The page module's `start`: one tap copies Instagram's API and GraphQL answers as its page
+ * receives them and publishes them as feeds (`src/shared/feeds.ts`); the page's DOM fills a feed
+ * only for a page whose answer was not tapped (a server-rendered first page, or a shape the
+ * normalizers do not know), and is the only source of the session and of Direct.
+ *
+ * Lists accumulate per feed and key, the DOM's first page and the tapped pages in one state: where
+ * a page goes is decided by its content (`./lists.ts`), never by the clock. Each is capped.
+ *
+ * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
+ * profile answer gives that id; the page's DOM names it only until an answer does.
+ */
+import type { FeedHandle, NetResponse, PageRuntime } from "@nirvanacp/sdk/page";
+import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
+import {
+  accountOf, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
+  readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
+  storyKey, THREAD, threadKey,
+} from "../adapter/read.ts";
+import {
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
+} from "../shared/feeds.ts";
+import {
+  PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+} from "./normalize.ts";
+import { answer } from "./mutations.ts";
+import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
+import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { quietVideos } from "./quiet.ts";
+import { emptyVariant } from "../adapter/pages.ts";
+
+/** The DOM is read again this long after it last changed. */
+const DOM_MS = 400;
+/** ... this soon while the page's list has nothing yet, so the first rows show at once. */
+const DOM_FIRST_MS = 50;
+/** ... and only this often once Instagram's answers fill every list the page shows. */
+const DOM_SLOW_MS = 2000;
+/** The fast pace lasts at most this long after a page (or a same-document navigation) started. */
+const FIRST_WINDOW_MS = 10_000;
+/** Value records the DOM set, as JSON, so an unchanged one is not set again. */
+const DOM_VALUES_MAX = 100;
+const BYTES_MAX = 180_000;
+/** The lists the page module keeps, by feed and key; the oldest go first. */
+const LISTS_MAX = 120;
+/** Query parameters that mark a request for a list's next page. */
+const CURSORS = ["max_id", "after", "next_max_id", "page", "min_id"];
+
+/** The applet's own username, for "own" flags: from a profile answer for `meId`, else the page. */
+let me: string | null = null;
+/** The applet's own user id, from the site's `ds_user_id` cookie. */
+let meId: string | null = null;
+/** Whether `me` came from an answer, which the DOM then does not overrule. */
+let meFromAnswer = false;
+/** The username of each user id seen, so a followers answer finds its profile. */
+const users = new Map<string, string>();
+/** The shortcode of each media id seen, so a comments answer finds its post. */
+const codes = new Map<string, string>();
+const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > 2000) map.delete(map.keys().next().value!);
+};
+
+export function startPage(page: PageRuntime) {
+  // Not `media`: Instagram's player fetches a cancelled video segment again at once, without end,
+  // which kept a core busy in the app and one in the page while the applet sat idle.
+  page.net.block({ types: ["image", "font"] });
+  // Nor do its videos play for nobody: they stop unless the person started them on the website.
+  quietVideos(page.document);
+  const handles = new Map<string, FeedHandle>();
+  const handle = (name: string, key?: string) => {
+    const id = key === undefined ? name : `${name}\u0000${key}`;
+    let found = handles.get(id);
+    if (!found) {
+      found = key === undefined ? page.feed(name) : page.feed(name, key);
+      handles.set(id, found);
+      if (handles.size > 300) handles.delete(handles.keys().next().value!);
+    }
+    return found;
+  };
+  const lists = new Map<string, ListState>();
+  /** Feeds and keys an answer filled: the DOM leaves them alone. */
+  const tapped = new Set<string>();
+  const idOf = (name: string, key?: string) => (key === undefined ? name : `${name}\u0000${key}`);
+
+  /** The list state of a feed and key, newest used last; `tapped` follows its trim. */
+  const stateOf = (id: string): ListState => {
+    const state = lists.get(id) ?? { rows: [], complete: undefined };
+    lists.delete(id);
+    lists.set(id, state);
+    while (lists.size > LISTS_MAX) {
+      const oldest = lists.keys().next().value!;
+      lists.delete(oldest);
+      tapped.delete(oldest);
+    }
+    return state;
+  };
+  /**
+   * Joins a page of rows into a list and publishes it, trimmed to `max` rows and the byte cap. The
+   * way is the page's content's (`wayOf`) unless given; `cursor` says the request asked for a next
+   * page. The DOM's rows (`fromDom`) join the same state without marking the list tapped.
+   */
+  const merge = (name: string, key: string | undefined, rows: Row[], options: { way?: Way; cursor?: boolean; complete?: boolean; max: number; dom?: boolean }) => {
+    const id = idOf(name, key);
+    if (!options.dom) tapped.add(id);
+    const state = stateOf(id);
+    state.rows = joined(state.rows, rows, options.way ?? wayOf(state.rows, rows, options.cursor));
+    if (options.complete !== undefined) state.complete = options.complete;
+    // Published only when a row, the order or `complete` changed: each publish wakes the app.
+    if (!settle(state, options.max, BYTES_MAX)) return;
+    if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
+    handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
+  };
+  const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));
+  const set = (name: string, key: string | undefined, value: unknown) => {
+    tapped.add(idOf(name, key));
+    handle(name, key).set(value);
+  };
+
+  // ---- What each answer fills -----------------------------------------------------------------
+
+  const keysHere = () => pageKeys(page.location.href);
+  const keyHere = (feed: string) => keysHere().find(entry => entry.feed === feed)?.key;
+
+  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean) => {
+    const rows: Row[] = [];
+    for (const item of items) {
+      const post = postOf(item);
+      if (!post) continue;
+      if (post.id) remember(codes, post.id, post.code);
+      rows.push({ key: post.code, value: post });
+    }
+    if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
+    return rows.length;
+  };
+  const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
+    const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
+    if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
+    // A first page that says there is nothing clears what an earlier answer left.
+    else if (!cursor && complete === true) merge(FEEDS.grid, key, [], { way: "replace", complete, max: ROWS_MAX });
+    return rows.length;
+  };
+  /** A single post's answer: its `post` record, keyed by its code. */
+  const single = (items: unknown[]) => {
+    for (const item of items) {
+      const post = postOf(item);
+      if (!post) continue;
+      if (post.id) remember(codes, post.id, post.code);
+      set(FEEDS.post, post.code, post);
+    }
+  };
+  /** The grid section of the profile page shown, when the answer is that profile's. */
+  const sectionHere = (section: GridSection, owner?: string | null): string | null => {
+    const key = keyHere(FEEDS.grid);
+    if (!key || !key.startsWith(`${section}:`)) return owner && section === "posts" ? gridKey({ user: owner, section }) : null;
+    return owner && key !== gridKey({ user: owner, section }) ? null : key;
+  };
+  const people = (json: unknown, userId: string | null, which: "followers" | "following" | null, params?: URLSearchParams) => {
+    const found = peopleOf(json, me);
+    if (!found.people.length) return;
+    for (const person of found.people) if (person.id) remember(users, person.id, person.user);
+    const here = keyHere(FEEDS.people);
+    const owner = userId ? users.get(userId) : null;
+    const key = which && owner ? peopleKey(which, owner) : here;
+    if (!key) return;
+    merge(FEEDS.people, key, found.people.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
+  };
+  /** `show_many`: the button of each person row of the people list shown. */
+  const statuses = (map: Map<string, Friendship>) => {
+    const key = keyHere(FEEDS.people);
+    const state = key ? lists.get(idOf(FEEDS.people, key)) : undefined;
+    if (!key || !state) return;
+    const rows = state.rows.map(row => {
+      const person = row.value as PersonRow;
+      const status = person.id ? map.get(person.id) : undefined;
+      if (!status || isMe(person)) return row;
+      const button = status.following ? "Following" : status.requested ? "Requested" : status.followsMe ? "Follow Back" : "Follow";
+      return { key: row.key, value: { ...person, button } };
+    });
+    merge(FEEDS.people, key, rows, { way: "replace", complete: state.complete, max: ROWS_MAX });
+  };
+  /** The profile answers kept, so a later known `me` can mark the applet's own again. */
+  const profileAnswers = new Map<string, unknown>();
+  const profile = (json: unknown) => {
+    const header = profileIn(json, me, meId);
+    if (!header) return false;
+    if (header.id) remember(users, header.id, header.user);
+    remember(profileAnswers, header.user.toLowerCase(), json);
+    if (profileAnswers.size > 20) profileAnswers.delete(profileAnswers.keys().next().value!);
+    set(FEEDS.profile, profileKey(header.user), header);
+    if (meId !== null && header.id === meId && me !== header.user) identify(header.user, true);
+    // `web_profile_info` carries the first page of the profile's posts.
+    const media = profileMedia(json);
+    if (media.items.length) grid(media.items, gridKey({ user: header.user, section: "posts" }), false, media.more === false ? true : undefined);
+    return true;
+  };
+  const write = (found: { action: Mutation["action"]; on: boolean; id: string | null }, response: NetResponse, json: unknown) => {
+    const record: Mutation = { ...found, ok: writeOk(response.status, json), status: response.status, at: Date.now() };
+    answer(record);
+    handle(FEEDS.mutations).publish([{ key: `${record.at}-${Math.random().toString(36).slice(2, 7)}`, value: record }], { replace: false });
+  };
+
+  /** The unread counts (decision-0015): published only when they change. */
+  let badges: Badges = NO_BADGES;
+  const counts = (next: Partial<Badges>, from: CountSource) => {
+    const joined = joinBadges(badges, next, from);
+    if (joined === badges) return;
+    badges = joined;
+    handle(FEEDS.badges).set(badges);
+  };
+
+  function v1(path: string, params: URLSearchParams, response: NetResponse, json: unknown) {
+    const writeFound = writeOfPath(path);
+    if (writeFound && response.method !== "GET") return write(writeFound, response, json);
+    if (response.status !== 200 || json === null) return;
+    const counted = countsOfAnswer(path, json, meId);
+    if (counted) counts(counted, "api");
+    let match: RegExpExecArray | null;
+    if (path === "/feed/timeline/") {
+      const items = (Array.isArray((json as { feed_items?: unknown[] }).feed_items) ? (json as { feed_items: unknown[] }).feed_items : nodesOf(json));
+      return void posts(items, FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), cursorIn(params), hasMore(json) === false ? true : undefined);
+    }
+    if (path === "/feed/reels_tray/") return void stories(json);
+    if ((match = /^\/media\/(\d+)\/info\/$/.exec(path))) return single(nodesOf(json));
+    if ((match = /^\/media\/(\d+)\/comments\/$/.exec(path))) return comments(json, match[1], params);
+    if (path === "/users/web_profile_info/") return void profile(json);
+    if ((match = /^\/feed\/user\/([^/]+)\/(?:username\/)?$/.exec(path))) {
+      const owner = users.get(match[1]) ?? (/^\d+$/.test(match[1]) ? null : match[1]);
+      const key = sectionHere("posts", owner ?? undefined);
+      return void (key && grid(nodesOf(json), key, cursorIn(params), hasMore(json) === false ? true : undefined));
+    }
+    if (path === "/feed/saved/posts/" || path.startsWith("/feed/collection/")) {
+      const key = sectionHere("saved") ?? (me ? gridKey({ user: me, section: "saved" }) : null);
+      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, cursorIn(params), hasMore(json) === false ? true : undefined));
+    }
+    if ((match = /^\/usertags\/(\d+)\/feed\/$/.exec(path))) {
+      const key = sectionHere("tagged");
+      return void (key && grid(nodesOf(json), key, cursorIn(params), hasMore(json) === false ? true : undefined));
+    }
+    if (path.startsWith("/clips/user/")) {
+      const key = sectionHere("reels");
+      return void (key && grid(nodesOf(json).map(item => mediaOfNode(item) ?? item), key, cursorIn(params)));
+    }
+    if (path.startsWith("/discover/web/explore_grid/") || path.startsWith("/discover/topical_explore/")) {
+      return void grid(collectMedia(json), gridKey({ explore: true }), cursorIn(params));
+    }
+    if (path.startsWith("/fbsearch/web/top_serp/") || path.startsWith("/fbsearch/serp/")) {
+      const query = params.get("query") ?? params.get("q");
+      if (query) grid(collectMedia(json), query.startsWith("#") ? gridKey({ tag: query }) : gridKey({ query }), cursorIn(params));
+      return;
+    }
+    if (path.startsWith("/tags/")) {
+      const tag = params.get("tag_name") ?? /^\/tags\/([^/]+)\//.exec(path)?.[1];
+      if (tag && tag !== "web_info") grid(collectMedia(json), gridKey({ tag: decodeURIComponent(tag) }), cursorIn(params));
+      return;
+    }
+    if (path === "/web/search/topsearch/" || path.startsWith("/fbsearch/web/")) {
+      const query = params.get("query") ?? "";
+      const found = searchOf(json, me);
+      if (query) set(FEEDS.search, normQuery(query), { query, ...found } satisfies SearchValue);
+      return;
+    }
+    if ((match = /^\/friendships\/(\d+)\/(followers|following)\/$/.exec(path))) return people(json, match[1], match[2] as "followers" | "following", params);
+    if (path === "/friendships/show_many/") return statuses(friendshipsOf(json));
+    if (path === "/news/inbox/") return void activity(json);
+  }
+
+  function graphql(response: NetResponse, json: unknown) {
+    const roots = graphqlRoots(json);
+    const names = Object.keys(roots);
+    const writeFound = writeOfGraphql(roots);
+    if (writeFound) return write(writeFound, response, json);
+    if (response.status !== 200 || !names.length) return;
+    let used = false;
+    for (const name of names) {
+      const root = roots[name];
+      if (name === "xdt_api__v1__feed__timeline__connection") {
+        used = true;
+        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined);
+      } else if (name === "xdt_api__v1__feed__reels_tray") {
+        used = true;
+        stories(root);
+      } else if (/^xdt_api__v1__media__shortcode__web_info$|^xdt_api__v1__media__.*__info$/.test(name)) {
+        used = true;
+        single(nodesOf(root));
+      } else if (isCommentsRoot(name)) {
+        used = true;
+        comments(json, null);
+      } else if (name === "xdt_api__v1__feed__user_timeline_graphql_connection") {
+        used = true;
+        // Keyed by the profile shown only: the first post's author may be a collaborator.
+        const key = sectionHere("posts");
+        if (key) grid(nodesOf(root), key, false, hasMore(root) === false ? true : undefined);
+      } else if (/clips__user/.test(name)) {
+        used = true;
+        const key = sectionHere("reels");
+        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, false, hasMore(root) === false ? true : undefined);
+      } else if (/usertags/.test(name)) {
+        used = true;
+        const key = sectionHere("tagged");
+        if (key) grid(nodesOf(root), key, false, hasMore(root) === false ? true : undefined);
+      } else if (/saved/.test(name)) {
+        used = true;
+        const key = sectionHere("saved") ?? (me ? gridKey({ user: me, section: "saved" }) : null);
+        if (key) grid(nodesOf(root).map(node => mediaOfNode(node) ?? node), key, false, hasMore(root) === false ? true : undefined);
+      } else if (/topsearch/.test(name)) {
+        used = true;
+        const query = (page.document.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
+        if (query) set(FEEDS.search, normQuery(query), { query, ...searchOf(json, me) } satisfies SearchValue);
+      } else if (/friendships.*(followers|following)/.test(name)) {
+        used = true;
+        people(json, null, null);
+      } else if (/news__inbox|activity_feed|notifications/.test(name)) {
+        used = true;
+        activity(json);
+      } else if (name === "user") {
+        used = profile(json) || used;
+      }
+    }
+    if (used) return;
+    // Explore and keyword pages read answers whose names vary: their media, wherever they are.
+    const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
+    if (here?.key) grid(collectMedia(json), here.key, false);
+  }
+
+  let storiesAnswer: unknown = null;
+  function stories(json: unknown) {
+    const rings = storiesOf(json, me, meId);
+    if (!rings.length) return;
+    storiesAnswer = json;
+    merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
+  }
+  function comments(json: unknown, mediaId: string | null, params?: URLSearchParams) {
+    const found = commentsOf(json);
+    const code = (mediaId ?? found.mediaId) ? codes.get((mediaId ?? found.mediaId)!) : undefined;
+    const key = code ?? keyHere(FEEDS.comments);
+    if (!key || (!found.comments.length && found.more !== false)) return;
+    merge(FEEDS.comments, key, found.comments.map(row => ({ key: row.id, value: row })), {
+      cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
+    });
+  }
+  function activity(json: unknown) {
+    const rows = activityOf(json);
+    if (rows.length) merge(FEEDS.activity, undefined, rows.map(row => ({ key: row.id, value: row })), { way: "replace", max: ROWS_MAX });
+  }
+
+  // ---- The applet's own account --------------------------------------------------------------
+
+  const isMe = (person: { id?: string | null; user: string }) =>
+    (meId !== null && person.id === meId) || (me !== null && person.user.toLowerCase() === me.toLowerCase());
+  /**
+   * Sets the applet's own username and marks it again wherever it was published before it was
+   * known: the profiles and the stories tray from their answers, and the people rows' buttons.
+   */
+  function identify(user: string | null, fromAnswer: boolean) {
+    if (user === me) { meFromAnswer ||= fromAnswer; return; }
+    me = user;
+    meFromAnswer = fromAnswer;
+    for (const json of [...profileAnswers.values()]) profile(json);
+    if (storiesAnswer !== null) stories(storiesAnswer);
+    for (const [id, state] of lists) {
+      if (!id.startsWith(`${FEEDS.people}\u0000`)) continue;
+      const key = id.slice(FEEDS.people.length + 1);
+      const rows = state.rows.map(row => (isMe(row.value as PersonRow) ? { key: row.key, value: { ...(row.value as PersonRow), button: null } } : row));
+      merge(FEEDS.people, key, rows, { way: "replace", complete: state.complete, max: ROWS_MAX, dom: !tapped.has(id) });
+    }
+  }
+  /** Another account (or none): nothing kept for the one before is shown as this one's. */
+  function switchAccount(id: string | null) {
+    meId = id;
+    me = null;
+    meFromAnswer = false;
+    lists.clear();
+    tapped.clear();
+    profileAnswers.clear();
+    domValues.clear();
+    storiesAnswer = null;
+    badges = NO_BADGES;
+    handle(FEEDS.badges).set(badges);
+  }
+
+  page.net.tap(PATTERNS, response => {
+    const endpoint = endpointOf(response.url);
+    if (!endpoint) return;
+    const json = response.body ? parseBody(response.body) : null;
+    try {
+      if (endpoint.api === "v1") v1(endpoint.path, endpoint.params, response, json);
+      else graphql(response, json);
+    } catch (error) {
+      console.warn("Instagram applet: could not read an answer", error);
+    }
+  });
+
+  // ---- The page's DOM -------------------------------------------------------------------------
+
+  let session: string | null = null;
+  /** The JSON of each value the DOM set last, by feed and key. */
+  const domValues = new Map<string, string>();
+  const setFromDom = (name: string, key: string | undefined, value: unknown) => {
+    const id = idOf(name, key);
+    const text = JSON.stringify(value);
+    if (domValues.get(id) === text) return;
+    domValues.delete(id);
+    domValues.set(id, text);
+    if (domValues.size > DOM_VALUES_MAX) domValues.delete(domValues.keys().next().value!);
+    handle(name, key).set(value);
+  };
+  /** Feeds and keys the DOM or an answer gave rows or a value. */
+  const filled = (name: string, key?: string) => {
+    const id = idOf(name, key);
+    return tapped.has(id) || domValues.has(id) || (lists.get(id)?.rows.length ?? 0) > 0;
+  };
+  /**
+   * How soon the DOM is read after it changed: at once while a list the page shows has nothing yet,
+   * slowly once Instagram's answers fill all of them (the DOM then gives only the session and the
+   * badges), and every `DOM_MS` otherwise. Direct, Notifications and Search are read from the DOM.
+   */
+  let pageAt = 0;
+  const paceOf = (doc: Document) => {
+    const early = Date.now() - pageAt < FIRST_WINDOW_MS;
+    if (session === null) return early ? DOM_FIRST_MS : DOM_MS;
+    const path = doc.location.pathname;
+    if (/^\/(direct|notifications|explore\/search\/?$)/.test(path)) return DOM_MS;
+    const keys: { feed: string; key?: string }[] = pageKeys(doc.location.href).filter(entry => entry.feed !== FEEDS.thread);
+    if (path === "/") keys.push({ feed: FEEDS.stories });
+    if (keys.some(entry => !filled(entry.feed, entry.key))) return early ? DOM_FIRST_MS : DOM_MS;
+    return keys.every(entry => tapped.has(idOf(entry.feed, entry.key))) ? DOM_SLOW_MS : DOM_MS;
+  };
+  /** The page's navigation bar, watched on its own for its badges: they change rarely, in text. */
+  let navNode: Element | null = null;
+  let navObserver: MutationObserver | null = null;
+  let navDirty = true;
+  let wakeDom: () => void = () => {};
+  const watchNav = (doc: Document) => {
+    if (navNode?.isConnected) return;
+    const nav = navOf(doc);
+    if (nav === navNode) return;
+    navObserver?.disconnect();
+    navObserver = null;
+    navNode = nav;
+    navDirty = true;
+    if (!nav || typeof MutationObserver !== "function") return;
+    navObserver = new MutationObserver(() => { navDirty = true; wakeDom(); });
+    navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
+  };
+  const fromDom = (doc: Document) => {
+    const cookieId = userIdOf(doc);
+    if (cookieId !== meId) {
+      // Signed in after being signed out keeps the public lists; one account after another does not.
+      if (meId !== null) switchAccount(cookieId);
+      else {
+        meId = cookieId;
+        for (const json of [...profileAnswers.values()]) profile(json);
+      }
+    }
+    const account = accountOf(doc);
+    if (account !== null) {
+      const value: SessionValue = account === false ? false : { user: account.user, avatar: account.avatar };
+      const text = JSON.stringify(value);
+      if (text !== session) {
+        session = text;
+        handle(FEEDS.session).set(value);
+      }
+      if (!meFromAnswer) identify(account === false ? null : account.user, false);
+    }
+    // The numbers on the page's own Direct and Notifications badges, signed in only, read again
+    // only when the navigation bar changed (or could not be found to watch).
+    if (account) {
+      watchNav(doc);
+      if (navDirty || !navNode) {
+        navDirty = false;
+        counts(navBadges(doc), "dom");
+      }
+    }
+    const href = doc.location.href;
+    const path = doc.location.pathname;
+    const main = doc.querySelector("main");
+    /**
+     * A list the page shows and no answer filled: its rows join the list's state, merged in place
+     * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
+     * comes later joins them rather than replacing them.
+     */
+    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
+      // Before any query: a list an answer filled is the answer's.
+      if (tapped.has(idOf(name, key))) return;
+      const rows: Row[] = [];
+      const seen = new Set<string>();
+      for (const element of elements()) {
+        const value = read(element);
+        const rowKey = keyOf(element);
+        if (value === null || seen.has(rowKey)) continue;
+        seen.add(rowKey);
+        rows.push({ key: rowKey, value });
+      }
+      if (!rows.length) return;
+      merge(name, key, rows, { way: merging && lists.get(idOf(name, key))?.rows.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
+    };
+    for (const { feed: name, key } of pageKeys(href)) {
+      // A chat's page draws no `main`: its messages and header are read from the whole document.
+      if (name === FEEDS.messages) {
+        domList(name, key, () => doc.querySelectorAll(MESSAGE), readMessage, messageKey, false);
+        continue;
+      }
+      if (name === FEEDS.thread) {
+        const header = key ? readThreadHeader(doc) : null;
+        if (key && header) setFromDom(name, key, header);
+        continue;
+      }
+      if (!main) break;
+      if (name === FEEDS.home) {
+        domList(name, key, () => main.querySelectorAll("article"), article => readPost(article) as PostView | null, postKey);
+        // Following or Favorites with nothing in it: Instagram draws its empty-state heading and no
+        // post (as `feedReady` reads it). The empty list is published, once, so the screen says so
+        // instead of loading for good.
+        if (key && !tapped.has(idOf(name, key)) && !lists.get(idOf(name, key))?.rows.length && emptyVariant(doc, main)) {
+          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true });
+        }
+        if (!tapped.has(FEEDS.stories)) {
+          domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);
+        }
+      } else if (name === FEEDS.post && key && !tapped.has(idOf(name, key))) {
+        const article = [...main.querySelectorAll("article")].find(element => postRef(path)?.code === readPost(element)?.code) ?? (main.querySelectorAll("article").length === 1 ? main.querySelector("article") : null);
+        const post = article ? readPost(article) : null;
+        if (post && post.code === key) setFromDom(name, key, post);
+      } else if (name === FEEDS.comments) {
+        domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
+      } else if (name === FEEDS.profile && key && !tapped.has(idOf(name, key))) {
+        const header = main.querySelector("header");
+        const value = header ? readProfile(header) : ownProfile(main, path.split("/")[1] ?? "");
+        if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);
+      } else if (name === FEEDS.grid) {
+        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, gridItemKey);
+      } else if (name === FEEDS.people) {
+        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, personKey, false);
+      }
+    }
+    if (/^\/notifications\/?$/.test(path)) {
+      domList(FEEDS.activity, undefined, () => doc.querySelectorAll("abbr[aria-label]"), readActivity, activityKey, false);
+    }
+    if (/^\/direct\/inbox\/?$/.test(path)) {
+      domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
+    }
+    if (/^\/explore\/search\/?$/.test(path)) {
+      const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
+      const key = normQuery(query);
+      if (query && !tapped.has(idOf(FEEDS.search, key))) {
+        const nav = navOf(doc);
+        const people = [...doc.querySelectorAll(`a[href] ${AVATAR}`)].filter(avatar => !nav?.contains(avatar)).map(readPerson).filter((row): row is PersonRow => row !== null);
+        const tags = [...doc.querySelectorAll('a[href^="/explore/tags/"]')].map(readTag).filter(row => row !== null);
+        if (people.length || tags.length) setFromDom(FEEDS.search, key, { query, people: people.slice(0, 50), tags: tags.slice(0, 30) } satisfies SearchValue);
+      }
+    }
+  };
+
+  /**
+   * Home's first posts and stories as Instagram rendered them into the document, read once per
+   * document before any request of the page's: the rows show without waiting for an answer.
+   */
+  let seeded: Document | null = null;
+  const seed = (doc: Document) => {
+    if (seeded === doc) return;
+    seeded = doc;
+    if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
+    const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+    const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
+    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json);
+  };
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let observer: MutationObserver | null = null;
+  page.onDocument(doc => {
+    try { seed(doc); } catch (error) { console.warn("Instagram applet: could not read the page's first posts", error); }
+    const run = () => {
+      timer = null;
+      try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
+    };
+    // One read waits at a time, at the pace the page's lists call for (`paceOf`).
+    wakeDom = () => { if (!timer) timer = setTimeout(run, paceOf(doc)); };
+    if (timer) { clearTimeout(timer); timer = null; }
+    pageAt = Date.now();
+    run();
+    observer?.disconnect();
+    if (typeof MutationObserver === "function" && doc.body) {
+      observer = new MutationObserver(() => wakeDom());
+      observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "src", "href"] });
+    }
+  });
+}
+
+/** The number of records a list feed keeps, by feed, for its declaration. */
+export const MAX = { home: POSTS_MAX, rows: ROWS_MAX, mutations: MUTATIONS_MAX };
+
+/** The signed-in user's id from the site's `ds_user_id` cookie, or null. */
+export function userIdOf(doc: Document): string | null {
+  let cookie = "";
+  try { cookie = doc.cookie ?? ""; } catch { return null; }
+  const found = /(?:^|;\s*)ds_user_id=(\d{1,30})(?:;|$)/.exec(cookie);
+  return found ? found[1]! : null;
+}
