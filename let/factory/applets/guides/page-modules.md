@@ -1,170 +1,266 @@
 # Page modules
 
-A page module is applet code that runs inside the website page, next to the Genesis page agent. It names readers, which turn parts of the page into JSON, and commands, which decide what to do on the page. The UI asks for a reader through a watch or a `read` with `{ reader: "name" }`, and runs a command with `invoke`. The [page control guide](page-control.md) covers the calls the UI makes; this guide covers the code that answers them. Signatures are in the [SDK reference](sdk-reference.md).
+A page module is applet code that runs inside the website page, next to the Genesis page agent. It turns what the website receives into data for the applet, and it decides what to do when the applet asks the page to act. This guide covers the module itself; the [page control guide](page-control.md) covers the calls the UI makes, and the [SDK reference](sdk-reference.md#nirvanacpsdkpage) lists every signature.
+
+## The data path
+
+Every list and record an applet shows travels one path:
+
+1. The website loads its data with its own requests, or renders it into the document it serves.
+2. The page module copies those responses with `page.net.tap`, or reads the parsed document with `page.onDocument`. Small pure functions, the normalizers, turn each response or document into records.
+3. The module publishes the records to its feeds: readers declared with `feed()`.
+4. The applet's data layer opens a `feedStore` on each feed. Genesis replays the last copy of a persisted feed at once, then sends what the page publishes.
+5. The renderer draws from the stores and nothing else.
+
+The module never issues a request of its own to the website. A signed-in site sees exactly the traffic its own page makes; the module only copies what arrives. It does not call the site's API, replay a request with other parameters, or read cookies or tokens to build one. When the applet needs data the page has not loaded, it moves the page there, with a navigation or a command that clicks the site's own control, and the site makes the request.
 
 `build.page` in `applet.json` names the module file. Its default export is `definePageModule(...)` from `@nirvanacp/sdk/page`:
 
 ```ts
-import { definePageModule, list, one, value } from "@nirvanacp/sdk/page";
-
-const stories = list({
-  root: "#hnmain",
-  items: "tr.athing.submission",
-  key: row => row.id,
-  read: readStory,
-  extent: row => [row.nextElementSibling],
-  more: "a.morelink",
-});
+import { definePageModule, feed, value } from "@nirvanacp/sdk/page";
+import { readAccount } from "./page/account";
+import { readTimeline } from "./page/timeline";
+import { FEEDS } from "./shared/feeds";
 
 export default definePageModule({
   readers: {
-    "ready.hn": value(doc => doc.querySelector("#hnmain") !== null),
+    [FEEDS.home]: feed({ persist: true }),
+    [FEEDS.thread]: feed({ keyed: true, persist: true, max: 300 }),
     account: value(readAccount),
-    stories,
-    more: one({ root: "a.morelink", read: readMoreLink }),
   },
-  commands: {
-    loadMore: () => ({ steps: [{ op: "click", target: { css: "a.morelink" } }], navigates: true }),
+  start(page) {
+    page.net.block({ types: ["image", "media", "font"] });
+    page.net.tap(["/api/timeline"], response => {
+      if (response.status !== 200) return;
+      let json: unknown;
+      try {
+        json = JSON.parse(response.body);
+      } catch {
+        return;
+      }
+      const timeline = readTimeline(json);
+      page.feed(FEEDS.home).publish(timeline.records, { complete: !timeline.more });
+    });
   },
 });
 ```
 
-The UI then reads `stories` with `context.watch("stories", { reader: "stories" })`, or `useWatch` in React, and runs `loadMore` with `context.invoke("loadMore")`, or `useCommand`.
+The data layer then opens the feed with `feedStore(genesis.context("primary"), FEEDS.home, { persist: true })` (see [the data layer](services-and-data.md#the-data-layer)).
 
-## When you need one
+## `start`
 
-`build.page` is optional. Without it, the page script holds only the page agent, and the UI describes every read as a JSON specification and every input as a locator:
+`start(page)` runs once per document, before the agent says hello and before any watch opens. It is where the module taps responses, sets the block rule and subscribes to documents. It runs synchronously; work that comes later happens in the handlers it registers.
+
+`page` is a `PageRuntime`:
+
+| Member | What it does |
+| --- | --- |
+| `net.tap(patterns, handler)` | Calls `handler` with a copy of each of the page's own `fetch` and `XMLHttpRequest` responses whose final URL contains one of `patterns`, plain substrings such as `"/api/timeline"`. Returns an unsubscribe. |
+| `net.block(rule)` | Cancels the page's requests of `rule.types` (`image`, `media`, `font`) and to `rule.urls` while the website is hidden. Each call replaces the rule, and `{}` stops blocking. |
+| `net.supported` | False on an engine without the tap and the block; the calls then do nothing. |
+| `feed(name, key?)` | The handle of a `feed()` reader, with `publish` and `set`. A keyed feed needs `key`; any other feed refuses one. |
+| `onDocument(handler)` | Calls `handler` with the parsed document, and again after each same-document navigation once the DOM has been quiet for 100 ms (at most one second). Returns an unsubscribe. |
+| `document`, `location` | The page's document and location. |
+
+If `start` throws, every feed that has not published yet fails with "The page module's start failed: …", so the screens show an error instead of loading forever. A later publish on a feed clears its error.
+
+## Feeds
+
+`feed(options?)` declares a reader that the module fills itself. A watch on it emits what the module last published, and stays `loading` until the first `publish` or `set`. A feed keeps its state for the document's life, with or without an open watch, so a screen that opens later sees what arrived before.
+
+| Option | Meaning |
+| --- | --- |
+| `shape` | `"list"` (the default): keyed records in order, written with `publish`. `"value"`: one JSON value, written with `set`. |
+| `keyed` | One state per entity, such as one thread per post id. The module writes `page.feed(name, key)`, and a watch reads `{ reader: name, key }`. |
+| `persist` | Says that the applet's watches of this feed open with `persist`, so Genesis replays the last copy, marked stale, at the next start. The declaration does nothing by itself: the data layer's `feedStore` must pass `persist: true` too, and `check` warns when the two disagree. |
+| `max` | List feeds only: the most records the feed keeps, a positive integer. The default is `FEED_RECORDS_MAX` (150). |
+
+### Publishing
+
+`publish(records, options?)` writes a list feed. `records` are `{ key, value }` pairs in display order; `value` must be JSON data.
+
+| Option | Meaning |
+| --- | --- |
+| `replace` | `true` (the default): the records become the whole list. `false`: a merge. A record whose key the list has replaces it in place, and the others are appended in the given order. Use it for the next page of a list and for responses that arrive together. |
+| `complete` | `false` while the website has more records to load, `true` at the end. Left out, a replace sets it to unknown and a merge keeps it. |
+
+Watches receive the difference from what they last sent, and a record keeps its identity in the UI while its value is unchanged. `set(value)` writes a value feed.
+
+`publish` throws on a value feed, an empty or repeated key, or a value that is not JSON data; `set` throws on a list feed or a value over `FEED_PUBLISH_BYTES_MAX`. Catch nothing here: a throw is a bug in the normalizer, and it shows in the debug log.
+
+### Keys
+
+A key is the same string for the same thing across responses and reloads: the site's id for the post, not its position. The UI uses keys as row keys, and a merge relies on them to replace a record in place. Two records with one key in a publish is a bug in the normalizer.
+
+A keyed feed's entity key is usually the site's id too, such as a thread's post id or a search query. The page keeps the 50 entity keys (`FEED_KEYS_MAX`) written or read last and forgets the others. A watch id has at most 64 letters, digits, `_`, `.`, `:` or `-`, so a data layer that keys a feed by free text, such as a search query, passes its own `id` to `feedStore`, for example a short hash of the key.
+
+### Limits
+
+| Limit | Value | What happens past it |
+| --- | --- | --- |
+| Records in a list feed | `max`, default `FEED_RECORDS_MAX` (150) | Records are dropped from the end, or from the start after a merge |
+| JSON of one publish or one value | `FEED_PUBLISH_BYTES_MAX` (200,000 bytes) | As above for a list; `set` throws |
+| JSON of one record | `FEED_RECORD_BYTES_MAX` (48,000 bytes) | The record is dropped, with a console warning |
+| Entity keys of a keyed feed | `FEED_KEYS_MAX` (50) | The key used longest ago is forgotten |
+| One tapped response body | `NET_BODY_MAX` (4 MiB) | The response is not delivered. The debug log has `net.drop` only when the body passed the limit as UTF-8 bytes; a longer one leaves no line |
+
+Set `max` to what the screen needs. A timeline that the person scrolls through for a while can keep a few hundred records; a list the screen shows in full should keep that many.
+
+## Responses as a source
+
+Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
+
+- Find the calls first. Open the site on a debuggable Genesis build, use it as a person would, and list each request the page makes, its URL pattern and the response shape. This census decides the feeds.
+- Tap the narrowest stable substring of the URL, such as an API path. One tap can serve several feeds: route each response by its operation or path to the normalizer that owns it.
+- Write each normalizer as a pure function from parsed JSON to `{ key, value }` records and a `more` flag. It validates every field, keeps `https:` URLs only, and turns unknown values into `null`, never into zero or an empty string. It returns small records with exactly what the screens draw.
+- Treat a response as untrusted. A status other than 200, a body that does not parse, or a shape the normalizer does not know publishes nothing; count it in the debug log. Never publish an error over good data.
+- A response for the next page of a list merges (`replace: false`). A response for the first page replaces.
+
+What the tap copies, on both engines:
+
+- the response's final URL, method, status and text body, for the document's own `fetch` and `XMLHttpRequest`;
+- responses that arrive between the document's start and `start`, kept up to 8 MiB for at most 10 seconds and replayed to the taps in order, so the first response of a page is not lost.
+- Only the taps made while `start` runs get the kept responses. Call `page.net.tap` directly in `start`, never from a timer, an `onDocument` handler or a command.
+
+What it does not copy: bodies over 4 MiB, opaque cross-origin responses, event streams, WebSocket messages, binary and media content, failed or aborted requests, the response that is the document itself (read that with `page.onDocument`), requests made inside frames, and requests a service worker or web worker makes. It runs only on the manifest's origins. A handler that throws is logged and never disturbs the page.
+
+## Documents as a source
+
+Some websites render their records on the server and change the document in place, as Hacker News does. Read the document:
 
 ```ts
-const titles = genesis.context().watch("titles", {
-  list: { css: "tr.athing" },
-  key: { take: { attr: "id" } },
-  fields: { title: { at: ".titleline > a", take: "text" } },
+import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { readStories } from "./page/stories";
+import { FEEDS } from "./shared/feeds";
+
+export default definePageModule({
+  readers: {
+    [FEEDS.stories]: feed({ persist: true, max: 120 }),
+  },
+  start(page) {
+    page.net.block({ types: ["image", "font"] });
+    page.onDocument(doc => {
+      const stories = readStories(doc);
+      page.feed(FEEDS.stories).publish(stories.records, { complete: !stories.more });
+    });
+  },
 });
-await genesis.context().click({ css: "a.morelink" });
 ```
 
-A JSON specification is enough when every value is the text, an attribute, a URL, a number or a state of an element that a CSS selector reaches inside the record. Write a page module when the read needs code:
+The normalizer reads one parsed document and returns records, with the same rules as a response normalizer. When the site changes the document in place after a person's action, such as a vote count, observe the one container that holds the records with a `MutationObserver`, wait until it has been quiet for about 100 ms, and publish again. Observe nothing wider.
 
-- the record spans more than its element, such as a story whose score sits in the next table row (`extent`);
-- a value needs parsing or validation, such as relative dates, counts written as "1.2K" or URLs to keep only when they are `https:`;
-- rich text must become runs built from known elements;
-- the read depends on nodes outside its root (`dependsOn`), typed form values (`fields`) or layout (`measure`);
-- several reads must agree on one rule, such as whether the page shows a signed-in account;
-- an input needs a decision first, such as skipping a vote that is already cast.
+A site can do both: render the first page into the document and load later pages with requests. Read the document for the first page and tap the requests for the rest. A search box that the site serves from a separate API is tapped; when `page.net.supported` is false, read the results from the document instead.
 
-The applet's routes can use both. A route's `ready` read and a screen's watch take any read specification, so one screen can watch a reader while another uses JSON.
+## When a `value()` reader is still right
 
-## Readers
+`value(read, options?)` computes a JSON value from the whole document each time the page changes, and only while a watch or a read asks for it. Keep it for small facts the DOM states and no response carries:
 
-Every reader is pure and synchronous. It reads its element, the element's descendants and the nodes it names in `extent` or `dependsOn`, and returns a small JSON value of text, numbers, booleans, validated URLs and ids. The second parameter of `read` is the `args` of the read specification, as in `{ reader: "comments", args: { depth: 2 } }`.
+- readiness evidence for a route (`ready.home`): `true` only when the content the screen needs is on the page;
+- the signed-in account, from the page's own signed-in or signed-out markup;
+- the state of a website form the applet fills, with `fields: true`;
+- a small read that needs arguments, through a command that returns a value.
 
-### `list(options)`
-
-A keyed list of records, such as stories, comments or messages.
-
-| Option | Meaning |
-| --- | --- |
-| `root` | Selector of the element that contains the items. Without a match the list is empty. |
-| `items` | Selector of the items, matched inside `root`. |
-| `key(item)` | A non-empty string unique within the list, such as the site's id. |
-| `read(item, args)` | The record for one item. |
-| `extent(item)` | Other nodes that belong to this item, such as a sibling row. A change there reads the item again. |
-| `more` | Selector of the site's "more" link. While it is present the watch reports `complete: false`. |
-| `virtualized` | Items that leave the DOM stay in the list for the current page, with `present: false` added to their record. |
-| `dependsOn`, `fields`, `measure` | See [changes outside the item](#changes-outside-the-item). |
-
-A watch on a list reports `order` (the keys in page order) and `records` (each record by key). A list keeps at most five times `limits.patchRecordsMax` items and reports `truncated: true` beyond that.
-
-### `one(options)`
-
-One record, such as a story header, a profile or a form.
-
-| Option | Meaning |
-| --- | --- |
-| `root` | Selector of the element the record is read from. Without a match the value is `null`. |
-| `read(root, args)` | The record. |
-| `dependsOn`, `fields`, `measure` | As for `list`. |
-
-A watch on `one` reports the record in `value`.
-
-### `value(read, options?)`
-
-Any JSON value computed from the whole document, such as readiness evidence or the signed-in account. `read(doc, args)` receives the document. The optional `root` selector limits which changes read it again; by default every change in the document does. A watch on `value` reports it in `value`.
+A `value` reader is pure and synchronous. `read(doc, args)` receives the document and the read's `args`. The optional `root` selector limits which changes read it again; by default every change in the document does.
 
 ```ts
+import { value } from "@nirvanacp/sdk/page";
+
 /** The signed-in account's name, false when the page shows the login link, and null when it shows neither. */
-function readAccount(doc: Document): string | false | null {
+export const account = value((doc: Document): string | false | null => {
   const me = doc.querySelector("#me")?.textContent?.trim();
   if (me) return me;
   return doc.querySelector("a[href^='login']") ? false : null;
+});
+```
+
+Return `null` for a fact the page does not show. An account reader returns `false` only when the page shows the person is signed out, and the router treats `null` as unknown. Recognize every signed-out page the site serves: the login link, a signed-out landing page, a sign-up wall, a consent page. When the site shows its own failure text, throw an `Error` with that text from the route's `ready` reader, so the route's status becomes `error` with the site's message.
+
+`list()` and `one()`, which read records out of the DOM on request, still exist for older applets, and `check` warns about each one. Do not write new ones: a DOM list re-reads the page on every mutation, breaks when the site's markup changes, misses rows a virtualized site has removed, and cannot show anything before the page has drawn. Publish a feed instead.
+
+## Blocking resources
+
+While the website is hidden, it does not need to draw, so a module can cancel the downloads that only drawing uses:
+
+```ts
+page.net.block({ types: ["image", "media", "font"], urls: ["https://video.example.com/*"] });
+```
+
+`types` cancels the page's images, audio and video, and fonts; `urls` cancels requests whose whole URL matches a pattern, where `*` matches any characters. The applet's own screens still load the images the records name, since they run apart from the website.
+
+- Genesis lifts the rule while it shows the website, and the page then loads what it had skipped, so the website is complete when the person looks at it.
+- The document's own load is never cancelled, and neither is a request the page started before the rule was set.
+- Each call replaces the whole rule. A module that lets the website play a video in place, as a full-screen player does, sets a narrower rule while it plays and the wider one again after.
+- Do not block scripts, styles or the site's API calls. The page would stop working, and the feeds with it.
+
+## Writes
+
+A write changes the person's account: a like, a vote, a follow, a post. A write runs as a command that clicks the website's own control in the page, so the site sends its own request with its own tokens. The module never sends one.
+
+A write command follows four rules.
+
+1. **Prove the target.** Click only when exactly one element proves, by the site's own ids or permalinks, that it is the thing the person tapped, and when the selector the click uses resolves to that element alone. A selector that reaches a quoted copy of the post, or two candidates, is a refusal.
+2. **Fail closed.** When any proof fails, return a report that says why, and click nothing. The data layer may try another page that shows the target, never a guess.
+3. **Offer a dry run.** With `dryRun: true`, the command locates the control and reports what it would click and the state the page shows, and clicks nothing. The report holds ids, selectors, counts and states, never page text.
+4. **Confirm by the response.** After the click, the command waits for the site's own response to the write, copied by a tap, and reports whether it succeeded. The page's markup changing is not proof; the site may roll it back.
+
+```ts
+import { definePageModule, type CommandContext, type CommandSteps } from "@nirvanacp/sdk/page";
+
+interface LikeArgs { id?: unknown; on?: unknown; dryRun?: unknown }
+interface LikeReport { status: "would-click" | "satisfied" | "not-found" | "ambiguous" | "no-control" | "bad-args"; dryRun: boolean }
+
+/** The site's answer to the last like the command started, copied by the tap in `start`. */
+let answer: { id: string; ok: boolean } | null = null;
+
+const POST = (id: string) => `article[data-post-id="${id}"]`;
+
+function like(context: CommandContext<LikeArgs>, args: LikeArgs): LikeReport | CommandSteps {
+  const dryRun = args?.dryRun === true;
+  const id = typeof args?.id === "string" && /^\d{1,25}$/.test(args.id) ? args.id : null;
+  if (id === null || typeof args?.on !== "boolean") return { status: "bad-args", dryRun };
+  const on = args.on;
+  const posts = context.document.querySelectorAll(POST(id));
+  if (posts.length === 0) return { status: "not-found", dryRun };
+  if (posts.length > 1) return { status: "ambiguous", dryRun };
+  const control = `${POST(id)} [data-action="${on ? "like" : "unlike"}"]`;
+  const shown = context.document.querySelectorAll(`${POST(id)} [data-action="${on ? "unlike" : "like"}"]`).length;
+  if (shown === 1) return { status: "satisfied", dryRun };
+  if (context.document.querySelectorAll(control).length !== 1) return { status: "no-control", dryRun };
+  if (dryRun) return { status: "would-click", dryRun };
+  answer = null;
+  return {
+    steps: [{ op: "click", target: { css: control, strict: true } }],
+    until: () => answer?.id === id,
+    deadlineMs: 8000,
+  };
 }
+
+export default definePageModule({
+  commands: {
+    like,
+    likeResult: () => answer,
+  },
+  start(page) {
+    page.net.tap(["/api/like", "/api/unlike"], response => {
+      const id = new URL(response.url).searchParams.get("id");
+      if (id) answer = { id, ok: response.status === 200 };
+    });
+  },
+});
 ```
 
-## Website engines
+The data layer then runs the write and shows it at once:
 
-An applet's websites run in Android WebView or in GeckoView, the engine of Firefox for Android. The user chooses the engine per applet in Applet info, and can change it at any time; the applet's UI itself always runs in WebView. The same applet build runs on both, so applet code must not assume either engine:
+- **Optimistic state.** The row shows the new state as soon as the person taps, from an overlay the data layer keeps over the feed's record.
+- **One write at a time.** Writes run in tap order, one after another, per applet. A second tap on a write that has not started replaces it.
+- **Three outcomes.** `ok`: the site's response succeeded; the overlay stays until a fresh copy of the record agrees. `failed`: the command refused, or the response failed; the overlay rolls back and the screen says the action did not go through. `unknown`: the click ran and no response came within the deadline; keep the overlay, roll nothing back, and tell the person to check on the website.
+- **Where it runs.** In the context whose page shows the target. When none does, a lazy context navigates to the target's own page and runs the command there (see [navigation](navigation.md#lazy-contexts)).
 
-- Read the DOM, and nothing else of the page. Do not read the website's JavaScript globals, prototypes the website changed, or expando properties it put on elements. On GeckoView, `page.js` runs in an extension content-script world that sees the DOM but not the page's own JavaScript objects; on WebView the same code would see them, and a module that relies on them breaks when the user switches.
-- Data the website embeds for its own scripts is DOM too: read the text of a `<script type="application/json">` or `<script>` element and parse it, rather than reading the variable that script defines.
-- Do not branch on the user agent, `navigator.vendor` or the engine. Both engines render the same mobile website; a difference in markup between them is a difference in the website, and the reader handles it as it handles any markup variant.
-- The two engines keep separate sign-ins. After a switch, the user signs in again on the other engine, so the applet's signed-out path must work on both.
-
-## Reading rules
-
-- Prefer stable attributes, such as ids, `data-*` attributes and URL parameters, to visual class names.
-- Resolve links with `new URL(href, doc.baseURI)` and keep only `https:` URLs.
-- Parse numbers with explicit fallbacks. `null` means unknown, not zero.
-- Keep text as text. For rich text, return runs such as `{ text, href?, emphasis? }` built from known elements.
-- Never return HTML, cookies, form tokens or credentials, and never run code taken from the page.
-- Return `null` for a fact the page does not show. A readiness reader returns `true` only from content it recognized, and an account reader returns `false` only when the page shows the person is signed out. The router treats `null` as unknown.
-- Recognize every signed-out page the site serves: the usual login link, a signed-out landing page, a sign-up wall, a consent or onboarding page. A route that `requiresAccount` stays `loading` while the account reads `null`, so a missed variant shows a skeleton for 15 seconds and then the website, instead of the sign-in at once. Narrow each signed-out check so it never matches a signed-in page, for example by also requiring that the signed-in layout's `main` is absent.
-- Keep top-level module code free of side effects. `check` imports the module in Node, where there is no document.
-
-A reader that throws puts its watch in `status: "error"` with the thrown message, and the client keeps the last data it had, marked `stale`. A reader that returns a promise fails the same way with `ASYNC_READ`, and `check` warns about any reader with an `async` function.
-
-### Ready readers
-
-A route's `ready` reader is the page's positive evidence: return `true` only when the content the screen reads is there. Until then the route is `loading`, and the screen shows its skeleton. Return `true` for an empty page only when the page itself says there is nothing, such as an empty results container or a "No results" message.
-
-When the site shows its own failure text, throw an `Error` with that text from the `ready` reader. The route's status becomes `error`, and `status().error.message` carries the site's text, so a screen with `onError: "applet"`, or one still showing the last copy, can show it ([presentation](presentation.md#errors)); otherwise the router shows the website, where the user reads the same text. Returning `false` instead leaves the route `loading` until the deadline.
-
-```ts
-"ready.results": value(doc => {
-  const failure = doc.querySelector("[data-testid=error-detail]")?.textContent?.trim();
-  if (failure) throw new Error(failure);
-  const list = doc.querySelector("[data-testid=results]");
-  return list !== null && (list.querySelector("article") !== null || doc.querySelector("[data-testid=empty]") !== null);
-}),
-```
-
-## Keys
-
-`key(item)` returns the same string for the same thing across reloads: the site's id for the post, not its position. The UI uses keys as React keys, and the locator `record("stories", key)` finds the item with that key in the open watch `stories`. An empty key fails the read with `INVALID_ARGUMENT`. Two items with one key fail it with `CONFLICT` ("Two items have the key ..."). Fix the `items` selector or the key rather than working around it.
-
-## Changes outside the item
-
-The agent watches each item element and its descendants. When `read` uses other nodes, name them, or their changes go unnoticed:
-
-- `extent(item)` returns other nodes that belong to this item, such as the next table row with a story's score and vote state. A change there reads that item again.
-- `dependsOn` lists selectors of nodes outside the root that the reader uses, such as a page-level toolbar. A change inside them reads the whole reader again. Use it sparingly.
-- `fields: true` reads again on `input` and `change` events inside the root, so a form reader reports what is typed. Form values are properties, not DOM, so without it typing goes unnoticed.
-- `measure: true` reads again when an element of the reader changes size, for reads that depend on layout, such as which photo of a carousel is in view.
-
-Every reader of a watch also reads again once the page is parsed (`DOMContentLoaded`), so a readiness reader may test `document.readyState !== "loading"`.
-
-```ts
-const compose = one({ root: "#co_", dependsOn: ["#cmcbcc"], fields: true, read: readCompose });
-const photo = one({ root: "[data-testid=swipe-to-dismiss]", measure: true, read: readPhoto });
-```
-
-## Lists that load more
-
-Set `more` to the selector of the site's "more" link, and give the UI a command that follows it. Infinite-scroll sites remove items as the user scrolls. Set `virtualized: true` so items that leave the DOM stay in the list for the current page, and load more with a `scroll` step (see [page control](page-control.md)).
+[Interactions](interactions.md#writes) covers the screen's side, and [verification](verification.md#writes) how to prove a write without acting on a real account.
 
 ## Commands
 
-A command is a function of the page and the call's arguments. It runs synchronously and does nothing to the page itself; it returns what the agent should do.
+A command is a function of the page and the call's arguments. It runs synchronously and changes nothing itself; it returns what the agent should do.
 
 ```ts
 type Command<A = any> = (context: CommandContext<A>, args: A) => unknown;
@@ -173,34 +269,13 @@ type Command<A = any> = (context: CommandContext<A>, args: A) => unknown;
 
 `element` is the element of the call's `target` locator, or `null` without one. `args` is the second parameter of `invoke`, and is also `context.args`.
 
-A command returns one of three things:
-
 | Return | Result of `invoke` |
 | --- | --- |
 | `{ satisfied: true }` | `{ outcome: "observed", noop: true }`. The wanted state already holds, so nothing runs. |
 | `{ steps, until?, navigates?, deadlineMs? }` | The agent runs the steps with the rules of `run`. `until` is evidence, or a function of the document that returns `true` once the steps took effect. `deadlineMs` shortens the call's deadline. |
-| Any other value | `{ outcome: "observed", value }`, with `undefined` sent as `null`. Use this for a read that needs arguments. |
+| Any other value | `{ outcome: "observed", value }`, with `undefined` sent as `null`. Use this for a report, a dry run or a read that needs arguments. |
 
-```ts
-import { definePageModule, type CommandSteps } from "@nirvanacp/sdk/page";
-
-/** HN hides the up arrow of a story the person has voted on. */
-const isVoted = (id: string, doc: Document) => doc.querySelector(`[id="up_${id}"]`)?.classList.contains("nosee") === true;
-
-/** Votes or unvotes a story; nothing runs when the page already shows the wanted state. */
-function setVoted(doc: Document, args: unknown): CommandSteps | { satisfied: true } {
-  const { id, voted } = (args ?? {}) as { id?: unknown; voted?: unknown };
-  if (typeof id !== "string" || !/^\d+$/.test(id) || typeof voted !== "boolean") throw new Error("setVoted needs { id, voted }");
-  if (isVoted(id, doc) === voted) return { satisfied: true };
-  const link = `[id="${voted ? "up" : "un"}_${id}"]`;
-  if (!doc.querySelector(link)) throw new Error("This story cannot be voted on here");
-  return { steps: [{ op: "click", target: { css: link } }], until: d => isVoted(id, d) === voted };
-}
-
-export default definePageModule({ commands: { setVoted: ({ document }, args) => setVoted(document, args) } });
-```
-
-The UI runs it with `invoke("setVoted", { id, voted: true })` and shows the vote at once from `pending()` while it runs (see [page control](page-control.md)).
+A command that loads more of a list clicks the site's "more" control, or scrolls the page to its end, and returns `until` evidence that the tapped response for the next page was merged. The site sends its own request for the next page; the tap merges it.
 
 | Failure | Code |
 | --- | --- |
@@ -209,32 +284,53 @@ The UI runs it with `invoke("setVoted", { id, voted: true })` and shows the vote
 | The command returns a promise | `INVALID_STEPS` ("A command must return synchronously") |
 | The steps or `until` break the step rules | `INVALID_STEPS`, naming the command |
 
-The steps themselves fail as `run` does, for example with `TARGET_NOT_FOUND` or `DEADLINE`. `invoke` never rejects for these; the failure arrives as the result's `outcome` and `code`.
+The steps fail as `run` does, for example with `TARGET_NOT_FOUND` or `DEADLINE`. `invoke` never rejects for these; the failure arrives as the result's `outcome` and `code`. A call wakes the page first, so commands run on an awake page. A command that waits for the site returns `until`; it runs no timer loop of its own, which a resting page would not run on time.
 
-Readers and commands run inside a call, and a call wakes the page first, so they always run on an awake page (see [how a covered page runs](page-control.md#how-a-covered-page-runs)). A command that waits for the site returns `until` evidence; it does not run a timer loop of its own, which a resting page would not run on time.
+## Website engines
+
+An applet's websites run in Android WebView or in GeckoView, the engine of Firefox for Android. The user chooses the engine per applet in Applet info and can change it at any time; the applet's UI always runs in WebView. The same build runs on both, so module code must not assume either engine.
+
+- Read the DOM and the responses the tap copies, and nothing else of the page. Do not read the website's JavaScript globals, prototypes it changed, or properties it put on elements. On GeckoView the module runs in a content-script world that does not see the page's own objects.
+- Data the website embeds for its own scripts is DOM too: read the text of a `<script type="application/json">` element and parse it.
+- Do not branch on the user agent or the engine. A markup difference between the engines is a difference in the website, handled as any other variant.
+- The engines keep separate sign-ins, so the applet's signed-out path must work on both.
+
+Known differences and limits of the tap and the block:
+
+- On both engines, requests a service worker or a web worker makes are not tapped: the tap sees only the `fetch` and `XMLHttpRequest` calls of the document itself. A site that loads its records from a worker needs the document as its source.
+- A request the page started before `start` set the block rule is not cancelled.
+- The tap wraps the page's `fetch` and `XMLHttpRequest`. The wrappers keep their names, lengths and native `toString`, but a page determined to find them could in principle.
+
+## Layout and the seam
+
+Keep the module's code in three framework-free folders:
+
+| Folder | Holds |
+| --- | --- |
+| `src/page/` | Normalizers and page helpers: pure functions from a response or a document to records, and the module's commands. |
+| `src/shared/` | Feed names, record types and small pure helpers that both the module and the data layer import. |
+| `src/data/` | The data layer: feed stores, derived stores, writes and presentation. It runs in the UI, but imports no UI framework. |
+
+`src/page.ts` is the module entry that `build.page` names. `check` fails with `DATA_LAYER_INVALID` when `src/page.ts` itself or a file under `src/page`, `src/shared` or `src/data` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`), or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`). The renderer imports the data layer; nothing in these folders imports the renderer. See [patterns](patterns.md#layout).
 
 ## What `check` enforces
 
-`genesis-applet check` bundles the module with esbuild, imports it in Node and checks it before the build:
+`let-applet check` bundles the module with esbuild, imports it in Node and checks it before the build.
 
-- The default export must come from `definePageModule`, or the check fails with `PAGE_MODULE_INVALID`.
-- `definePageModule` itself rejects names that do not match `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`, readers not made with `list`, `one` or `value`, missing or empty selectors, a `read`, `key` or `extent` that is not a function, and commands that are not functions. Its error names the first bad field.
-- A reader with an `async` function gets a warning.
-- Each of the applet's own module files is checked line by line, skipping comments and the contents of strings, template literals and regular expressions. A line fails with `PAGE_MODULE_INVALID` and one of these reasons:
-  - `imports <name>; page modules run in the website page and use no UI framework`, for `react`, `react-dom`, `vue`, `svelte`, `solid-js`, `preact` or `@nirvanacp/sdk/react`, by `import`, `import()` or `require`;
-  - `calls eval`, `uses new Function`, `calls fetch; page modules make no network calls` or `uses XMLHttpRequest; page modules make no network calls`;
-  - `reads document.cookie`, or `uses <name>; page modules keep no storage` for `localStorage`, `sessionStorage` and `indexedDB`;
-  - `uses <name>; page modules read the DOM, not the website's JavaScript` for `wrappedJSObject`, `unsafeWindow`, `cloneInto` and `exportFunction`, and `reads <name>; page modules read the DOM, not the website's JavaScript` for `__reactFiber`, `__reactProps`, `__reactInternalInstance`, `__vue__`, `__NEXT_DATA__` and `__NUXT__`. The React keys end in a random suffix, so they are found inside strings too; reading the text of `<script id="__NEXT_DATA__">` by a selector stays allowed;
-  - `uses <name>; page modules use no browser extension APIs` for `browser.runtime`, `browser.storage`, `chrome.runtime` and `chrome.storage`;
-  - `reads navigator.<name>; page modules run the same in WebView and GeckoView and do not branch on the browser` for `userAgent`, `userAgentData`, `vendor`, `platform` and `appVersion`, also as `navigator["userAgent"]` or a destructured `{ userAgent } = navigator`.
-- These rules are a text lint, not a sandbox: they cover only files inside the applet directory (not `node_modules` or shared code outside it), and they miss code that reaches the same API indirectly, such as `window["fe" + "tch"]`. Keep page module code inside the applet so the lint sees it, and treat the rules as a guard against mistakes.
+- The default export must come from `definePageModule`, or the check fails with `PAGE_MODULE_INVALID`. `definePageModule` rejects names that do not match `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`, readers not made with `feed`, `value`, `list` or `one`, a `feed` `max` that is not a positive integer, commands that are not functions, and a `start` that is not a function.
+- It warns about each `list()` and `one()` reader, about a `page.feed("name")` call whose literal name no `feed()` reader declares, about a feed whose `persist` differs from a `feedStore(context, name, { persist })` call with a literal name or `FEEDS.name`, about a reader with an `async` function, and when the page script is over 100 KiB gzip.
+- Each of the module's own files is checked line by line, skipping comments and the contents of strings. A line fails with `PAGE_MODULE_INVALID` when it:
+  - imports a UI framework or `@nirvanacp/sdk/react` (reported as `DATA_LAYER_INVALID`);
+  - calls `fetch` or uses `XMLHttpRequest` ("page modules issue no requests of their own (they may copy the website's own responses with page.net.tap)"). `page.net.tap` reads the page's own responses without either and passes the check;
+  - calls `eval` or uses `new Function`;
+  - reads `document.cookie`, or uses `localStorage`, `sessionStorage` or `indexedDB` ("page modules keep no storage");
+  - reaches the website's JavaScript (`wrappedJSObject`, `unsafeWindow`, `cloneInto`, `exportFunction`, `__reactFiber`, `__reactProps`, `__vue__`, `__NEXT_DATA__`, `__NUXT__` and similar). Reading the text of `<script id="__NEXT_DATA__">` by a selector stays allowed;
+  - uses a browser extension API (`browser.runtime`, `chrome.storage` and similar);
+  - reads `navigator.userAgent`, `userAgentData`, `vendor`, `platform` or `appVersion`.
+- These rules are a text lint, not a sandbox. They cover only files inside the applet directory and miss code that reaches an API indirectly. Treat them as a guard against mistakes.
 
-The build refuses `@nirvanacp/sdk/react` in the page script as well. Import from `@nirvanacp/sdk/page` and pure helpers, and share types, not code with side effects, with the UI.
+Keep top-level module code free of side effects: `check` imports the module in Node, where there is no document. `check` runs your code, so check only applets you trust.
 
-## Limits
+## Trying it
 
-- **No script-only value changes.** The agent sees DOM mutations and, with `fields`, input events. A site script that sets an input's `.value` without firing events changes nothing the agent can observe, so the reader keeps the old value.
-- **Reads outside the declared nodes go stale.** They are right on the first read and then miss changes.
-- **Size.** A snapshot is at most `limits.pageMaxBytes` of JSON (192 KiB), and one update at most `limits.patchMaxBytes` (64 KiB) and `limits.patchRecordsMax` records (200). A larger snapshot fails with `PAGE_TOO_LARGE`; a virtualized list drops the records farthest from the screen first. Bound long lists in the selector rather than reading everything the site keeps.
-- **`check` runs your code.** It imports the module in Node. This is not a sandbox, so check only applets you trust.
-- **No fixture runner.** The tools cannot load a saved page and run a reader against it. `check` proves the module loads and has the right shape; that its readers read correctly is proven on the device against the live website. To try selectors on the live page, open the context's page on a debuggable Genesis build in Chrome's remote inspector (`chrome://inspect`) when the applet runs on WebView, or in desktop Firefox's `about:debugging` over USB when it runs on GeckoView.
+The tools cannot run a module against a saved page. `check` proves the module loads and has the right shape; that its normalizers read correctly is proven on the device against the live website, and by unit tests of the normalizers over saved responses with personal data removed. To see the page's requests and try selectors, open the context's page on a debuggable Genesis build in Chrome's remote inspector (`chrome://inspect`) on WebView, or in desktop Firefox's `about:debugging` over USB on GeckoView. The applet's debug log shows each feed's publishes and each dropped response.

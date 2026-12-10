@@ -1,0 +1,282 @@
+/**
+ * Writes: like, save, follow and comment, through the page module's `act` and `comment` commands
+ * (`src/page/act.ts`), which click Instagram's own control on a page that proves it shows the
+ * target and wait for Instagram's answer. Never a request of the applet's own.
+ *
+ * One write runs at a time, in tap order. A like, save or follow shows at once through an
+ * overlay and settles when its write ends: a failed one rolls back and says so, one Instagram
+ * confirmed or that already held keeps it, and one whose answer did not come keeps it too, since
+ * the click ran. A second tap on a write that has not started yet replaces it.
+ *
+ * Writes fail closed: a page that does not prove the target (not found, several matches, no single
+ * control, a dialog open) clicks nothing and the write fails. With `instagram.dryRun` set to `1` in
+ * the applet's storage, every write runs as a dry run: the page module reports what it would click
+ * and clicks nothing.
+ */
+import type { Genesis } from "@nirvanacp/sdk";
+import type { Store } from "@nirvanacp/sdk/data";
+import type { Mutation } from "../shared/feeds.ts";
+import type { ActReport, RevealReport } from "../page/act.ts";
+import type { SendReport } from "../adapter/pages.ts";
+
+export type WriteAction = "like" | "save" | "follow";
+/** `dry-run`: the page found the one control it would use and clicked or typed nothing. */
+export type Outcome = "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
+
+/** A write as the overlay shows it, per action and target (a shortcode, or a username in lower case). */
+export interface Shown {
+  on: boolean;
+  /** `dry`: a dry run found the control and clicked nothing; the record's state shows. */
+  phase: "pending" | "done" | "failed" | "dry";
+  at: number;
+}
+
+export interface WriteInput {
+  action: WriteAction;
+  /** A post's shortcode, or a username for a follow. */
+  target: string;
+  /** Instagram's media or user id, when a response named it; it matches the answer exactly. */
+  id?: string | null;
+  on: boolean;
+  /** The context whose page shows the target. */
+  context: string;
+}
+
+export interface Actions {
+  /** Changes whenever the overlay does. */
+  version: Store<number>;
+  /** The overlay's entry for a target, or undefined. */
+  shown(action: WriteAction, target: string): Shown | undefined;
+  write(input: WriteInput): Promise<Outcome>;
+  /** Posts a comment on the post `code`, which the context's page must show. */
+  comment(input: { code: string; text: string; id?: string | null; context: string }): Promise<Outcome>;
+  /** Sends a direct message in the chat `thread`, which the context's page must show. */
+  send(input: { thread: string; text: string; context: string }): Promise<{ outcome: Outcome; message?: string }>;
+  /** The context a write runs in, or null: the shell keeps it running meanwhile. */
+  running: Store<string | null>;
+  clear(): void;
+}
+
+/** The click, Unfollow's confirm and Instagram's answer, with room for the bridge. */
+const ACT_DEADLINE_MS = 18_000;
+const COMMENT_DEADLINE_MS = 18_000;
+const SEND_DEADLINE_MS = 18_000;
+/** How many scrolls `reveal` may take toward a post the site took off its page. */
+const REVEAL_TRIES = 8;
+/** How long a settled write's overlay stays over records that may still be older copies. */
+const KEEP_MS = 120_000;
+
+const isReport = (value: unknown): value is ActReport =>
+  value !== null && typeof value === "object" && typeof (value as ActReport).status === "string";
+
+const isSendReport = (value: unknown): value is SendReport =>
+  value !== null && typeof value === "object" && typeof (value as SendReport).status === "string" && "thread" in (value as object);
+
+function dryRunAll(): boolean {
+  try { return localStorage.getItem("instagram.dryRun") === "1"; } catch { return false; }
+}
+
+interface Job {
+  key: string;
+  run: () => Promise<Outcome>;
+  started: boolean;
+  done: (outcome: Outcome) => void;
+  context: string;
+  /** A like, save or follow, which a later tap may still change. */
+  input?: WriteInput;
+}
+
+function signal<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    store: {
+      subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      getSnapshot: () => value,
+    } satisfies Store<T>,
+    set(next: T) {
+      if (Object.is(next, value)) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    get: () => value,
+  };
+}
+
+export function createActions(genesis: Genesis): Actions {
+  const overlay = new Map<string, Shown>();
+  const version = signal(0);
+  const running = signal<string | null>(null);
+  const queue: Job[] = [];
+  let draining = false;
+  const keyOf = (action: WriteAction, target: string) => `${action}:${target.toLowerCase()}`;
+  const bump = () => version.set(version.get() + 1);
+
+  /** The answer to the write just started in `context`, or `otherwise` when none came. */
+  async function confirmed(context: string, otherwise: Outcome): Promise<Outcome> {
+    try {
+      const result = await genesis.context(context).invoke<{ mutation: Mutation | null }>("actResult", {}, { deadlineMs: 3000 });
+      const mutation = result.value?.mutation;
+      if (mutation) return mutation.ok ? "ok" : "failed";
+    } catch { /* below */ }
+    return otherwise;
+  }
+
+  /**
+   * Brings post `code` back onto the context's page when the site took its article off: a few
+   * scrolls toward it (`reveal`). True when the article shows.
+   */
+  async function revealed(context: string, code: string): Promise<boolean> {
+    for (let tries = 0; tries < REVEAL_TRIES; tries++) {
+      let result;
+      try {
+        result = await genesis.context(context).invoke<RevealReport>("reveal", { code }, { deadlineMs: 4000 });
+      } catch { return false; }
+      const value = result.value;
+      // A report: shown already, or the page cannot place the post.
+      if (value && typeof value === "object" && "status" in value) return value.status === "shown";
+      if (result.outcome === "observed") return true;
+      if (result.outcome === "failed" && result.code !== "DEADLINE") return false;
+    }
+    return false;
+  }
+
+  /** Clicks the Unfollow dialog's button when one asks; the outcome is read after (`confirmed`). */
+  async function confirmUnfollow(context: string): Promise<void> {
+    try {
+      await genesis.context(context).invoke("confirmUnfollow", {}, { deadlineMs: 14_000 });
+    } catch { /* the answer, or its absence, decides */ }
+  }
+
+  /** Runs one `act` or `comment` invoke and reads its outcome. */
+  async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number, again = true): Promise<Outcome> {
+    const dryRun = dryRunAll();
+    let result;
+    try {
+      result = await genesis.context(context).invoke<ActReport>(command, { ...args, dryRun }, { deadlineMs });
+    } catch (error) {
+      genesis.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+      return "failed";
+    }
+    const value = result.value;
+    if (result.outcome === "observed") {
+      if (isReport(value)) {
+        genesis.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
+        if (value.status === "satisfied") return "satisfied";
+        if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
+        // A post the site took off its page: scroll it back, then try once more.
+        if (value.status === "not-found" && again && command === "act" && typeof args.code === "string" && await revealed(context, args.code)) {
+          return invoke(command, context, args, deadlineMs, false);
+        }
+        // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
+        return "failed";
+      }
+      // An unfollow's click may have opened the confirm dialog: confirm there, when it asks.
+      if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
+      // The clicks ran and the answer came: read it back. One that cannot be read stays unknown.
+      return confirmed(context, "unknown");
+    }
+    // Refused before any click, or cancelled by a navigation: nothing was written.
+    if (result.outcome === "failed" || result.outcome === "cancelled") return "failed";
+    // Clicked, then the answer did not come in time; an unfollow's dialog may still ask.
+    if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
+    return confirmed(context, "unknown");
+  }
+
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (queue.length) {
+        const job = queue[0]!;
+        job.started = true;
+        running.set(job.context);
+        let outcome: Outcome;
+        try { outcome = await job.run(); } catch { outcome = "failed"; }
+        queue.shift();
+        if (outcome === "failed" || outcome === "unknown") genesis.debug("act.write", { key: job.key.split(":")[0], outcome });
+        job.done(outcome);
+      }
+    } finally {
+      draining = false;
+      running.set(null);
+    }
+  }
+
+  function enqueue(key: string, context: string, run: () => Promise<Outcome>, input?: WriteInput): Promise<Outcome> {
+    return new Promise(resolve => {
+      queue.push({ key, context, run, started: false, done: resolve, input });
+      void drain();
+    });
+  }
+
+  return {
+    version: version.store,
+    running: running.store,
+    shown(action, target) {
+      const entry = overlay.get(keyOf(action, target));
+      if (entry && entry.phase === "done" && Date.now() - entry.at > KEEP_MS) return undefined;
+      return entry;
+    },
+    write(input) {
+      const key = keyOf(input.action, input.target);
+      overlay.set(key, { on: input.on, phase: "pending", at: Date.now() });
+      bump();
+      // A tap on a write that has not started yet replaces it.
+      const waiting = queue.find(job => job.key === key && !job.started);
+      if (waiting?.input) {
+        waiting.input.on = input.on;
+        return new Promise(resolve => {
+          const before = waiting.done;
+          waiting.done = outcome => { before(outcome); resolve(outcome); };
+        });
+      }
+      const args = (job: WriteInput) => job.action === "follow"
+        ? { action: "follow", user: job.target, on: job.on, id: job.id ?? undefined }
+        : { action: job.action, code: job.target, on: job.on, id: job.id ?? undefined };
+      const job: WriteInput = { ...input };
+      return enqueue(key, job.context, () => invoke("act", job.context, args(job), ACT_DEADLINE_MS), job).then(outcome => {
+        const now = overlay.get(key);
+        if (now && now.on === job.on) {
+          // A dry run changed nothing: the record's state shows again, with a notice.
+          overlay.set(key, { on: job.on, phase: outcome === "failed" ? "failed" : outcome === "dry-run" ? "dry" : "done", at: Date.now() });
+          bump();
+        }
+        return outcome;
+      });
+    },
+    comment(input) {
+      const args = { code: input.code, text: input.text, id: input.id ?? undefined };
+      return enqueue(`comment:${input.code}`, input.context, () => invoke("comment", input.context, args, COMMENT_DEADLINE_MS));
+    },
+    send(input) {
+      return new Promise(resolve => {
+        void enqueue(`send:${input.thread}`, input.context, async () => {
+          const dryRun = dryRunAll();
+          let result;
+          try {
+            result = await genesis.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun }, { deadlineMs: SEND_DEADLINE_MS });
+          } catch (error) {
+            genesis.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+            resolve({ outcome: "failed" });
+            return "failed";
+          }
+          const value = result.value;
+          let outcome: Outcome;
+          if (result.outcome === "observed" && isSendReport(value)) {
+            genesis.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
+            outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
+          } else if (result.outcome === "observed") outcome = "ok";
+          else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
+          else outcome = "unknown";
+          resolve({ outcome, ...(result.outcome === "failed" && result.message ? { message: result.message } : {}) });
+          return outcome;
+        });
+      });
+    },
+    clear() {
+      overlay.clear();
+      bump();
+    },
+  };
+}

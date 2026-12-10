@@ -1,17 +1,18 @@
 # UI kit
 
-The `create` templates start with plain text notices and a few color tokens. A native-feeling applet needs more before its first screen: motion tokens, skeletons that shimmer, a stage that animates screen changes, toasts with Undo, a delayed progress bar, buttons that stay busy long enough to be seen, a website cue and pull to refresh. This guide gives that foundation as code to copy into `src/`. The code is React with the router helper and is the shape the bundled applets were verified with on a device; with another framework, port the same behavior ([frameworks](frameworks.md)).
+The `create` templates start with plain text notices and a few color tokens. A native-feeling applet needs more before its first screen: motion tokens, skeletons that shimmer, a screen stack that animates screen changes, toasts with Undo, a delayed progress bar, buttons that stay busy long enough to be seen, a website cue and pull to refresh. This guide gives that foundation as code to copy into `src/`. The code is React with the router helper and is the shape the bundled applets were verified with on a device; with another framework, port the same behavior ([frameworks](frameworks.md)).
 
 Copy the foundation before writing the first screen, then change the tokens to the product's look. Keep the behavior: each piece implements a rule from [native feel](native-feel.md), [motion](motion.md), [presentation](presentation.md) or [defaults](defaults.md), and a replacement must keep the same behavior. An existing applet that already has equivalents keeps its own; add only the missing pieces.
 
 | File | Contents |
 | --- | --- |
 | [`src/theme.css`](#theme) | Color, layout and motion tokens in light and dark, base element styles, and the classes the components use |
-| [`src/ui/motion.tsx`](#motion-stage) | `Stage`, `GhostLayer`, `Place`, `motionBetween`, `usePlaceMotion` and `reducedMotion` |
 | [`src/ui/feedback.tsx`](#feedback) | `ToastProvider`, `useToast`, `ToastRegion`, `ProgressBar`, `useBusy` and `RetryButton` |
 | [`src/ui/states.tsx`](#states) | `Skeleton` shapes, `useSawLoading`, `Notice`, `LoadError` and `WebsiteCue` |
 | [`src/ui/pull.tsx`](#pull-to-refresh) | `usePullToRefresh` and `PullIndicator` |
-| [`src/app.tsx`](#wiring) | The shell that wires the stage, the tabs and the toast region |
+| [`src/app.tsx`](#wiring) | The shell that wires the screen stack, the tabs and the toast region |
+
+Screen motion is not copied: `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](motion.md#the-screen-stack)).
 
 ## Theme
 
@@ -75,13 +76,9 @@ button:disabled { cursor: default; opacity: .5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 img { display: block; max-width: 100%; height: auto; } /* width and height attributes reserve the box */
 
-/* App frame: one content area that holds the stages, and the tab bar under it. */
+/* App frame: one content area that holds the screen stack, and the tab bar under it. */
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 .content { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; }
-.stage, .ghosts, .ghost { position: absolute; inset: 0; }
-.stage { display: flex; flex-direction: column; background: var(--canvas); }
-.ghosts, .ghost { pointer-events: none; }
-.ghost, .ghost * { animation: none !important; transition: none !important; } /* a frozen picture */
 .screen { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .menu-corner { float: right; width: 44px; height: 44px; }      /* first row of a screen without a header */
 .top-bar { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px var(--menu-corner) 4px 4px; }
@@ -146,14 +143,15 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 .pull-indicator { position: absolute; top: -44px; left: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--canvas); color: var(--ink-3); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); pointer-events: none; }
 .pull-indicator.armed, .pull-indicator.active { color: var(--accent); }
 .pull-indicator.active { transition: transform .25s var(--ease-out); }
+.pull-indicator span { display: block; width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
 .pull-indicator.active span { animation: spin .8s linear infinite; }
-.pull-indicator svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.pull-indicator svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin { from { transform: rotate(var(--turn, 0deg)); } to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(24px) scale(.96); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(16px) scale(.96); } }
 
@@ -164,157 +162,11 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 }
 ```
 
-Reduced motion sets durations to zero instead of `animation: none`, so an animation with `forwards` or `both` still lands on its end state and `animationend` still fires. The stage reads the setting itself, because the Web Animations API ignores CSS.
+Reduced motion sets durations to zero instead of `animation: none`, so an animation with `forwards` or `both` still lands on its end state and `animationend` still fires. `ScreenStack` reads the setting itself, because the Web Animations API ignores CSS.
 
 Every image in a screen carries its `width` and `height` (the website's values, or the slot's size), `loading="lazy"` and `decoding="async"`, so the box is reserved before the file arrives and decoding stays off the main thread: `<img src={item.image} width={64} height={64} loading="lazy" decoding="async" alt="" />`. An image in the first screenful may drop `loading="lazy"`.
 
-The stage owns screen motion, so an applet built on it leaves the router's `viewTransitions` option off. An applet without a stage can pass `viewTransitions: true` for a short cross-fade instead.
-
-## Motion stage
-
-The router swaps screens at once and the outgoing component unmounts, so the stage animates a copy. It is explained in [motion](motion.md#the-stage-and-the-ghost-layer); this is the code. `SCROLLERS` names the classes whose scroll position the copy keeps.
-
-```tsx
-// src/ui/motion.tsx
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-
-export type Motion = "push" | "pop" | "fade" | "drawer-in" | "drawer-out" | "sheet-close" | "sheet-swap" | "none";
-
-/** Read per change, so a settings change applies without a restart. */
-export function reducedMotion(): boolean {
-  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
-}
-
-const EASE_OUT = "cubic-bezier(.2, 0, 0, 1)";
-const EASE_IN = "cubic-bezier(.3, 0, .8, .15)";
-const SHIFT = "32px";
-type Play = { frames: Keyframe[]; ms: number; easing: string; target?: string };
-
-const ENTER: Partial<Record<Motion, Play>> = {
-  push: { frames: [{ opacity: 0, transform: `translateX(${SHIFT})` }, { opacity: 1, transform: "none" }], ms: 300, easing: EASE_OUT },
-  pop: { frames: [{ opacity: 0, transform: `translateX(-${SHIFT})` }, { opacity: 1, transform: "none" }], ms: 300, easing: EASE_OUT },
-  fade: { frames: [{ opacity: 0, transform: "scale(.98)" }, { opacity: 1, transform: "none" }], ms: 220, easing: EASE_OUT },
-  "drawer-in": { frames: [{ transform: "translateX(-100%)" }, { transform: "none" }], ms: 280, easing: EASE_OUT },
-};
-
-/** The outgoing copy's exit, and whether the copy plays above the live screen. */
-const EXIT: Partial<Record<Motion, Play[] & { above?: boolean }>> = {
-  push: [{ frames: [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(-${SHIFT})` }], ms: 200, easing: EASE_IN }],
-  pop: Object.assign([{ frames: [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${SHIFT})` }], ms: 200, easing: EASE_IN }], { above: true }),
-  fade: [{ frames: [{ opacity: 1 }, { opacity: 0 }], ms: 120, easing: EASE_IN }],
-  "drawer-in": [{ frames: [{ opacity: 1 }, { opacity: .6 }], ms: 280, easing: EASE_OUT }],
-  "drawer-out": Object.assign([{ frames: [{ transform: "none" }, { transform: "translateX(-100%)" }], ms: 240, easing: EASE_IN }], { above: true }),
-  "sheet-close": Object.assign([
-    { frames: [{ transform: "translateY(100%)" }], ms: 220, easing: EASE_IN, target: ".sheet" },
-    { frames: [{ opacity: 1 }, { opacity: 0 }], ms: 220, easing: "linear", target: ".sheet-backdrop" },
-  ], { above: true }),
-  "sheet-swap": [
-    { frames: [{ opacity: 1 }, { opacity: 0, transform: "translateY(24px)" }], ms: 160, easing: EASE_IN, target: ".sheet" },
-    { frames: [{ opacity: 1 }, { opacity: 1 }], ms: 260, easing: "linear", target: ".sheet-backdrop" },
-  ],
-};
-
-const SCROLLERS = ".screen, .sheet-body, .sheet";
-/** The screen key and the page can change in quick turns; changes closer than this are one change. */
-const SETTLE_MS = 90;
-
-interface Copy { node: HTMLElement; tops: number[] }
-
-function copyOf(element: HTMLElement): Copy {
-  const tops = [...element.querySelectorAll<HTMLElement>(SCROLLERS)].map(node => node.scrollTop);
-  const node = element.cloneNode(true) as HTMLElement;
-  node.setAttribute("aria-hidden", "true");
-  node.inert = true;
-  node.classList.add("ghost");
-  return { node, tops };
-}
-
-/**
- * A covered page draws no frames, so an animation would never end and would keep the page's
- * engine busy. It ends at once instead, when it starts hidden or the page is hidden mid-way.
- */
-const playing = new Set<Animation>();
-function play(target: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions): Animation {
-  const animation = target.animate(frames, options);
-  if (document.hidden) { animation.finish(); return animation; }
-  playing.add(animation);
-  const done = () => { playing.delete(animation); };
-  animation.finished.then(done, done);
-  return animation;
-}
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) for (const animation of [...playing]) animation.finish();
-});
-
-function playExit(layer: HTMLElement | null, copy: Copy, motion: Motion, zIndex: number) {
-  const plays = EXIT[motion];
-  if (!layer || !plays) return;
-  copy.node.style.zIndex = String(zIndex + (plays.above ? 1 : -1));
-  layer.appendChild(copy.node);
-  copy.node.querySelectorAll<HTMLElement>(SCROLLERS).forEach((node, index) => { node.scrollTop = copy.tops[index] ?? 0; });
-  const animations = plays.map(exit => {
-    const target = exit.target ? copy.node.querySelector<HTMLElement>(exit.target) : copy.node;
-    return target ? play(target, exit.frames, { duration: exit.ms, easing: exit.easing, fill: "forwards" }) : undefined;
-  });
-  const remove = () => copy.node.remove();
-  Promise.all(animations.map(animation => animation?.finished)).then(remove, remove);
-  window.setTimeout(remove, Math.max(...plays.map(play => play.ms)) + 200); // never leave a copy behind
-}
-
-/** One animated screen slot. A null `id` renders nothing, so a sheet slot can close with motion. */
-export function Stage({ id, motion, layer, zIndex, inert, children }: {
-  id: string | null; motion: Motion; layer: RefObject<HTMLDivElement | null>; zIndex: number; inert?: boolean; children?: ReactNode;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  const shown = useRef<{ id: string | null; at: number }>({ id, at: 0 });
-  const change = useRef<{ copy: Copy | null; motion: Motion } | null>(null);
-
-  // During render the outgoing screen is still in the DOM: the last chance to copy it.
-  if (shown.current.id !== id) {
-    const now = performance.now();
-    const settling = now - shown.current.at < SETTLE_MS;
-    const still = reducedMotion() || motion === "none" || settling;
-    change.current = still ? null : { copy: host.current ? copyOf(host.current) : null, motion };
-    shown.current = { id, at: settling ? shown.current.at : now };
-  }
-
-  useLayoutEffect(() => {
-    const next = change.current;
-    change.current = null;
-    if (!next) return;
-    if (next.copy) playExit(layer.current, next.copy, next.motion, zIndex);
-    const enter = ENTER[next.motion];
-    if (enter && host.current) play(host.current, enter.frames, { duration: enter.ms, easing: enter.easing });
-  }, [id, layer, zIndex]);
-
-  if (id === null) return null;
-  return <div ref={host} className="stage" style={{ zIndex }} inert={inert}>{children}</div>;
-}
-
-export function GhostLayer({ layer }: { layer: RefObject<HTMLDivElement | null> }) {
-  return <div className="ghosts" ref={layer} aria-hidden="true" />;
-}
-
-/** Where a screen sits: its identity, history index, overlay depth, and whether it is a tab root or the drawer. */
-export interface Place { id: string; index: number; depth: number; tab: boolean; drawer: boolean }
-
-/** Forward pushes, Back pops, tab switches fade through, the drawer slides from the start edge. */
-export function motionBetween(from: Place | null, to: Place): Motion {
-  if (!from || from.id === to.id) return "none";
-  if (to.drawer && !from.drawer) return "drawer-in";
-  if (from.drawer && !to.drawer) return "drawer-out";
-  if (from.tab && to.tab) return "fade";
-  if (to.index !== from.index) return to.index > from.index ? "push" : "pop";
-  if (to.depth !== from.depth) return to.depth > from.depth ? "push" : "pop";
-  return "fade";
-}
-
-export function usePlaceMotion(place: Place): Motion {
-  const last = useRef<{ place: Place | null; motion: Motion }>({ place: null, motion: "none" });
-  if (last.current.place?.id !== place.id) last.current = { place, motion: motionBetween(last.current.place, place) };
-  return last.current.motion;
-}
-```
+`ScreenStack` owns screen motion, so an applet built on it leaves the router's `viewTransitions` option off. An applet without React can pass `viewTransitions: true` for a short cross-fade instead.
 
 ## Feedback
 
@@ -494,7 +346,7 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 
 ```tsx
 // src/ui/pull.tsx
-import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import { useRouter } from "@nirvanacp/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
@@ -545,8 +397,8 @@ export function PullIndicator({ state }: { state: PullState }) {
   const turn = Math.min(1, pull / PULL_TRIGGER);
   return <div className={`pull-indicator${active ? " active" : ""}${pull >= PULL_TRIGGER ? " armed" : ""}`} aria-hidden="true"
     style={{ transform: `translate(-50%, ${active ? 56 : pull}px)`, opacity: active ? 1 : turn }}>
-    <span style={active ? undefined : { transform: `rotate(${turn * 270}deg)` }}>
-      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+    <span style={{ "--turn": `${(active ? 1 : turn) * 270}deg` } as CSSProperties}>
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 0-2.3 5.7M20 5v7h-7" /></svg>
     </span>
   </div>;
 }
@@ -556,41 +408,38 @@ Keep a labeled Refresh control as well, for people who do not pull ([defaults](d
 
 ## Wiring
 
-The shell renders one stage for the screen, the ghost layer, the tab bar on tab roots and the toast region. The stage is not keyed, so it survives screen changes; the screen inside it is keyed by `screen.key`, so each history entry gets fresh state. Applets with sheets add a second stage, as [motion](motion.md#sheets-keep-the-screen-under-them) describes.
+The shell renders the screen stack, the tab bar on tab roots and the toast region. The stack gives each history entry its own screen element and keeps the few under the front one mounted, so Back returns to a screen with its state. Screens presented as sheets, drawers or modals render inside a `SheetHost`, over the screen under them ([motion](motion.md#sheets-drawers-and-modals)).
 
 ```tsx
 // src/app.tsx
-import { useRef, type ComponentType } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
-import { GhostLayer, Stage, usePlaceMotion, type Place } from "./ui/motion";
+import type { ComponentType } from "react";
+import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
 import { ToastProvider, ToastRegion } from "./ui/feedback";
 import { FeedScreen } from "./screens/feed";
 import { ItemScreen } from "./screens/item";
 import { SavedScreen } from "./screens/saved";
+import { ShareScreen } from "./screens/share";
 
-const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen };
+const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen, share: ShareScreen };
+const PRESENTATIONS: Record<string, ScreenPresentation> = { share: "sheet" };
 const TAB_ROOTS = new Set(["feed", "saved"]); // the screens the tab bar opens
+// A change between two tab roots is a tab switch: it fades through instead of sliding.
+const tabFade = ({ from, to }: StackChange): StackMotion | undefined =>
+  from && TAB_ROOTS.has(from.id) && TAB_ROOTS.has(to.id) ? "fade" : undefined;
 
 export function App() {
   return <ToastProvider><Shell /></ToastProvider>;
 }
 
 function Shell() {
-  const { screen, state, select, navigate } = useRouter();
-  const layer = useRef<HTMLDivElement>(null);
-  // Context screen keys end in the history index; overlay screens keep the last index seen.
-  const index = useRef(0);
-  const match = screen && !screen.overlay ? /:(\d+)$/.exec(screen.key) : null;
-  if (match) index.current = Number(match[1]);
+  // The shell re-renders only when the screen changes, not on every page status.
+  const screen = useScreen();
+  const { select, navigate } = useRouterActions();
   const tab = !!screen && TAB_ROOTS.has(screen.id);
-  const place: Place = { id: screen?.key ?? "website", index: index.current, depth: state.overlay.length, tab, drawer: false };
-  const motion = usePlaceMotion(place);
-  const Screen = screen ? SCREENS[screen.id] : undefined;
 
   return <div className={`app${tab ? " has-tabs" : ""}`}>
     <main className="content">
-      <Stage id={place.id} motion={motion} layer={layer} zIndex={10}>{Screen && <Screen key={screen!.key} />}</Stage>
-      <GhostLayer layer={layer} />
+      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} motion={tabFade} />
     </main>
     {tab && <nav className="tabs" aria-label="Sections">
       <button type="button" className="tab" aria-current={screen!.id === "feed" ? "page" : undefined} onClick={() => select("primary")}>Feed</button>
@@ -605,23 +454,32 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 
 ```tsx
 // src/screens/feed.tsx
-import { ScrollMemory, useRouter, useWatch } from "@nirvanacp/sdk/react";
+import { memo } from "react";
+import { ScrollMemory, useRouter, useStore } from "@nirvanacp/sdk/react";
+import type { Post } from "../shared/types";
+import { useData } from "../ui/data";
 import { ProgressBar } from "../ui/feedback";
 import { LoadError, Notice, Skeleton, useSawLoading } from "../ui/states";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 
+const PostRow = memo(function PostRow({ post, open }: { post: Post; open: (url: string) => void }) {
+  // Open the detail from its URL: the router shows the item screen and its skeleton at once.
+  return <li><button type="button" className="row" onClick={() => open(post.url)}>{post.title}</button></li>;
+});
+
 export function FeedScreen() {
   const { status, navigate, reload } = useRouter();
   const page = status();
-  const posts = useWatch<never, Post>("feed:posts", { reader: "posts" });
-  const refreshing = page.status === "loading" || page.stale;
+  const posts = useStore(useData().posts);
+  const refreshing = page.status === "loading" || posts.status === "stale";
   const pull = usePullToRefresh(refreshing);
-  const none = posts.order.length === 0;
+  const none = posts.items.length === 0;
   const fadeIn = useSawLoading(none);
+  const open = (url: string) => navigate({ url });
 
   if (none) {
-    if (page.status === "error" || posts.status === "error") return <LoadError error={page.error ?? posts.error} site="Example" />;
-    if (page.status === "ready" && !page.stale && posts.status === "ready") return <Notice title="No posts yet">
+    if (posts.status === "error") return <LoadError error={posts.error} site="Example" />;
+    if (posts.status === "ready") return <Notice title="No posts yet">
       <button type="button" className="button secondary" onClick={() => reload()}>Refresh</button>
     </Notice>;
     return <Skeleton label="Loading posts" />;
@@ -633,16 +491,11 @@ export function FeedScreen() {
       <span className="menu-corner" aria-hidden="true" />
       {page.status === "error" && <p className="inline-error" role="alert">Couldn't refresh. Showing the last copy.</p>}
       <ul className={fadeIn ? "reveal" : undefined}>
-        {posts.order.map(key => <li key={key}>
-          {/* Open the detail from its URL: the router shows the item screen and its skeleton at once. */}
-          <button type="button" className="row" onClick={() => navigate({ url: posts.records[key]!.url })}>
-            {posts.records[key]!.title}
-          </button>
-        </li>)}
+        {posts.items.map((post, i) => <PostRow key={posts.keys[i]} post={post} open={open} />)}
       </ul>
     </ScrollMemory>
   </>;
 }
 ```
 
-`Post` is the screen's record type, with a `url` the reader resolved and validated. Opening a row stays enabled on a stale copy, because it only navigates; disable controls that act on the page (vote, save, archive) while `page.stale` is true.
+`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](patterns.md#the-data-layer). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).

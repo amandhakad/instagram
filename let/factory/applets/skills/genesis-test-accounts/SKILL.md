@@ -18,6 +18,7 @@ These are requirements. They hold even when a value would be quicker to copy by 
 5. Use only the accounts in the file, with the sign-in method the file names for each. Do not create accounts, reset passwords or change account settings. Use a "Continue with Google" style button only when the site's `AUTH_METHOD` names that provider; never pick OAuth for a site whose method is `email-password` or missing, or the reverse.
 6. Stop at a challenge. The one exception is an authenticator app code (TOTP) for an account whose `TOTP_SECRET` key is set: type it as [Authenticator codes](#authenticator-codes) describes. On a CAPTCHA, an SMS, email or phone-prompt code, an authenticator code without a `TOTP_SECRET` key, a "verify it's you" page, a provider page that refuses the browser (Google's "This browser or app may not be secure"), a consent screen that asks for more than the account's basic profile, or a rejected password, do not solve it and do not retry more than once, because repeated failures can lock the account. Record the journey as blocked with what would unblock it, and continue the work that does not need the account.
 7. Do not save screenshots of a filled sign-in form in records.
+8. Signing in does not authorize writes. Run a write live (level V-live in [verification](../../guides/verification.md#writes)) only with an account the operator has set aside as a throwaway for that site, on an emulator, and only when the user asked for writes to be exercised. With any other account, verify writes as `dryRun` (V-locate).
 
 ## Accounts file
 

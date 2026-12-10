@@ -8,7 +8,23 @@ export interface TextPart {
   href?: string;
 }
 
+/** One slide of a post, from Instagram's responses: an image, or a video with its poster. */
+export interface MediaItem {
+  kind: "image" | "video";
+  /** The image, or the video's poster. */
+  src: string | null;
+  /** The video file, https on Instagram's CDN; null for an image. */
+  video: string | null;
+  width: number | null;
+  height: number | null;
+  alt: string;
+}
+
 export interface PostView {
+  /** Instagram's media id (`pk`), when the post came from a response; the DOM does not show it. */
+  id?: string | null;
+  /** Every slide with its video file, when the post came from a response; `images` otherwise. */
+  media?: MediaItem[];
   /** False on a feed post that Instagram has taken off its page; its buttons cannot reach it there. */
   present?: boolean;
   /** The shortcode, Instagram's id in `/p/<code>/` and `/reel/<code>/`. */
@@ -67,6 +83,8 @@ export interface CommentView {
 }
 
 export interface ProfileHeader {
+  /** Instagram's user id, when the profile came from a response. */
+  id?: string | null;
   user: string;
   avatar: string | null;
   verified: boolean;
@@ -98,6 +116,8 @@ export interface GridItem {
 }
 
 export interface PersonRow {
+  /** Instagram's user id, when the row came from a response. */
+  id?: string | null;
   user: string;
   url: string;
   avatar: string | null;
@@ -121,11 +141,15 @@ export interface ActivityRow {
   period: string | null;
   parts: TextPart[];
   user: string | null;
+  /** The account's user id, when the row came from a response; its follow write matches by it. */
+  userId?: string | null;
   avatar: string | null;
   /** The thumbnail of the post the activity is about. */
   thumb: string | null;
   url: string | null;
   time: string | null;
+  /** When it happened, epoch milliseconds, when the row came from a response. */
+  at?: number | null;
   button: string | null;
 }
 
@@ -136,6 +160,8 @@ export interface ThreadRow {
   verified: boolean;
   preview: string | null;
   time: string | null;
+  /** Whether Instagram marks the chat unread; null when the row shows no mark either way. */
+  unread?: boolean | null;
 }
 
 export interface MessageView {
@@ -224,13 +250,24 @@ export function safeLink(href: string | null | undefined, base = ORIGIN): string
   }
 }
 
+/** A CDN video URL, https on Instagram's or Facebook's CDN only. */
+export const videoUrl = (src: string | null | undefined) => imageUrl(src);
+
 /** A CDN image URL, https only. */
 export function imageUrl(src: string | null | undefined): string | null {
   if (!src) return null;
   try {
     const url = new URL(src);
-    return url.protocol === "https:" && /(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(url.hostname) ? url.href : null;
+    return url.protocol === "https:" && /(^|\.)(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(url.hostname) ? url.href : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a profile's posts section has nothing to show: its header counts no posts. Instagram
+ * answers nothing for an empty grid, so the grid's own feed never says it is empty.
+ */
+export function postsShowNone(posts: string | null | undefined, section: string): boolean {
+  return section === "" && typeof posts === "string" && posts.trim() === "0";
 }

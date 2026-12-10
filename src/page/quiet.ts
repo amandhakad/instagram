@@ -1,0 +1,44 @@
+/**
+ * Keeps the videos of Instagram's hidden page still. Instagram autoplays the video in view; in the
+ * page behind the applet nobody watches it, yet it was fetched and decoded for as long as the page
+ * stayed there (a load-more leaves the page at a video). The applet plays videos in its own screens.
+ *
+ * A video that starts with no person's touch on this page in the last `TOUCH_MS` is muted and
+ * paused. The page behind the applet gets no touches, so its videos stay still; when Genesis shows
+ * the website, the person's own touches reach it and its videos play as Instagram plays them.
+ * Instagram's own players (Reels, stories) are left alone: the applet shows them as the website.
+ */
+
+/** How long after the person's last touch on the page a video may start. */
+export const TOUCH_MS = 8000;
+
+/** The paths whose player the applet shows as the website (decision-0006). */
+const PLAYERS = /^\/(reels|stories)(\/|$)/;
+
+/** Whether a video starting now on `path` is stopped: on the applet's pages, with no recent touch. */
+export function stopsVideo(path: string, lastTouch: number, now: number): boolean {
+  return !PLAYERS.test(path) && now - lastTouch >= TOUCH_MS;
+}
+
+interface Media { pause(): void; muted: boolean; paused?: boolean; tagName?: string }
+const isMedia = (target: unknown): target is Media =>
+  target !== null && typeof target === "object" && typeof (target as Media).pause === "function" && "muted" in (target as object);
+
+/** Installs the listeners on `doc`, once per document; capture phase, since `play` does not bubble. */
+export function quietVideos(doc: Document, clock: () => number = Date.now): void {
+  let lastTouch = Number.NEGATIVE_INFINITY;
+  const touch = (event: Event) => { if (event.isTrusted) lastTouch = clock(); };
+  for (const type of ["pointerdown", "touchstart", "keydown"]) doc.addEventListener(type, touch, { capture: true, passive: true });
+  const stop = (media: Media) => {
+    media.muted = true;
+    media.pause();
+  };
+  doc.addEventListener("play", event => {
+    if (!isMedia(event.target)) return;
+    if (stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock())) stop(event.target);
+  }, { capture: true });
+  // A video that started before the listener did.
+  if (stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock())) {
+    for (const video of doc.querySelectorAll("video")) if (isMedia(video) && video.paused === false) stop(video);
+  }
+}

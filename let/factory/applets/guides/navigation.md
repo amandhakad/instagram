@@ -10,9 +10,9 @@ The manifest declares the origins and the contexts. The routes and screens are t
 import type { RouterRoute } from "@nirvanacp/sdk/router";
 
 export const ROUTES: RouterRoute[] = [
-  { id: "home", pattern: "/", screen: "feed", context: "primary", ready: { reader: "ready" } },
-  { id: "item", pattern: "/item", query: ["id"], screen: "item", ready: { reader: "ready" } },
-  { id: "submit", pattern: "/submit", screen: "post", context: "post", ready: { reader: "ready.submit" }, requiresAccount: true },
+  { id: "home", pattern: "/", screen: "feed", context: "primary" },
+  { id: "item", pattern: "/item", query: ["id"], screen: "item" },
+  { id: "submit", pattern: "/submit", screen: "post", requiresAccount: true },
   { id: "settings", pattern: "/settings", website: true },
 ];
 
@@ -26,7 +26,7 @@ export function signInUrl(url: string) {
 
 ```tsx
 void mount(<App />, {
-  router: { routes: ROUTES, screens: OVERLAY_SCREENS, account: { signedIn: { reader: "account" }, signInUrl } },
+  router: { routes: ROUTES, screens: OVERLAY_SCREENS, decide, account: { signedIn: { reader: "account" }, signInUrl } },
 });
 ```
 
@@ -37,14 +37,15 @@ Routes match in order: the first route whose `pattern` and `query` keys match a 
 | `id`, `pattern`, `query` | The route's name, its path pattern, and the query keys that must be present |
 | `screen` | The screen it renders; defaults to `id` |
 | `context` | The context a URL with this route opens in from a tab root or an overlay screen |
-| `ready` | A read whose truthy value says the page is ready; without it, a bound page is ready |
+| `ready` | A `value()` read whose truthy value says the page is ready; without it, a bound page is ready. A screen that shows a feed needs none: the feed store's status says when its records are there |
 | `requiresAccount` | A signed-out account shows the website's sign-in instead of the screen |
 | `website: true` | The route is known but always shows the website |
-| `onError: "applet"` | The screen stays up on error and past the loading deadline, and shows its own error state |
+| `onError` | `"applet"` (the default) keeps the screen up on error and past the loading deadline, where it shows its own error state. `"website"` shows the website then. `RouterOptions.onError` sets it for every route that sets none |
+| `navigation` | `"inPage"` makes `navigate({ url })` to this route ask for in-page routing, as `sameDocument: true` does, where `limits.inPageNavigation` is true and the URL is on the context page's origin. `"load"` (the default) loads it. `RouterOptions.navigation` sets it for every route that sets none; `sameDocument` on the call, `true` or `false`, wins over both |
 
-`account.signedIn` is a read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A `one` read without a match and an empty list read count as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
+`account.signedIn` is a `value()` read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A read without a match counts as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
 
-When the account changes (signed in, signed out, or another person), no copy of an earlier account's pages may show. Every context forgets the copies its watches kept for Back. The other contexts settle their pending inputs as `unknown` with `CONTEXT_REPLACED`. Those whose website is not shown also clear their data and reload; the context whose website is shown keeps its page and reads it again. `decide` replaces the presentation rules ([presentation](presentation.md#who-decides)).
+When the account changes (signed in, signed out, or another person), no copy of an earlier account's pages may show. Every context forgets the copies its watches kept for Back. The other contexts settle their pending inputs as `unknown` with `CONTEXT_REPLACED`. Those whose website is not shown also clear their data and reload; the context whose website is shown keeps its page and reads it again. `decide` replaces the presentation rules ([presentation](presentation.md#the-rule)).
 
 ### Route patterns
 
@@ -86,10 +87,14 @@ navigate({ screen: "saved", mode: "root" });                          // an over
 
 | Target | What happens |
 | --- | --- |
-| `{ url, context?, mode?, sameDocument? }` | Loads the URL in a context and makes that context active. With `push`, when the page shows a link to the URL and the website handles that link in the page, as a single-page website does, the page moves without a reload, so state such as playing audio stays. With `sameDocument: true`, a URL the page has no link to is first offered to the website's own router (see below). Otherwise the URL loads as a new page. The routes decide what shows: a route renders its screen, anything else shows the website. Relative URLs resolve against the active context's page. `mode` is `push` (default) or `replace`. It closes the overlay screens. |
+| `{ url, context?, mode?, sameDocument?, linkHint? }` | Loads the URL in a context and makes that context active. A push or a replace to another page with an applet screen shows that screen at once, `loading`, until the page arrives; a replace mounts it as a new screen in place of the current one. With `push`, when the page shows a link to the URL and the website handles that link in the page, as a single-page website does, the page moves without a reload, so state such as playing audio stays. With `sameDocument: true`, a URL the page has no link to is first offered to the website's own router (see below). Otherwise the URL loads as a new page. The routes decide what shows: a route renders its screen, anything else shows the website. Relative URLs resolve against the active context's page. `mode` is `push` (default) or `replace`. It closes the overlay screens. |
 | `{ screen, params?, mode? }` | Opens an overlay screen named in the router's `screens`. `push` (default) adds it, `replace` swaps the top one, `root` makes it the only one. |
 
 `sameDocument: true` is for a single-page website whose router follows the browser's Back and Forward. When the page has no link to the URL to click, or with `replace`, Genesis changes the page's history entry to the URL in place (`history.pushState`, or `replaceState` for `replace`) and sends the page a `popstate` event, as a Back or Forward would. When no element of the page is added or removed and the title stays the same within one second, the website did not route, and the URL loads over that entry, so history holds one entry for it either way and Back stays where it was. A URL on another origin, or with the same path and query as the current page, always loads. Leave it off for a website that renders each page on the server: there the route always falls back, one second late. It also suits only a website whose `popstate` handler reads the URL; one that, say, only closes a dialog on `popstate` shows the old content under the new URL. It applies only to the applet's own navigation; a tap on the revealed website behaves as in a browser.
+
+`linkHint` tells Genesis whether the current page shows a link to the URL, so it can skip looking for one. Pass `"absent"` when the applet knows the page has no such link, such as a URL it built itself, and the navigation goes straight to `sameDocument` or a load; `"present"` when it knows the page has one, such as a row's link read from the page. Omit it when unknown, and Genesis looks as before. An older Genesis ignores it.
+
+A website can seem to answer without routing, when its page changes for another reason. The router covers that: a page it opened in-page that then fails, or is still not ready when its readiness deadline passes, is reloaded once, with a new deadline, before the screen shows the error or the page counts as late. A page that is only slow to bring its data is not reloaded before the deadline. The router's own moves, such as returning a tab to its start page and Done, always load. Turn `navigation: "inPage"` on per route after the routes were tried on the device: an open, and Back from it, each commit in the same document, and the screen shows the right content.
 
 Use `{ url }` for every link that came from the website, so the routes decide where it goes. Navigating to the URL a context already shows switches to that context instead of adding an entry. Navigating to the same URL does not reload it; use `reload()`.
 
@@ -104,6 +109,24 @@ Genesis refuses a navigation it cannot make, such as a URL outside the declared 
 Genesis starts the context on screen first and the others one at a time a few seconds apart, so the first screen does not wait for pages the user has not opened. A navigation or call that names a context starts it at once. A context that is not on screen rests until the applet uses it (see [how a covered page runs](page-control.md#how-a-covered-page-runs)).
 
 - Each context is a whole live page with its own memory. Declare a context only for a page the user reaches from a tab or a frequent journey. A page used rarely is a navigation inside an existing context.
+- A context's page module stays on while the applet watches one of its feeds, so its tapped responses keep reaching the screen.
+
+## Lazy contexts
+
+Use one context by default. Every other context is a second website in memory, and a second site load at launch that competes with the first screen. Declare each additional context `"start": "lazy"` in the manifest:
+
+```json
+"contexts": [
+  { "id": "primary", "startUrl": "https://example.com/" },
+  { "id": "me", "startUrl": "https://example.com/account", "start": "lazy" }
+]
+```
+
+A lazy context starts the first time the applet uses it: a navigation to it, a `select`, a hold or a page call that names it. Until then it costs nothing. The first context cannot be lazy.
+
+Where `limits.discard` is true, Genesis releases a started lazy context that had no page call, hold or load for 60 seconds, and starts it again on its next use; its watches keep their last data, stale, meanwhile. The SDK has no call that releases a context, so do not design for one: hold the context (`context.hold()`) while it must stay, and otherwise let Genesis release it.
+
+A lazy context also serves writes whose target no open page shows: send it to the target's own page, run the command there, and leave it hidden. The person never sees it ([interactions](interactions.md#writes)).
 - Choose a `startUrl` the website does not redirect: open it on the device, note the URL the page settles on, and use that one. A redirect loads the site twice before the first screen. Keep route patterns for both addresses.
 
 ## Tabs and overlay screens
@@ -115,14 +138,29 @@ const choose = () => tab.context ? select(tab.id) : navigate({ screen: tab.id, m
 ```
 
 - `select(contextId)` switches to that context and closes the overlay screens. The context keeps its history, so each website tab returns where the user left it. Reselecting the current tab off its start page goes to the start page (as a new entry); on the start page it scrolls `ScrollMemory` to the top.
-- Overlay screens are applet-only screens (search, saved, settings, a save sheet) that render above the active context. They have no page of their own; read their data from the store, a service, or another context with `useWatch(id, spec, { context })` and `useRouter().status(contextId)`. Open a screen tab with `mode: "root"`.
+- Overlay screens are applet-only screens (search, saved, settings, a save sheet) that render above the active context. They have no page of their own; read their data from the data layer's feed stores (a feed store names its context), the store or a service, and a context's state with `useRouter().status(contextId)`. Open a screen tab with `mode: "root"`.
 - Mark a tab current from `active`, or from `state.overlay[0]` when an overlay is open.
 
 Content tabs, filters and sort controls belong inside the screen. When they correspond to website URLs, navigate to that URL with `mode: "replace"`.
 
+## Reading the router in screens
+
+`useRouter()` re-renders on every router change, route statuses included, so keep it in the shell that picks the screen. A screen reads only what it shows:
+
+| Hook | Re-renders when |
+| --- | --- |
+| `useRouterActions()` | Never: `navigate`, `back`, `select`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, with `status()` and `presentation()` read at call time |
+| `useScreen()` | The screen or its params change |
+| `useRevealed()` | The website is shown or covered |
+| `useTransition()` | A new screen change starts |
+
+`router.transition` describes the latest change as `{ seq, kind, from, to }`. `kind` is `push` or `pop` for deeper or back, in a context's history (by `screen.index`) or in the overlay; `replace` for a screen swapped in place; `select` for a tab switch; and `reveal` or `cover` when the website shows or the applet returns. The [`ScreenStack`](motion.md#the-screen-stack) animates from it; an applet that draws its own motion reads it instead of comparing screen keys.
+
+A screen opened from a list reads the record the list already holds until its own feed delivers; `status === "loading"` alone is never a reason for a full skeleton.
+
 ## Pins: View website and Done
 
-The user can look at the website for any page: the Genesis menu's View website item, or a screen control that calls `viewWebsite()`. The router pins the context to the website and shows it under the website bar. Viewing the website closes any overlay screens above that context; a screen with a leave guard asks first, and Done returns to the context's route screen, not the overlay. Done on the bar (or `done()`) unpins it and shows the applet screen again. When the website page has no route, Done goes back one entry, or to the context's start page when there is none.
+The user can look at the website for any page: the Genesis menu's View website item, or a screen control that calls `viewWebsite()`. The router pins the context to the website and shows it under the website bar. Viewing the website closes any overlay screens above that context; a screen with a leave guard asks first, and Done returns to the context's route screen, not the overlay. Done on the bar (or `done()`) unpins it and shows the applet screen again, and so does Back while the page has a route: the page's history behind it belongs to the applet's screens. When the website page has no route, Done goes back one entry, or to the context's start page when there is none.
 
 The router also pins a context when a route that `requiresAccount` reads signed out, and opens the `account.signInUrl` there. The pin clears when a ready page with an account arrives. If the user leaves that sign-in with Done or Back, the router goes back past the page that needed the account; when that page was the start page, it selects the primary context instead. When Done changes nothing because the first context's own start page needs the account, Done leaves the applet, so the user is never held on the sign-in.
 
@@ -136,9 +174,10 @@ Android Back reaches the UI through `genesis.onBack(handler)`. The newest handle
 2. The top overlay screen closes.
 3. A sign-in that the router opened is left, as described above.
 4. The active context goes back one entry in its history. The previous entry shows its last copy at once, marked `stale`, with its scroll position.
-5. Otherwise Android Back leaves the applet, as Back leaves any Android app: its window moves behind the screen it was opened from, and reopening it from Recents within a short while shows the same screen. `back()` does nothing there.
+5. On a context's first entry, when it shows a page other than its start page that Genesis restored from the saved state after the applet was closed, Android Back returns the context to its start page, replacing the entry; the restored page has no history behind it, and Back should lead to where the person came from in the app. A page opened by a link from outside the applet is not restored: Back from it leaves.
+6. Otherwise Android Back leaves the applet, as Back leaves any Android app: its window moves behind the screen it was opened from, and reopening it from Recents within a short while shows the same screen. `back()` never leaves the applet: on a context's first entry it returns the context to its start page when it shows another page, such as one restored or opened by a link, and does nothing on the start page itself.
 
-The UI must answer Back within 300 ms, so keep Back handlers synchronous. A screen that draws its own layer, such as an image viewer, can register a handler with `genesis.onBack` that closes it and returns `true`. Navigating, selecting a tab and opening an overlay screen ask the leave guard first, and any navigation clears it. Set a guard with `setLeaveGuard(message)` while a draft is unsaved; replace the default `confirm()` with `onConfirmLeave` when the product has its own dialog.
+The UI must answer Back within 300 ms, so keep Back handlers synchronous. A screen that draws its own layer, such as an image viewer, can register a handler with `genesis.onBack` that closes it and returns `true`. Navigating, selecting a tab and opening an overlay screen ask the leave guard first, and any navigation clears it. `navigate({ ..., skipGuard: true })` does not ask: use it for a tap that should go ahead while a guard only intercepts Back, such as a guard whose `onConfirmLeave` clears a selection; set the guard again when the screen shows once more and still needs it. Set a guard with `setLeaveGuard(message)` while a draft is unsaved; replace the default `confirm()` with `onConfirmLeave` when the product has its own dialog.
 
 Menus, sheets and dialogs drawn inside a screen are not history entries. Close them before Back leaves the screen: render them as overlay screens, or set a leave guard while they are open and close them from `onConfirmLeave`. A menu item that navigates clears that guard first, so the confirmation does not intercept it.
 

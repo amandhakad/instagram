@@ -451,6 +451,21 @@ export function threadKey(row: Element): string {
   return `${title}#${hash(picture)}${place > 0 ? `#${place}` : ""}`;
 }
 
+/**
+ * Whether Instagram marks an inbox row unread: a label or a screen-reader text "Unread" on the row's
+ * dot or preview. True when it does, null otherwise: a row without the mark is not known read.
+ * Probe, not yet seen on a device.
+ */
+export function unreadMark(row: Element): true | null {
+  for (const element of row.querySelectorAll("[aria-label]")) {
+    if (/^(\d+\s+)?unread\b/i.test((element.getAttribute("aria-label") ?? "").trim())) return true;
+  }
+  for (const span of row.querySelectorAll("span")) {
+    if (span.childElementCount === 0 && /^unread( message)?:?$/i.test((span.textContent ?? "").trim())) return true;
+  }
+  return null;
+}
+
 export function readThread(row: Element): ThreadRow | null {
   const title = clean(row.querySelector("span[title]")?.getAttribute("title"), 120);
   if (!title) return null;
@@ -462,6 +477,7 @@ export function readThread(row: Element): ThreadRow | null {
     verified: row.querySelector('svg[aria-label="Verified"]') !== null,
     preview,
     time: clean(row.querySelector("abbr")?.textContent, 20) || null,
+    unread: unreadMark(row),
   };
 }
 

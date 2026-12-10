@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { ScrollMemory, useCommand, usePending, useRouter } from "@nirvanacp/sdk/react";
-import { ORIGIN, profileUrl, type GridItem, type ProfileHeader } from "../model";
+import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
+import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
+import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
-import { MoreButton } from "../components/more";
-import { invoked, invoking } from "../components/post";
-import { Avatar, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
-import { delivered, onScreen, signedIn, usePageStatus, useScreenWatch } from "../screen";
+import { LoadMore } from "../components/more";
+import { invoking, useWrite } from "../components/post";
+import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { useData, useFeed } from "../ui/data";
+import { tap } from "../ui/press";
+import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
 
 const SECTIONS = [
   { id: "", label: "Posts", icon: "grid" as const },
@@ -14,46 +16,65 @@ const SECTIONS = [
   { id: "saved/", label: "Saved", icon: "save" as const },
 ];
 
-/** A profile: header, follow and message actions, and the posts, reels, tagged and (own) saved grids. */
+/**
+ * A profile: header, follow and message actions, and the posts, reels, tagged and (own) saved
+ * grids. Until the page answers, the name and picture seen with a post or in a list draw at once.
+ */
 export function ProfileScreen() {
-  const { navigate } = useRouter();
-  const page = usePageStatus();
-  const header = useScreenWatch<ProfileHeader | null>("profile", "profile").value;
-  const grid = useScreenWatch<unknown, GridItem | null>("profile", "grid");
-  const here = onScreen(page, "profile");
-  const profile = here ? header : null;
-  const user = page.params.user ?? "";
+  const { navigate } = useRouterActions();
+  const { page, context, here, key } = useScreenPage("profile");
+  const { known } = useData();
+  const header = useFeed<never, ProfileHeader>(FEEDS.profile, key(FEEDS.profile), context);
+  const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
+  const user = here ? page.params.user ?? "" : "";
+  const profile = here ? header.value : null;
+  const seed = !profile && user ? known.profile(user) : null;
   const path = page.url ? new URL(page.url).pathname : "";
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";
-  const shown = here ? grid.order : [];
   const sections = SECTIONS.filter(option => option.id !== "saved/" || profile?.own);
+  const headView = viewOf(page, [dataOf(here, header)]);
+  const gridView = viewOf(page, [dataOf(here, grid)]);
+  const refresh = useRefresh(page, context);
 
   let content;
-  if (profile?.private && shown.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
-  else if (shown.length === 0) content = here && delivered(grid) && page.status === "ready"
-    ? <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} /> : <Skeleton label="Loading posts" kind="grid" />;
-  else content = <><Grid items={grid} /><MoreButton stale={page.stale} grid /></>;
+  if (profile?.private && grid.items.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
+  else if (postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
+  else if (gridView === "content" && grid.items.length > 0) content = <>
+    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} />
+    <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+  </>;
+  else if (gridView === "empty" || gridView === "content") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;
+  else content = <Skeleton label="Loading posts" kind="grid" />;
 
-  return <ScrollMemory className="screen" aria-busy={page.stale || page.status === "loading"}>
-    <TopBar title={<>{profile?.user ?? user}{profile?.verified && <Verified />}</>} />
-    {!profile ? (page.status === "error" ? <LoadError error={page.error} /> : <Skeleton label="Loading profile" rows={2} />) : <>
-      {page.status === "error" && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
-      <Header profile={profile} actionable={signedIn(page) && !page.stale} />
+  return <PageScroller busy={refresh.busy} context={context}>
+    <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
+      {profile?.own && <button type="button" className="icon-button" aria-label="Settings" onClick={() => navigate({ screen: "settings" })}><Icon name="menu" /></button>}
+    </TopBar>
+    {profile ? <>
+      {refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
+      <Header profile={profile} context={context} actionable={signedIn(page)} />
       <ModeTabs label="Profile sections" icons active={section} options={sections.map(option => ({
-        ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, mode: "replace" }),
+        ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, context, mode: "replace" }),
       }))} />
       {content}
-    </>}
-  </ScrollMemory>;
+    </> : headView === "error" ? <LoadError error={page.error ?? header.error} />
+      : <>
+        {seed ? <header className="profile">
+          <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /><Skeleton label="Loading profile" rows={1} /></div>
+          {seed.name && <p className="profile-name">{seed.name}</p>}
+        </header> : <Skeleton label="Loading profile" rows={2} />}
+        <Skeleton label="Loading posts" kind="grid" />
+      </>}
+  </PageScroller>;
 }
 
 function Stat({ value, label, url }: { value: string | null; label: string; url?: string }) {
   const open = useOpenUrl();
   const inner = <><strong>{value ?? "–"}</strong><span>{label}</span></>;
-  return url ? <button type="button" className="stat" onClick={() => open(url)}>{inner}</button> : <div className="stat">{inner}</div>;
+  return url ? <button type="button" className="stat" {...tap(() => open(url))}>{inner}</button> : <div className="stat">{inner}</div>;
 }
 
-function Header({ profile, actionable }: { profile: ProfileHeader; actionable: boolean }) {
+function Header({ profile, context, actionable }: { profile: ProfileHeader; context: string; actionable: boolean }) {
   const open = useOpenUrl();
   const base = profileUrl(profile.user);
   return <header className="profile">
@@ -75,29 +96,29 @@ function Header({ profile, actionable }: { profile: ProfileHeader; actionable: b
         <OpenOnWebsite url={`${ORIGIN}/accounts/edit/`} label="Edit profile" />
         <OpenOnWebsite label="Share profile" />
       </> : <>
-        {profile.follow && <Follow following={/^(Following|Requested)$/.test(profile.follow)} label={profile.follow} actionable={actionable} />}
-        {profile.canMessage && <MessageButton actionable={actionable} />}
+        {profile.follow && <Follow profile={profile} label={profile.follow} context={context} actionable={actionable} />}
+        {profile.canMessage && <MessageButton context={context} actionable={actionable} />}
       </>}
     </div>
   </header>;
 }
 
-function Follow({ following, label, actionable }: { following: boolean; label: string; actionable: boolean }) {
-  const set = useCommand<{ following: boolean }>("setFollowing");
-  const pending = usePending().map(input => invoked<{ following: boolean }>(input, "setFollowing")).find(Boolean);
-  const [failed, setFailed] = useState(false);
-  const shown = pending ? pending.following : following;
+const FOLLOWING = /^(Following|Requested)$/;
+
+function Follow({ profile, label, context, actionable }: { profile: ProfileHeader; label: string; context: string; actionable: boolean }) {
+  const follow = useWrite("follow", profileKey(profile.user), profile.id, FOLLOWING.test(label), context);
+  const changed = follow.shown !== FOLLOWING.test(label);
   return <>
-    <button type="button" className={shown ? "secondary" : "primary"} disabled={!actionable || pending !== undefined}
-      onClick={() => { setFailed(false); void set({ following: !shown }).then(result => setFailed(result.outcome === "failed")); }}>
-      {pending ? (shown ? "Following" : "Follow") : label}
+    <button type="button" className={follow.shown ? "secondary" : "primary"} aria-pressed={follow.shown} disabled={!actionable} onClick={follow.toggle}>
+      {changed ? (follow.shown ? "Following" : "Follow") : label}
     </button>
-    {failed && <InlineError>That didn't go through on Instagram.</InlineError>}
+    {follow.failed && <InlineError>That didn't go through on Instagram.</InlineError>}
+    {follow.dry && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
   </>;
 }
 
-function MessageButton({ actionable }: { actionable: boolean }) {
-  const message = useCommand("message");
-  const busy = usePending().some(input => invoking(input, "message"));
+function MessageButton({ context, actionable }: { context: string; actionable: boolean }) {
+  const message = useCommand("message", context);
+  const busy = usePending(undefined, context).some(input => invoking(input, "message"));
   return <button type="button" className="secondary" disabled={!actionable || busy} onClick={() => void message(undefined)}>Message</button>;
 }

@@ -1,61 +1,80 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollMemory, useCommand, useRouter } from "@nirvanacp/sdk/react";
-import { ORIGIN, tagUrl, type GridItem, type PersonRow, type TagRow } from "../model";
+import { useCommand, useRouterActions } from "@nirvanacp/sdk/react";
+import { ORIGIN, tagUrl, type GridItem } from "../model";
+import { FEEDS, normQuery, type SearchValue } from "../shared/feeds";
 import { Grid } from "../components/grid";
-import { MoreButton } from "../components/more";
-import { Icon, InlineError, LoadError, Notice, Skeleton, TopBar } from "../components/ui";
-import { PeopleList } from "./follows";
-import { delivered, onScreen, usePageStatus, useScreenWatch } from "../screen";
+import { LoadMore } from "../components/more";
+import { PeopleList } from "../components/people";
+import { Icon, InlineError, LoadError, Notice, PageScroller, Skeleton, TopBar } from "../components/ui";
+import { useFeed } from "../ui/data";
+import { tap } from "../ui/press";
+import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
+
+/** A grid screen's body: the grid and its next pages, or its skeleton, empty or error state. */
+function GridBody({ screen, empty }: { screen: string; empty: string }) {
+  const { page, context, here, key } = useScreenPage(screen);
+  const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
+  const view = viewOf(page, [dataOf(here, grid)]);
+  if (view === "error") return <LoadError error={page.error ?? grid.error} />;
+  if (view === "loading") return <Skeleton label="Loading posts" kind="grid" />;
+  if (view === "empty") return <Notice title={empty}><p>Try another word or hashtag.</p></Notice>;
+  return <>
+    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} />
+    <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+  </>;
+}
 
 /** Explore: a search field that opens Search, and Instagram's Explore grid. */
 export function ExploreScreen() {
-  const { navigate } = useRouter();
-  const page = usePageStatus();
-  const grid = useScreenWatch<unknown, GridItem | null>("explore", "grid");
-  const shown = onScreen(page, "explore") ? grid.order : [];
-  return <ScrollMemory className="screen" aria-busy={page.stale || page.status === "loading"}>
+  const { navigate } = useRouterActions();
+  const { page, context } = useScreenPage("explore");
+  const refresh = useRefresh(page, context);
+  return <PageScroller busy={refresh.busy} context={context}>
     <div className="search-bar">
-      <button type="button" className="search-field" onClick={() => navigate({ url: `${ORIGIN}/explore/search/`, context: "explore" })}>
+      <button type="button" className="search-field" {...tap(() => navigate({ url: `${ORIGIN}/explore/search/`, context: "explore" }))}>
         <Icon name="search" /><span>Search</span>
       </button>
     </div>
-    {page.status === "error" && shown.length > 0 && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
-    {shown.length === 0 ? page.status === "error" ? <LoadError error={page.error} /> : <Skeleton label="Loading Explore" kind="grid" />
-      : <><Grid items={grid} /><MoreButton stale={page.stale} grid /></>}
-  </ScrollMemory>;
+    {refresh.failed && page.status === "error" && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
+    <GridBody screen="explore" empty="Nothing to explore yet" />
+  </PageScroller>;
 }
 
 /**
- * Search: the query goes into Instagram's own search box, and the accounts it suggests show
- * below. Enter searches posts by keyword or hashtag.
+ * Search: the query goes into Instagram's own search box, and the accounts and hashtags its
+ * answer suggests show below, keyed by the query. Enter searches posts by keyword or hashtag.
  */
 export function SearchScreen() {
-  const { navigate, back } = useRouter();
-  const page = usePageStatus();
-  const results = useScreenWatch<unknown, PersonRow | null>("search", "results");
-  const tagRows = useScreenWatch<unknown, TagRow | null>("search", "tags");
-  const search = useCommand<{ q: string }>("search");
+  const { navigate, back } = useRouterActions();
+  const { page, context, here } = useScreenPage("search");
+  const search = useCommand<{ q: string }>("search", context);
   const [q, setQ] = useState("");
+  const query = normQuery(q);
+  const found = useFeed<never, SearchValue>(FEEDS.search, here && query ? query : null, context);
   const input = useRef<HTMLInputElement>(null);
-  const here = onScreen(page, "search");
   const ready = here && page.status === "ready";
 
   useEffect(() => { input.current?.focus(); }, []);
   // Instagram suggests accounts as the box changes; the applet types into it after a short pause.
+  // An empty box or the query typed last wakes the hidden page for nothing.
+  const typed = useRef("");
   useEffect(() => {
-    if (!ready) return;
-    const timer = setTimeout(() => void search({ q: q.trim() }), 350);
+    const text = q.trim();
+    if (!ready || !text || text === typed.current) return;
+    const timer = setTimeout(() => {
+      typed.current = text;
+      void search({ q: text });
+    }, 350);
     return () => clearTimeout(timer);
   }, [q, ready, search]);
 
-  const people = here && q.trim() ? results.order.map(key => results.records[key]).filter((row): row is PersonRow => !!row) : [];
-  const tags = here && q.trim() ? tagRows.order.map(key => tagRows.records[key]).filter((row): row is TagRow => !!row) : [];
+  const value = query ? found.value : null;
   const submit = () => {
-    const value = q.trim();
-    if (!value) return;
-    navigate({ url: value.startsWith("#") ? tagUrl(value.slice(1)) : `${ORIGIN}/explore/search/keyword/?q=${encodeURIComponent(value)}`, context: "explore" });
+    const text = q.trim();
+    if (!text) return;
+    navigate({ url: text.startsWith("#") ? tagUrl(text.slice(1)) : `${ORIGIN}/explore/search/keyword/?q=${encodeURIComponent(text)}`, context: "explore" });
   };
-  return <ScrollMemory className="screen">
+  return <PageScroller busy={false} context={context} pull={false}>
     <form className="search-bar" onSubmit={event => { event.preventDefault(); submit(); }}>
       <button type="button" className="icon-button" aria-label="Back" onClick={back}><Icon name="left" /></button>
       <label className="search-field">
@@ -63,36 +82,31 @@ export function SearchScreen() {
         <input ref={input} type="search" enterKeyHint="search" placeholder="Search" aria-label="Search" value={q} maxLength={100} onChange={event => setQ(event.target.value)} />
       </label>
     </form>
-    {q.trim() && <button type="button" className="row search-keyword" onClick={submit}>
+    {query && <button type="button" className="row search-keyword" {...tap(submit)}>
       <span className="round-icon"><Icon name="search" /></span><span>Search posts for “{q.trim()}”</span>
     </button>}
     {page.status === "error" && <LoadError error={page.error} />}
-    {tags.length > 0 && <ul className="rows">
-      {tags.map(row => <li key={row.tag} className="row" onClick={() => navigate({ url: tagUrl(row.tag), context: "explore" })}>
+    {value && value.tags.length > 0 && <div className="rows">
+      {value.tags.map(row => <div key={row.tag} className="row" role="link" tabIndex={0} {...tap(() => navigate({ url: tagUrl(row.tag), context: "explore" }))}>
         <span className="round-icon" aria-hidden="true">#</span>
         <div className="row-text">
           <p className="username">#{row.tag}</p>
           {row.posts && <p className="muted">{row.posts}</p>}
         </div>
-      </li>)}
-    </ul>}
-    {people.length > 0 && <PeopleList people={people} />}
-    {q.trim() && people.length === 0 && tags.length === 0 && ready && delivered(results) && delivered(tagRows) && <p className="muted padded">No results.</p>}
-  </ScrollMemory>;
+      </div>)}
+    </div>}
+    {value && value.people.length > 0 && <PeopleList id={`search:${query}`} people={value.people} context={context} virtual={false} />}
+    {query && ready && found.status === "ready" && value && value.people.length === 0 && value.tags.length === 0 && <p className="muted padded">No results.</p>}
+  </PageScroller>;
 }
 
 /** Posts for a keyword or hashtag. */
 export function KeywordScreen() {
-  const page = usePageStatus();
-  const grid = useScreenWatch<unknown, GridItem | null>("keyword", "grid");
-  const here = onScreen(page, "keyword");
-  const shown = here ? grid.order : [];
+  const { page, context } = useScreenPage("keyword");
+  const refresh = useRefresh(page, context);
   const title = page.params.q ?? (page.params.tag ? `#${page.params.tag}` : "Search");
-  return <ScrollMemory className="screen" aria-busy={page.stale || page.status === "loading"}>
+  return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={title} />
-    {shown.length === 0
-      ? page.status === "ready" && here && delivered(grid) ? <Notice title="No results"><p>Try another word or hashtag.</p></Notice>
-        : page.status === "error" ? <LoadError error={page.error} /> : <Skeleton label="Loading results" kind="grid" />
-      : <><Grid items={grid} /><MoreButton stale={page.stale} grid /></>}
-  </ScrollMemory>;
+    <GridBody screen="keyword" empty="No results" />
+  </PageScroller>;
 }

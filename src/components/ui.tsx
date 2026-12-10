@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
+import { ScrollMemory, useRouterActions } from "@nirvanacp/sdk/react";
+import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import type { ErrorBody } from "@nirvanacp/sdk";
 import { ORIGIN, type TextPart } from "../model";
 
@@ -25,6 +26,7 @@ const ICONS = {
   send: "M4 12 21 4l-4 17-5-7z",
   person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   camera: "M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  menu: "M4 7h16M4 12h16M4 17h16",
 };
 export type IconName = keyof typeof ICONS;
 
@@ -34,7 +36,7 @@ export function Icon({ name, filled = false }: { name: IconName; filled?: boolea
 
 /** Website links go through the route table, which picks a screen or shows Instagram's own page. */
 export function useOpenUrl() {
-  const { navigate } = useRouter();
+  const { navigate } = useRouterActions();
   return useCallback((url: string) => {
     try {
       navigate({ url });
@@ -88,7 +90,7 @@ export function Notice({ title, children, role }: { title: string; children?: Re
 
 /** Shows the current page as Instagram's website, or opens `url` as the website. */
 export function OpenOnWebsite({ url, label = "Open on Instagram", className = "secondary" }: { url?: string; label?: string; className?: string }) {
-  const { navigate, viewWebsite } = useRouter();
+  const { navigate, viewWebsite } = useRouterActions();
   return <button type="button" className={className} onClick={() => {
     if (url) navigate({ url });
     viewWebsite();
@@ -108,7 +110,7 @@ export function LoadError({ error }: { error: ErrorBody | null }) {
 
 /** Sign-in happens on Instagram's own page. Genesis opens it by itself for pages that need the account. */
 export function SignInPrompt({ reason }: { reason: string }) {
-  const { navigate } = useRouter();
+  const { navigate } = useRouterActions();
   return <Notice title="Sign in to Instagram">
     <p>{reason}</p>
     <button type="button" className="primary" onClick={() => navigate({ url: `${ORIGIN}/accounts/login/` })}>Sign in</button>
@@ -129,7 +131,7 @@ export function ModeTabs({ label, options, active, icons }: {
 
 /** A screen's top bar with Back and a title. The top-right corner stays clear for the Genesis menu. */
 export function TopBar({ title, children }: { title: ReactNode; children?: ReactNode }) {
-  const { back } = useRouter();
+  const { back } = useRouterActions();
   return <header className="top-bar">
     <button type="button" className="icon-button" aria-label="Back" onClick={back}><Icon name="left" /></button>
     <h1>{title}</h1>
@@ -139,4 +141,18 @@ export function TopBar({ title, children }: { title: ReactNode; children?: React
 
 export function InlineError({ children }: { children: ReactNode }) {
   return <p className="inline-error" role="alert">{children}</p>;
+}
+
+/**
+ * The scroller of a routed screen: pull to refresh reloads the screen's context, `aria-busy`
+ * while it loads, and the scroll position the router remembers per history entry.
+ */
+export function PageScroller({ busy, context, pull = true, className, children }: {
+  busy: boolean; context: string; pull?: boolean; className?: string; children: ReactNode;
+}) {
+  const state = usePullToRefresh(busy, context);
+  return <ScrollMemory className={className ? `screen ${className}` : "screen"} aria-busy={busy} {...(pull ? state.handlers : {})}>
+    {pull && <PullIndicator state={state} />}
+    {children}
+  </ScrollMemory>;
 }

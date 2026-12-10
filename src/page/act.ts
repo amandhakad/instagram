@@ -1,0 +1,289 @@
+/**
+ * The write commands. `act({ action, code | user, on, id?, dryRun? })` likes, saves or follows by
+ * clicking Instagram's own control in this document, and `comment({ code, text, id?, dryRun? })`
+ * posts through its own comment box; never a request of the applet's own.
+ *
+ * They fail closed. A post's control is clicked only when exactly one article proves by its own
+ * permalink that it shows the post, and exactly one control of that article matches; a follow
+ * only when the profile's header (or one row) shows exactly one follow button. The click selects
+ * the proven control by a mark set on it alone, and the write then waits for Instagram's tapped
+ * answer (`mutations.ts`); `actResult` hands it to the caller.
+ *
+ * `dryRun: true` reports what it would click and the state it shows, and clicks nothing. Reports
+ * hold codes, ids, counts and states, never page text.
+ */
+import type { CommandSteps } from "@nirvanacp/sdk/page";
+import { postRef, validCode, validUser } from "../model.ts";
+import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
+import { expect, resultOf } from "./mutations.ts";
+import { feedOrderOf } from "./lists.ts";
+
+export type ActAction = "like" | "save" | "follow";
+export type ActStatus = "would-click" | "satisfied" | "not-found" | "ambiguous" | "no-control" | "busy" | "bad-args";
+
+export interface ActReport {
+  dryRun: boolean;
+  status: ActStatus;
+  action: string | null;
+  target: string | null;
+  on: boolean | null;
+  path: string;
+  /** Places that prove they show the target, and controls found there. */
+  proven: number;
+  controls: number;
+  state: "on" | "off" | "unknown";
+  wouldClick: string[];
+  /** For a comment: where the proven box is, in the post's article or on its comments page. */
+  matched?: "article" | "comments-page";
+  reason?: string;
+}
+
+/** How long a write waits for Instagram's answer; past it the outcome is unknown. */
+export const WRITE_MS = 8000;
+const CONFIRM_MS = 6000;
+const MARK = "data-genesis-act";
+/** The icon labels of a post's controls, while off and while on. */
+const ICONS = { like: { off: "Like", on: "Unlike" }, save: { off: "Save", on: "Remove" } } as const;
+const BUTTONS = "button, [role=button]";
+const DIALOG = '[role="dialog"]';
+const FOLLOW = /^(Follow|Follow Back)$/;
+const FOLLOWING = /^(Following|Requested)$/;
+
+let tokens = 0;
+
+const pathOf = (doc: Document) => doc.location?.pathname ?? "";
+
+/** The articles that prove they show post `code`: their permalink, or a post page's only article. */
+export function articlesOf(doc: Document, code: string): Element[] {
+  const articles = [...doc.querySelectorAll("article")];
+  const proven = articles.filter(article => permalinkOf(article)?.code === code);
+  if (proven.length) return proven;
+  const main = [...doc.querySelectorAll("main article")];
+  return postRef(pathOf(doc))?.code === code && main.length === 1 ? main : [];
+}
+
+/** The innermost buttons of `scope` around an icon labelled `label`. */
+function iconButtons(scope: Element, label: string): Element[] {
+  return [...scope.querySelectorAll(BUTTONS)].filter(button =>
+    button.querySelector(`svg[aria-label="${label}"]`) !== null
+    && ![...button.querySelectorAll(BUTTONS)].some(inner => inner.querySelector(`svg[aria-label="${label}"]`)));
+}
+
+/** A post's like or save control, in its action bar (its first section), and the state it shows. */
+export function postControl(article: Element, action: "like" | "save"): { element: Element | null; state: ActReport["state"]; count: number } {
+  const bar = article.querySelector("section");
+  if (!bar) return { element: null, state: "unknown", count: 0 };
+  const off = iconButtons(bar, ICONS[action].off);
+  const on = iconButtons(bar, ICONS[action].on);
+  const all = [...off, ...on];
+  const state = on.length && !off.length ? "on" : off.length && !on.length ? "off" : "unknown";
+  return { element: all.length === 1 ? all[0] : null, state, count: all.length };
+}
+
+/** The follow buttons for `user`: the profile header's on their profile, else their rows'. */
+export function followControls(doc: Document, user: string): Element[] {
+  const lower = user.toLowerCase();
+  const onProfile = pathOf(doc).split("/")[1]?.toLowerCase() === lower;
+  const isFollow = (button: Element) => FOLLOW.test(buttonLabel(button)) || FOLLOWING.test(buttonLabel(button));
+  if (onProfile) {
+    const header = [...doc.querySelectorAll("main header")].flatMap(scope => [...scope.querySelectorAll(BUTTONS)]).filter(isFollow);
+    if (header.length) return header;
+  }
+  const rows = [...doc.querySelectorAll(`img[alt="${user}'s profile picture"]`)].map(avatar => personRow(avatar).closest("[data-pressable-container]") ?? personRow(avatar));
+  return [...new Set(rows)].flatMap(row => [...row.querySelectorAll(BUTTONS)].filter(isFollow))
+    .filter(button => !button.querySelector(BUTTONS));
+}
+
+const followState = (button: Element | null): ActReport["state"] =>
+  !button ? "unknown" : FOLLOWING.test(buttonLabel(button)) ? "on" : FOLLOW.test(buttonLabel(button)) ? "off" : "unknown";
+
+function clearMark(doc: Document, mark?: string) {
+  for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
+}
+
+interface ActArgs { action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
+
+const report = (base: Partial<ActReport> & Pick<ActReport, "status" | "dryRun" | "path">): ActReport => ({
+  action: null, target: null, on: null, proven: 0, controls: 0, state: "unknown", wouldClick: [], ...base,
+});
+
+/** Finds the control and proves it. Exported for the tests. */
+export function locate(doc: Document, args: ActArgs): { report: ActReport; control: Element | null } {
+  const dryRun = args?.dryRun === true;
+  const path = pathOf(doc);
+  const action = args?.action === "like" || args?.action === "save" || args?.action === "follow" ? args.action : null;
+  const on = typeof args?.on === "boolean" ? args.on : null;
+  const target = action === "follow" ? (validUser(args?.user) ? args.user : null) : validCode(args?.code) ? args.code : null;
+  if (!action || on === null || !target) {
+    return { report: report({ status: "bad-args", dryRun, path, action, target, on, reason: "needs an action, a code or user, and a boolean on" }), control: null };
+  }
+  const base = { dryRun, path, action, target, on };
+  if (!dryRun && doc.querySelector(DIALOG)) return { report: report({ ...base, status: "busy", reason: "a dialog is open" }), control: null };
+  let element: Element | null = null;
+  let state: ActReport["state"] = "unknown";
+  let proven = 0;
+  let controls = 0;
+  if (action === "follow") {
+    const found = followControls(doc, target);
+    proven = found.length ? 1 : 0;
+    controls = found.length;
+    element = found.length === 1 ? found[0] : null;
+    state = followState(element);
+    if (!found.length) return { report: report({ ...base, status: "not-found", reason: "no follow button for this account here" }), control: null };
+    if (found.length > 1) return { report: report({ ...base, status: "ambiguous", proven, controls, reason: "several follow buttons for this account" }), control: null };
+  } else {
+    const articles = articlesOf(doc, target);
+    proven = articles.length;
+    if (!articles.length) return { report: report({ ...base, status: "not-found", reason: "no article here proves it is this post" }), control: null };
+    if (articles.length > 1) return { report: report({ ...base, status: "ambiguous", proven, reason: "several articles prove they are this post" }), control: null };
+    const found = postControl(articles[0], action);
+    element = found.element;
+    state = found.state;
+    controls = found.count;
+  }
+  if (element && state === (on ? "on" : "off")) return { report: report({ ...base, status: "satisfied", proven, controls, state }), control: null };
+  if (!element || state === "unknown") return { report: report({ ...base, status: "no-control", proven, controls, state, reason: "no single control for this here" }), control: null };
+  const confirm = action === "follow" && !on ? ['dialog "Unfollow"'] : [];
+  return { report: report({ ...base, status: "would-click", proven, controls, state, wouldClick: [`[${MARK}]`, ...confirm] }), control: element };
+}
+
+/** `act`: a report (dry run, refusal, satisfied), or the steps that click and wait for the answer. */
+export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
+  const { report: found, control } = locate(doc, args);
+  if (found.dryRun || found.status !== "would-click" || !control) return found;
+  clearMark(doc);
+  const token = `act.${++tokens}`;
+  control.setAttribute(MARK, token);
+  const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
+  expect({ token, action: found.action as ActAction, on: found.on!, id });
+  setTimeout(() => clearMark(doc, token), WRITE_MS + CONFIRM_MS);
+  const unfollow = found.action === "follow" && !found.on;
+  const settled = (now: Document) => {
+    const done = resultOf(token) !== null;
+    if (done) clearMark(now, token);
+    // Unfollowing asks to confirm in a dialog; withdrawing a request often does not. Either ends
+    // this click, and `confirmUnfollow` clicks the dialog's button when there is one.
+    return done || (unfollow && unfollowButton(now) !== null);
+  };
+  return {
+    steps: [{ op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } }],
+    until: settled,
+    deadlineMs: WRITE_MS,
+  };
+}
+
+/** The Unfollow button of the confirm dialog, when exactly one shows. */
+function unfollowButton(doc: Document): Element | null {
+  const found = [...doc.querySelectorAll(`${DIALOG} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * After an unfollow's click: confirms in the dialog when it asks, and waits for Instagram's answer.
+ * A report when the answer came already (`answered`) or no dialog asks (`no-dialog`): a withdrawn
+ * request ends without one, and its outcome is the tapped answer (`actResult`).
+ */
+export function confirmUnfollow(doc: Document): { status: "answered" | "no-dialog" } | CommandSteps {
+  const token = `act.${tokens}`;
+  if (!tokens || resultOf(token) !== null) return { status: "answered" };
+  if (!unfollowButton(doc)) return { status: "no-dialog" };
+  return {
+    steps: [{ op: "click", target: { css: `${DIALOG} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
+    until: () => resultOf(token) !== null,
+    deadlineMs: WRITE_MS,
+  };
+}
+
+const BOX = 'textarea[aria-label^="Add a comment"]';
+
+/**
+ * The comment box for post `code`: the one inside the one article that proves by its permalink
+ * that it shows the post, or, on the post's own comments page with no article at all (a post shown
+ * before cannot linger there), the page's one box. Exported for the tests.
+ */
+export function commentBoxes(doc: Document, code: string): { boxes: HTMLTextAreaElement[]; matched: "article" | "comments-page" | null; proven: number } {
+  const articles = [...doc.querySelectorAll("article")].filter(article => permalinkOf(article)?.code === code);
+  if (articles.length > 1) return { boxes: [], matched: null, proven: articles.length };
+  if (articles.length === 1) return { boxes: [...articles[0]!.querySelectorAll<HTMLTextAreaElement>(BOX)], matched: "article", proven: 1 };
+  const onComments = /\/comments\/?$/.test(pathOf(doc)) && postRef(pathOf(doc).replace(/comments\/?$/, ""))?.code === code;
+  if (onComments && !doc.querySelector("article")) return { boxes: [...doc.querySelectorAll<HTMLTextAreaElement>(BOX)], matched: "comments-page", proven: 1 };
+  return { boxes: [], matched: null, proven: 0 };
+}
+
+/**
+ * `comment`: posts through the comment box of the post `code`, once an article proves by its
+ * permalink that it shows the post (or the post's comments page shows no article at all); the path
+ * alone is no proof, since Instagram's route changes before the previous post leaves the page.
+ */
+export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps {
+  const dryRun = args?.dryRun === true;
+  const path = pathOf(doc);
+  const code = validCode(args?.code) ? args.code : null;
+  const text = typeof args?.text === "string" ? args.text.trim() : "";
+  const base = { dryRun, path, action: "comment", target: code, on: true };
+  if (!code || !text || text.length > 2200) return report({ ...base, status: "bad-args", reason: "needs a code and 1 to 2200 characters" });
+  if (postRef(path.replace(/comments\/$/, ""))?.code !== code) return report({ ...base, status: "not-found", reason: "this page is not the post" });
+  const found = commentBoxes(doc, code);
+  if (found.proven > 1) return report({ ...base, status: "ambiguous", proven: found.proven, reason: "several articles prove they are this post" });
+  if (!found.matched) return report({ ...base, status: "not-found", reason: "no article here proves it is this post" });
+  const boxes = found.boxes;
+  if (boxes.length !== 1) return report({ ...base, status: boxes.length ? "ambiguous" : "no-control", proven: 1, controls: boxes.length, matched: found.matched, reason: "needs one comment box" });
+  if (clean(boxes[0]!.value, 2200)) return report({ ...base, status: "busy", proven: 1, controls: 1, matched: found.matched, reason: "the comment box holds text" });
+  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'form button "Post"'] });
+  if (dryRun) return out;
+  clearMark(doc);
+  const token = `act.${++tokens}`;
+  boxes[0]!.setAttribute(MARK, token);
+  setTimeout(() => clearMark(doc, token), 15_000);
+  const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
+  expect({ token, action: "comment", on: true, id });
+  const box = `[${MARK}="${token}"]`;
+  return {
+    steps: [
+      { op: "fill", target: { css: box, strict: true }, value: text },
+      { op: "click", target: { css: `form:has(${box}) :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
+    ],
+    until: () => resultOf(token) !== null,
+    deadlineMs: 15_000,
+  };
+}
+
+export interface RevealReport {
+  status: "shown" | "not-found" | "bad-args";
+  /** Which way the page would scroll, or did: -1 up, 1 down. */
+  direction?: -1 | 1;
+  reason?: string;
+}
+
+/** How far one `reveal` scrolls, as a share of the viewport. */
+const REVEAL_SHARE = 0.8;
+
+/**
+ * `reveal({ code })`: brings the article of post `code` back onto the page when the site has taken
+ * it off (it keeps a few articles of a long feed). The feed's order (`feedOrderOf`) says whether
+ * it lies above or below the articles shown; one step scrolls that way and waits for its
+ * permalink. A report when it is shown already or cannot be placed; the caller repeats a few
+ * times and then writes, still failing closed when the article never shows.
+ */
+export function reveal(doc: Document, args: { code?: unknown } | undefined, order: readonly string[] = feedOrderOf()): RevealReport | CommandSteps {
+  const code = validCode(args?.code) ? args.code : null;
+  if (!code) return { status: "bad-args", reason: "needs a code" };
+  if (articlesOf(doc, code).length) return { status: "shown" };
+  const at = order.indexOf(code);
+  const shown = [...doc.querySelectorAll("article")].map(article => order.indexOf(permalinkOf(article)?.code ?? "")).filter(index => index >= 0);
+  if (at < 0 || !shown.length) return { status: "not-found", reason: "the feed does not place this post" };
+  const direction = at < Math.min(...shown) ? -1 : 1;
+  const height = doc.defaultView?.innerHeight || 800;
+  return {
+    steps: [{ op: "scroll", to: { by: { y: Math.round(direction * REVEAL_SHARE * height) } } }],
+    until: now => articlesOf(now, code).length > 0,
+    deadlineMs: 2500,
+  };
+}
+
+/** The answer to the last write started, and clears any mark left. */
+export function actResult(doc: Document) {
+  clearMark(doc);
+  const token = `act.${tokens}`;
+  return { token, mutation: tokens ? resultOf(token) : null };
+}

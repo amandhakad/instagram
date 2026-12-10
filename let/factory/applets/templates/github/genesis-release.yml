@@ -1,27 +1,85 @@
 # Copy to .github/workflows/genesis-release.yml in your applet repository.
 # Replace <let-sha> with a full commit sha of the Let repository (nirvanacp/let) that is on GitHub.
-# A tag v<version> (single-applet repository) or <id>/v<version> (multi-applet repository)
-# rebuilds the applet with the tools and Node versions its release record names, compares it with
-# the committed build and publishes a GitHub Release with the bundle, its release record and
-# build provenance attestations.
+# A push to main releases each applet whose tag, v<version> (single-applet repository) or
+# <id>/v<version> (multi-applet repository), does not exist yet: it rebuilds the applet with the
+# tools and Node versions its release record names, compares it with the committed build, creates
+# the tag on the pushed commit and publishes a GitHub Release with the bundle, its release record
+# and build provenance attestations. A push that raises no version releases nothing.
 name: Genesis release
 
 on:
   push:
-    tags: ['v*', '*/v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# One release at a time; a later run waits for the running one instead of cancelling it.
+concurrency:
+  group: genesis-release
+  cancel-in-progress: false
+
 jobs:
+  tags:
+    name: Find new versions
+    # A manual run releases only from main.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reads applet.json and package.json only; installs and runs nothing from the repository.
+      - id: tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { existsSync, readdirSync, readFileSync } from "node:fs";
+            const read = file => JSON.parse(readFileSync(file, "utf8"));
+            const tags = existsSync("applet.json")
+              ? [`v${read("package.json").version}`]
+              : readdirSync(".", { withFileTypes: true })
+                  .filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules" && existsSync(`${entry.name}/applet.json`))
+                  .map(entry => `${read(`${entry.name}/applet.json`).id}/v${read(`${entry.name}/package.json`).version}`);
+            console.log(tags.join("\n"));
+          ' > tags.txt
+          missing=()
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            if [ -n "$(gh api "repos/$REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")" ]; then
+              echo "$tag exists."
+            else
+              echo "$tag is new."
+              missing+=("$tag")
+            fi
+          done < tags.txt
+          echo "tags=$(jq -cn '$ARGS.positional' --args ${missing[@]+"${missing[@]}"})" >> "$GITHUB_OUTPUT"
+
   release:
+    name: Release
+    needs: tags
+    if: ${{ needs.tags.outputs.tags != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tag: ${{ fromJSON(needs.tags.outputs.tags) }}
     uses: nirvanacp/let/.github/workflows/applet-release.yml@<let-sha>
-    # Only when an applet has a local service: the repository and full commit sha that hold its
-    # servelets, and the exact Go version that built them (go version).
-    # with:
-    #   servelets-repository: <owner/name>
-    #   servelets-ref: <servelets-sha>
-    #   go-version: <go-version>
+    with:
+      # The release workflow creates this tag, so the release runs in this workflow: a tag pushed
+      # by a workflow starts no other workflow.
+      tag: ${{ matrix.tag }}
+      # Only when an applet has a local service: the repository and full commit sha that hold its
+      # servelets, and the exact Go version that built them (go version).
+      # servelets-repository: <owner/name>
+      # servelets-ref: <servelets-sha>
+      # go-version: <go-version>
     permissions:
       contents: write
       id-token: write

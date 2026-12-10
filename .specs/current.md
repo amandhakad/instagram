@@ -12,9 +12,9 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Bundle format | 3 |
 | Protocol | 2 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| SDK and tools | 0.1.0-alpha.1 |
-| Kit | 0.2.0 (see `let/kit.json`) |
-| Applet version | 0.1.2 in `published/` (built with Genesis `f3f32cce9f2f`), not tagged yet |
+| Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Genesis `f3f32cce9f2f` |
+| SDK and tools | 0.4.0 (not on npm yet: built against the local Let with `link-framework.mjs`) |
+| Kit | 0.4.0 (see `let/kit.json`) |
 
 ## Product scope
 
@@ -83,7 +83,7 @@ Status is implementation status. Evidence is in **Verification**.
 
 ### Data authority
 
-Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it and keeps no storage (decision-0008).
+Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Genesis keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch, its settings (notifications on or off and by kind) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
 
 ### Open questions
 
@@ -105,7 +105,7 @@ Decision-0007.
 
 ## Routes
 
-The router table is `ROUTES` in `src/routes.ts`, in match order. Every route except the website ones needs the account. A URL without a route shows the website.
+The router table is `ROUTES` in `src/routes.ts`, in match order. Every route except Home and the website ones needs the account. Home shows its own Sign in prompt when signed out, so Done on Instagram's sign-in page returns to it instead of leaving the applet. A URL without a route shows the website.
 
 | Route id | Screen | Context | Ready reader |
 | --- | --- | --- | --- |
@@ -149,38 +149,64 @@ Phase 1 read the instagram.com mobile website in the Genesis WebView on `emulato
 
 ## Page module
 
-`src/page.ts`, built from `src/adapter/pages.ts` (readers and commands) and `src/adapter/read.ts` (row readers).
+`src/page.ts` defines the page module (`definePageModule`); `src/page/start.ts` publishes the feeds of `src/shared/feeds.ts`, `src/page/normalize.ts` turns Instagram's answers into rows (unit-tested in `test/normalize.test.mjs` with constructed fixtures), `src/page/mutations.ts` records Instagram's answers to writes, and `src/page/act.ts` holds the write commands. The DOM readers of `src/adapter/read.ts` remain for what no answer carries.
 
-| Reader | Kind | Reads |
-| --- | --- | --- |
-| `ready.*` | value | Whether a route's page shows its subject |
-| `account`, `me` | value, one | Signed-in evidence; own username and avatar from the nav |
-| `feed` | list, virtualized | Feed posts by shortcode |
-| `stories` | list | Story rings |
-| `post`, `comments` | one, list | A post page and its comments |
-| `profile`, `grid` | one, list | Profile header; post and reel tiles |
-| `people`, `results`, `tags` | list | Follow lists; search accounts; search hashtags |
-| `query`, `title` | one, value | Search box text; page `h1` |
-| `activity` | list | Notification rows |
-| `threads`, `thread`, `messages` | list, one, list | Inbox rows; chat header; chat messages |
+One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the answers the page receives. A feed and key an answer filled is left alone by the DOM; the DOM fills a feed only for a page whose answer was not tapped (a server-rendered first page, or an answer of a shape the normalizers do not know). Lists accumulate per feed and key, the DOM's rows and the tapped pages in one state (`src/page/lists.ts`), each capped. Where a page goes is decided by its content, never by the clock: into an empty list as it is; below when its request carried a cursor; on top when it holds the list's first row; otherwise below, merged in place. The own account is known by the `ds_user_id` cookie and the profile answer for that id; what was published before it was known is marked again, and another account clears the lists. Ids past 2^53 are kept as strings. A GraphQL answer is a write only by its exact mutation name (`GRAPHQL_WRITES`), and a write answer without an id confirms no write.
+
+| Feed | Key | From answers | From the DOM |
+| --- | --- | --- | --- |
+| `home` | feed variant | timeline connection | articles, until an answer arrives |
+| `stories` | none | `reels_tray` | story rings |
+| `post` | shortcode | media info, `web_info` | the post page's article |
+| `comments` | shortcode | v1 comments, GraphQL comments | comment rows |
+| `profile` | user | `web_profile_info`, user query | the profile header |
+| `grid` | profile section, Explore or keyword | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
+| `people` | user and followers or following | `friendships` followers, following, `show_many` | rows |
+| `search` | normalized query | `topsearch` | account and hashtag rows |
+| `activity` | none | `news/inbox` (with each row's time) | notification rows |
+| `session` | none | none | the navigation bar: own user and picture, or signed out |
+| `threads`, `thread`, `messages` | none, thread, thread | none (Direct comes over a socket) | inbox rows, chat header, messages |
+| `mutations` | none | like, save, follow and comment answers | none |
+| `badges` | none | `notifications/badge`, `news/inbox` counts, `direct_v2/get_badge_count` | the Notifications and Messages links' counts |
 
 | Command | Does |
 | --- | --- |
-| `setLiked`, `setSaved` | Clicks the post's Like or Save until its label matches |
-| `loadMore` | Scrolls to the end until a new last item shows. Show more says "No more posts right now." only when the last item stays put until the deadline, "Instagram is limiting requests. Try again in a minute." on `RATE_LIMITED`, and "Couldn't load more posts. Try again." on other failures |
-| `openStory` | Clicks a story ring |
-| `addComment` | Fills the comment box and clicks Post. After an unknown outcome the screen keeps Post off until the text is edited or the comments show it |
-| `setFollowing`, `followPerson` | Follows or unfollows from a profile header or a row |
-| `message` | Clicks a profile's Message |
-| `search` | Fills the search box |
-| `openCreate` | Opens Home's Post and Story menu |
-| `openThread`, `sendMessage` | Opens a chat by its row key: the title, then the chat's picture and its place among chats that share both; reads the message box, types the message only when the box is empty, only presses Enter when it already holds the same text, and refuses with "Check the chat on Instagram before sending again." when it holds other text. After an unknown outcome the screen keeps Send off until the text is edited or the chat shows the message |
+| `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when exactly one article proves by its permalink that it shows the post (or one header or row shows the user) and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
+| `comment` | `{ code, text, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
+| `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
+| `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
+| `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
+| `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
+| `loadMore` | Scrolls just past the last item (to the end only when it cannot measure, or already stands there) until a new last item shows |
+| `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
+| `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box, only in the chat whose id the URL and header prove, through the data layer's writes, with `dryRun` |
+
+Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, the count answers (`notifications/badge`, `direct_v2/get_badge_count`, and the navigation badges' markup), and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
 
 ## Data
 
-The applet keeps no storage (decision-0008).
+`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Genesis's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
+
+The page module publishes a list only when a row, the order or `complete` changed, and a DOM value only when it changed. It reads the DOM at once while a list the page shows is empty (for 10 s after a page starts), every 400 ms otherwise, and every 2 s once Instagram's answers fill every list on the page; the navigation badges are read only when the navigation bar changed. Home's first posts and tray come from the timeline Instagram embeds in the document's JSON scripts when present. Videos that start in the hidden page with no touch of the person's in the last 8 s are muted and paused, except on Reels and stories.
+
+## Screens
+
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, about one viewport ahead, which asks for more only once the person scrolled the screen (or the list is too short to scroll). Pull to refresh reloads a screen's context. In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014).
+
+## Notifications
+
+Settings (the menu button on the own profile, an overlay screen) has a Notifications switch and one per kind: messages, likes, comments, new followers, mentions and tags. The switch calls `genesis.notifications.enable()` in its tap; it is off by default and disabled where `limits.userActions` is missing. Settings are kept in applet storage (`settings`/`app`).
+
+While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in each context, `activity` in Home's and `threads` in Messages', and `src/alerts/detect.ts` decides (decision-0015). Nothing is requested or opened for them: they come only from what Instagram's pages load anyway, while Genesis runs the applet. Rules: each source's first fresh copy in a run is its baseline (no backlog at a first run, a cold start or turning them on); a row is new past the newest activity time seen or, without a time, above the first row seen, and not among the ids seen; a count notifies by its rise, per context and source, and only the largest rise of a channel counts; the account's own activity and inbox rows whose preview is the account's own ("You: …") never notify; a changed inbox row notifies on its own only when Instagram marks it unread, a row without the mark only names the message a rise of the Direct count announces, and a row marked read never notifies; nothing notifies, and what waited is dropped, while the Notifications or Messages screen (or Instagram's own page of it) is in view; per channel, one notification a minute and 12 an hour, a burst as one summary that replaces the last; another account starts from empty marks. A notification opens the activity's post or profile, Notifications, or the inbox. Marks are kept in `notify`/`marks`, written at most every 3 s.
 
 ## Verification
+
+Notifications, 2026-12-10 (decision-0015): `check` (no warnings), `typecheck`, `test` (58 tests, 15 new in `test/alerts.test.mjs`) and `build` pass. Not checked on a device. To check, signed in: turning the switch on asks Android once and turns on; the count answers' and badges' shapes; a message or like from another account notifies within a minute while the applet is in the background, and not while Notifications or Messages is in view; a burst shows one summary; a cold start notifies nothing already there; tapping a notification opens the post, profile, Notifications or the inbox in the applet; switching accounts notifies nothing of the old one.
+
+
+Review fixes, 2026-12-10: `check` (no warnings), `typecheck`, `test` (41 tests) and `build` pass. Not checked on a device. To check: signed out, Home shows Sign in and Done on the sign-in page returns to Home (if Instagram redirects `/` to its sign-in page, Done may return there again); with `instagram.dryRun` set to `1`, a like far down Home scrolls the page to the post and reports, a send and a comment report and send nothing; withdrawing a follow request reports its tapped answer; a story ring past the first few opens; a profile grid's first page comes from `web_profile_info`; the GraphQL mutation names of likes, saves, follows and comments.
+
+Native feel, 2026-12-10 (decision-0014): `check` (no warnings), `typecheck`, `test` and `build` pass. Not checked on a device. To check, signed in, on the emulator: a CDN video plays in the WebView without a referrer, inline and in the viewer; the viewer grows from the tapped media; with `instagram.dryRun` set to `1`, `act` reports on the feed, a post, a profile and a followers list; a cold start shows the persisted Home; pull to refresh; load more fires near the end of Home, grids, comments and people; switching accounts clears every screen; and the response shapes listed under Page module.
 
 Runtime speed upgrade, 2026-11-18 (decision-0012): rebuilt for Genesis's protocol 2, where Genesis keeps each watch's last value and shows it at once as stale. `delivered` and the feed's failed check read the watch's data state (`watchStatus`). Home's `feed` and `stories` and the shell's `me` watches are kept on the phone for the next start; the inbox and chats are never kept. When Instagram shows no account and the applet last saw one, the applet forgets the kept pages. No list uses `VirtualList`. `check`, `typecheck` and `build` pass with no warnings. Not checked on a device. To check, signed in: a cold start shows the last feed and the Profile tab's picture at once, and kept pictures whose links have expired are replaced once the feed reads again; Back from a post or profile to Home lands at the same post; Show more; sign out, restart, and no earlier feed shows; Messages always loads fresh.
 

@@ -2,7 +2,7 @@
 
 This is the specification of the messages between a document and the Genesis host. A document is the applet's UI (the role `foreground`) or a website page in one of the applet's contexts (the role `context`), where the page agent runs. Everything an applet does with Genesis goes through these messages: the SDK client and the page agent are one implementation of them, and a client in another language can drive the same pages by sending the same JSON.
 
-`packages/core/src/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
+`packages/let/src/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
 
 For how an applet uses page control through the SDK, read [page control](page-control.md). For the SDK's functions, read [the SDK reference](sdk-reference.md).
 
@@ -26,6 +26,7 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 | --- | --- |
 | `protocol` | The protocol version the document speaks, `COMPAT.protocol`. The host reads a missing value as 0. |
 | `url` | The document's URL. |
+| `client` | What the client understands; absent in an older SDK. `client.discard: true`: it follows `context.discarded`, so the host may discard its contexts' idle pages (see [Activity](#activity)). |
 
 ```json
 {
@@ -123,6 +124,7 @@ Params and results use the field names shown.
 | `context.reload` | `{ id }` | `{}` |
 | `context.reveal` | `{ id }` | `{}`. Shows the context's website above the foreground. |
 | `context.cover` | `{}` | `{}`. Covers the revealed website with the foreground again. |
+| `context.active` | `{ id }` | `{}`. The context the applet shows now, or null; the host never discards it, and restores it when it was discarded. Only where `limits.discard` is true. |
 | `session.save` | `{ version, state }` | `{}`. `version` must equal `COMPAT.sessionState`. |
 | `back.handled` | `{ handled }` | `{}`. The answer to a `back` event. |
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
@@ -181,6 +183,7 @@ Events the foreground receives:
 | `context.started` | `{ id, url }`. A navigation started. |
 | `context.bound` | `{ id, generation, url }`. A page agent in the context accepts calls. |
 | `context.gone` | `{ id, code, message }`. The context's document is gone without a replacement, for example `NOT_READY` when a page on a declared origin did not bind within `limits.documentReadyMs`. |
+| `context.discarded` | `{ id }`. The host discarded the context's idle page (see [Activity](#activity)). The context keeps its URL, history and watches; its page binds again when the context is needed. |
 | `user.viewWebsite` | `{ id }`. The user chose View website in the Genesis menu. `id` is the revealed context, or null when none is revealed (the foreground then picks its active context). |
 | `user.done` | `{ id }`. The user tapped Done on the website bar. `id` is the revealed context or null. |
 | `user.showContext` | `{ id }`. A link opened the applet in this context; show it. |
@@ -214,7 +217,7 @@ Events a context document receives:
 | `inspect` | `{ target }` | `{ count, first? }`. `first` is `{ tag, text, visible, enabled, checked?, focused, rect }`, with `text` cut to 200 characters. A target not on the page is `{ count: 0 }`. |
 | `watch.open` | `{ id, spec, when? }` | `{}`. Starts a watch stream named `id`. |
 | `watch.close` | `{ id }` | `{}` |
-| `watch.resync` | `{ id?, kept? }` | `{}`. Sends a fresh snapshot of that watch, or of every watch. `kept` needs `id` and is the `{ key, data }` records, in order, that the client kept of this history entry from an earlier document; a virtualized list reads again and continues from them when one of the rows on the page is among them. Other watches ignore it. |
+| `watch.resync` | `{ id?, kept? }` | `{}`. Sends a fresh snapshot of that watch, or of every watch. `kept` needs `id` and is the `{ key, data }` records, in order, that the client kept of this history entry from an earlier document; a virtualized DOM list reads again and continues from them when one of the rows on the page is among them. Other watches, feeds included, ignore it. |
 | `wait` | `{ for, timeoutMs }` | `{}` once the condition holds; `DEADLINE` when it does not in time. |
 | `click` | `{ target, gesture?, count?, ...options }` | `ActionResult`. `gesture` is `click` (default), `tap` or `mouse`; `count` is 1 or 2. |
 | `longPress` | `{ target, ms?, ...options }` | `ActionResult` |
@@ -329,7 +332,7 @@ The page agent reports `dispatched` before the first step that has an effect. Wh
 
 ## Watches
 
-A watch is a stream of `page.emit` messages that keeps the client's copy of a read up to date. The page agent observes the DOM, re-reads what changed, and sends the difference.
+A watch is a stream of `page.emit` messages that keeps the client's copy of a read up to date. For a feed reader, the page module's `publish` or `set` is the change: the agent compares it with what the watch last sent and sends the difference. For any other read, the agent observes the DOM, re-reads what changed, and sends the difference. Every watch of a feed, and of each key of a keyed feed, gets the same data.
 
 The foreground does not open watches in pages itself. It sends `watch.subscribe` once, and the host opens the watch (`watch.open`) in each page of the context that binds, until `watch.unsubscribe`, a new foreground document or the applet's retirement. The same `id` with another `spec` or `when` answers `CONFLICT`, and an open that fails reaches the foreground as a `status` emit with `status: "error"`.
 
@@ -365,16 +368,16 @@ open ─▶ snapshot ─▶ patch* ─▶ snapshot (new view, resync, refused pa
   └── URL fails `when` ──┴─▶ status { idle: true } ─▶ (URL matches again) ─▶ snapshot
 ```
 
-- A watch with `when` reads only while the page URL matches one of its guards. When the URL stops matching, it sends one `status { idle: true }` and stops reading. When it matches again, the next message is a snapshot.
+- A value watch with `when` reads only while the page URL matches one of its guards; a feed watch ignores `when`, because the module publishes on whichever page it is. When the URL stops matching, it sends one `status { idle: true }` and stops reading. When it matches again, the next message is a snapshot.
 - `status` is a `PageStatus`: `loading`, `ready`, `error`, `auth` or `unsupported`. The page agent sends only `ready` and `error`; the other values are for clients.
 - A read that throws makes the watch `error`: the snapshot has `status: "error"` and `error`. The next successful read sends `status: "ready"` in a snapshot.
 - A read whose value is not JSON data (a BigInt, a cycle) fails `watch.open` with `INVALID_ARGUMENT`. When that happens later, the watch reports `status: "error"` with `INVALID_ARGUMENT`.
 - Changes are batched: the agent sends a batch after `limits.publishQuietMs` without changes, and at least every `limits.publishMaxDelayMs`.
 - The agent splits a change into patches of at most `limits.patchRecordsMax` upserts and `limits.patchMaxBytes`. Only the last patch carries `remove`, `order` and `complete`, so the client gets the new order only after every record it names. A patch the host refuses makes the next message a snapshot.
-- A snapshot over `limits.pageMaxBytes` drops a quarter of a virtualized list's records farthest from those on screen until it fits. Otherwise the watch reports `status: "error"` with `PAGE_TOO_LARGE`.
-- `truncated: true` means the list has more items than `limit` (or the agent's maximum, five times `limits.patchRecordsMax`) allows.
-- In a `virtualized` list, records whose elements left the DOM stay in the view's list with `present: false` added to their data. The agent keeps the list of a view it leaves or whose watch closes (the last 8), and a watch that reads that view again in the same document continues from it once the page shows one of its records.
-- `complete` is present for a page module list reader that names a "more" selector, and false while the "more" element is on the page.
+- A list feed's snapshot over `limits.pageMaxBytes` is sent in parts: a snapshot of the first records that fit in half of it, then patches that add the rest. A virtualized DOM list drops a quarter of its records farthest from those on screen until it fits. Otherwise the watch reports `status: "error"` with `PAGE_TOO_LARGE`.
+- `truncated: true` means the list has more items than it keeps: a feed's `max` (150 records by default) or 200,000 bytes of JSON, a DOM list's `limit`, or the agent's maximum of five times `limits.patchRecordsMax`.
+- In a `virtualized` DOM list, records whose elements left the DOM stay in the view's list with `present: false` added to their data. The agent keeps the list of a view it leaves or whose watch closes (the last 8), and a watch that reads that view again in the same document continues from it once the page shows one of its records.
+- `complete` is present for a list feed, as the module's last `publish` set it (false while the site has more), and for a page module list reader that names a "more" selector, false while the "more" element is on the page.
 
 The page agent keeps at most `limits.watchesMax` watches per document; one more answers `QUOTA_EXCEEDED`. A watch id is 1 to 64 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. Opening an id that is already open answers `CONFLICT`. `watch.resync` of an id that is not open answers `NOT_FOUND`. Watches end with the document: on `pagehide`, `reset` and `retired`.
 
@@ -389,7 +392,7 @@ A locator is a JSON object that finds elements in the page when the operation ru
 | `name` | string | With `role`: the accessible name contains this text. |
 | `text` | string | The deepest elements whose text contains this text. The text leaves out the content of `script`, `style`, `noscript` and `template` elements. With `css` or `role`, filters their matches. |
 | `exact` | boolean | With `text`: the text must be equal, not contained. |
-| `record` | `{ watch, key }` | The element of one record of an open list watch. With `css`, `role` or `text`, searches inside it. It cannot be combined with `within` or `frame`. |
+| `record` | `{ watch, key }` | The element of one record of an open DOM list watch; feed records have no element. With `css`, `role` or `text`, searches inside it. It cannot be combined with `within` or `frame`. |
 | `within` | locator | Searches inside the first match of this locator. |
 | `has` | locator | Keeps elements that contain a match of this locator. |
 | `nth` | integer | Keeps the match at this index; a negative index counts from the end. |
@@ -422,11 +425,11 @@ A read specification (`ReadSpec`) says what to read. It is one of three shapes:
 
 | Shape | Value |
 | --- | --- |
+| `{ reader, args?, key? }` | The value of the page module's reader with that name. For a `feed()` reader, the data the module last published: `{ order, records, truncated?, complete? }` for a list feed, the value for a value feed. `key`, a non-empty string, names the entity of a keyed feed and is required for one; a missing key on a keyed feed, or a key on any other reader, is `INVALID_ARGUMENT`. The page keeps the 50 entity keys written or read last. An unknown reader is `NOT_FOUND`. |
 | `{ one, fields, measure? }` | The fields of the first element `one` matches, or null when none does. `measure: true` reads again when the element changes size. |
 | `{ list, key, fields, within?, virtualized?, limit? }` | `{ order, records, truncated?, complete? }`: every element `list` matches (inside `within` when given), keyed by the `key` field. |
 
-A watch of the first two shapes whose fields take `value` or `checked` reads again on `input` and `change` events, because form values change without DOM mutations.
-| `{ reader, args? }` | The value of the page module's reader with that name. An unknown reader is `NOT_FOUND`. |
+Screens read feeds; the field shapes are for one-off checks and small values. A watch of the last two shapes whose fields take `value` or `checked` reads again on `input` and `change` events, because form values change without DOM mutations.
 
 `fields` maps names to fields. A field is `{ at?, take?, all?, fields?, max? }`:
 
@@ -518,7 +521,7 @@ A page's `alert`, `confirm`, `prompt` and `beforeunload` dialogs block the page 
 ```
 
 - `files.pick`: `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes; anything else is `INVALID_ARGUMENT`. Image and video types open Android's photo picker, others the document picker. At most 16 files of 64 MiB each; a larger file is left out. An `id` is 32 hex characters and stays valid until `files.release`, until the applet is retired or its window closes, or for 30 minutes. The foreground shows a picked file at `/genesis-files/<id>` on its own origin (the SDK's `previewUrl`), for example as an `<img>` or `<video>` source; only the foreground can load it. The file stays with Genesis: never put an `id` in storage, because it means nothing after it expires.
-- `downloads.save`: `url` is `https`, or a `data:` URL up to 2 MiB, with no user name or password, else `INVALID_ARGUMENT`. The https download carries the cookies and User-Agent of `context` (`NOT_FOUND` when it is not a running context of the manifest). `filename` is 1 to 128 characters without `/`. The file goes to Downloads.
+- `downloads.save`: `url` is `https`, or a `data:` URL up to 240 KiB, with no user name or password, else `INVALID_ARGUMENT`. The https download carries the cookies and User-Agent of `context` (`NOT_FOUND` when it is not a running context of the manifest). `filename` is 1 to 128 characters without `/`. The file goes to Downloads.
 - `share.open` needs at least one field. `title` is at most 200 characters, `text` 4000, and `url` is `http` or `https`. The answer means the share sheet showed, not that the user shared.
 - `links.openExternal` takes `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` and `https`. An `https` link opens only in an app that claims it, never in a browser; on Android 10 and earlier, and when no app claims it, the answer is `NOT_FOUND`.
 - `notifications.enable` needs `capabilities.notifications`, else `CONFIGURATION_REQUIRED`. It turns on the applet's notifications as the Applet info switch does, asking Android first on Android 13 and later. `enabled` is false when the user or Android refused.
@@ -548,7 +551,7 @@ A hidden context's page cannot show UI of its own: it may not go fullscreen, dow
 
 ## Activity
 
-A covered context's page does not draw, so the host runs it at one of three levels: `awake` (full speed), `running` (scripts, timers and media, no drawing) and `resting` (timers and drawing paused). The page is awake while it loads, during a `page.call`, an input or a navigation and for a few seconds after, during a grant, and while it is revealed. Otherwise it rests, unless the foreground holds it with `context.hold`:
+A covered context's page does not draw, so the host runs it at one of three levels: `awake` (full speed), `running` (scripts, timers and media, no drawing) and `resting` (timers and drawing paused). The page is awake while it loads and until the first data reaches an open watch, during a `page.call`, an input or a navigation and for a few seconds after, during a grant, and while it is revealed. Otherwise it runs while a watch of it is open, and rests when none is, unless the foreground holds it with `context.hold`:
 
 ```json
 { "type": "request", "documentId": "d3", "requestId": 53, "method": "context.hold", "params": { "id": "main", "level": "running" } }
@@ -560,9 +563,11 @@ A covered context's page does not draw, so the host runs it at one of three leve
 
 - `level` is `running`, `awake` or `null`. `running` lasts until the foreground changes it. `awake` is full speed for at most 30 seconds, then the hold counts as `running`. `null` releases the hold. An unknown `id` is `NOT_FOUND`.
 - One hold per context: each `context.hold` replaces the one before. The client counts its callers and sends the highest level any of them asks for.
-- A hold on a context that has not started starts it. Contexts start one after another, and a `page.call` or navigation that names a context starts it at once.
+- A hold on a context that has not started starts it. A context the manifest declares `"start": "lazy"` starts only then, or at its first page call or navigation. Other contexts start one after another, and a `page.call` or navigation that names a context starts it at once.
 - A new foreground document starts with no holds.
 - Requests and events are the same at every level. A watch on a resting page delivers its changes up to about a second late.
+- On GeckoView a running page's document is hidden to the website, as a resting one's is: its scripts, requests and media go on, its timers fire at most about once a second, and its animations and frame callbacks stop until the page is awake.
+- Under memory pressure the host may discard a context's page: one that is not active, not revealed, not held, and has no open call, dialog or navigation. It sends `context.discarded { id }`. The context keeps its URL, history, subscriptions and kept watch copies, and a page call, `context.navigate`, `context.back`, a reveal or `context.active` restores the page; `watch.subscribe` and `context.hold` do not. It discards only where `limits.discard` is true and the foreground's `hello` declared `client.discard`. The client sends `context.active` when its active context changes, marks the discarded context unbound and loading, and keeps its watches' data, `stale`, until the restored page reads.
 - `limits.activity` is true when the host rests covered pages and takes `context.hold`. It is absent in an older Genesis, where a covered page always runs and `context.hold` answers `UNKNOWN_METHOD`.
 
 ## Debug log
@@ -575,8 +580,10 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 
 - An entry is `{ t, ev, d? }`: epoch milliseconds, an event name of at most 64 characters, and fields of names, counts, durations and error codes. Strings are cut to 300 characters. Never put page text, stored data, typed text, cookies or query strings in an entry.
 - One call writes at most 200 entries and 16 KiB; the rest are counted, not written.
+- A page module's feeds log `feed.trim` when records are dropped past the limits and `feed.parts` when a snapshot is sent in parts; `net.drop` marks a tapped response the agent refused for size; one the engine refused leaves no line.
 - The host and the shell add their own events, such as page calls, emits and `service.result` with each service request's duration and status. The host writes everything to JSON lines in the app's files directory, and the user shares the file from the same screen.
 - With the log off, `debug.log` is accepted and ignored.
+- Each website page's agent logs `agent.start` with the page's origin only, and once per document, 20 seconds after it starts, `page.timing`: `responseEnd`, `domContentLoaded` and `load` in milliseconds from the navigation's start (null if not reached), `resources` with the count of resource entries, and `longTaskMs` with the summed long-task time (null where the engine does not report long tasks). Neither carries a path, URL or resource name.
 
 ## Error codes
 
@@ -620,7 +627,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `FILE_UNAVAILABLE` | A file id is unknown, expired or released, or its file can no longer be read. |
 | `RATE_LIMITED` | The context's input budget is empty. Nothing reached the page; `details.retryAfterMs` says when one more input is allowed. |
 
-`packages/core/src/errors.ts` and `crates/contracts` list the same codes.
+`packages/let/src/errors.ts` and `crates/contracts` list the same codes.
 
 ## Limits
 
@@ -648,11 +655,12 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Genesis. |
 | `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Genesis. |
 | `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Genesis, which has no budget. |
+| `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Genesis. |
 | `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
 ## Versions
 
-`bound.compat` carries every compatibility number of the running Genesis. `packages/core/src/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
+`bound.compat` carries every compatibility number of the running Genesis. `packages/let/src/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
 
 | Name | Covers |
 | --- | --- |
