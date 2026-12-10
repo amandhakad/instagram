@@ -1,37 +1,153 @@
 # Services and data
 
-An applet keeps its own data in Genesis document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
-
-## Website sign-in
-
-By default every applet shares one website sign-in with the others: signing in to a site in one applet signs every applet in. The user can turn on a separate sign-in in Applet info; the applet then starts signed out in its own profile, and turning it off deletes that sign-in. Design every journey to work either way: never assume another applet is signed in, and handle `auth` on every page that needs an account.
+An applet reads website data through feeds and keeps its own data in Genesis document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
 
 ## Choosing the store
 
 | Need | Store |
 | --- | --- |
-| Data on this device only: categories, notes, read state, preferences | Document storage (`capabilities.storage: true`) |
+| Data the website already keeps (its posts, bookmarks, votes, follows) | The website: its own responses or documents, published by the page module as feeds and held in [feed stores](#feed-stores); writes through page module commands ([interactions](interactions.md#writes)) |
+| Data on this device only: categories, notes, read state, preferences | [Document storage](#document-storage) (`capabilities.storage: true`) |
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
-| Data shared across devices or with other tools, or computed on a server | A declared service |
-| Data the website already keeps (its posts, bookmarks, votes, follows) | The website: its own responses or documents, published by the page module as feeds; writes through page module commands |
+| Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-Do not copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is Genesis's cache (see [website state is kept by Genesis](#website-state-is-kept-by-genesis)). When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the page. Do not invent synchronization or migrations the user did not ask for.
+- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Genesis](#website-state-is-kept-by-genesis)).
+- When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
+- Keep one authoritative store per record type and name it in the current spec.
+- Do not invent synchronization or migrations the user did not ask for.
 
 ## The data layer
 
-Website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer. The applet never issues requests of its own to the site, and never keeps website records in document storage, a servelet or a service. [Page modules](page-modules.md) covers the page side; [implementation patterns](patterns.md#the-data-layer) covers the stores.
+Website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
 
-`src/data` also holds the applet's own records, the presentation rule and the write queue, so every screen reads one kind of thing: a store. It imports no UI framework, which `check` enforces.
+`src/data` holds everything the screens read, so every screen reads one kind of thing: a store.
+
+| File | Holds |
+| --- | --- |
+| `src/data/index.ts` | `createAppData(genesis)`: the feed stores, derived stores and entity tables |
+| `src/data/presentation.ts` | `decide`, the presentation rule ([navigation](navigation.md#when-the-website-shows)) |
+| `src/data/actions.ts` | The write queue and its overlays ([interactions](interactions.md#writes)) |
+| `src/data/<record type>.ts` | One module per applet record type (saved items, settings, drafts) and its storage or service calls, behind a store |
+
+- Import no UI framework and no `@nirvanacp/sdk/react` in `src/data`, `src/shared`, `src/page` or `src/page.ts`, and put no component file there. `check` fails with `DATA_LAYER_INVALID` otherwise.
+- Every store is a `Store<T>` from `@nirvanacp/sdk/data`: `subscribe(listener)` and `getSnapshot()`. `getSnapshot()` returns the same object until the data it holds changes. React reads a store with `useStore` from `@nirvanacp/sdk/react`; any other renderer calls the two functions itself ([frameworks](frameworks.md#the-renderer-seam)).
+- Screens read stores through the renderer seam (`useData()` in the React template), never by opening watches in a component. Which hooks keep a re-render small is in [performance](performance.md#render-narrowly).
+- Validate stored and service values when reading them. Treat a missing or malformed record as absent, not as a crash.
+
+```ts
+// src/data/index.ts
+import type { Genesis } from "@nirvanacp/sdk";
+import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
+import { FEEDS, type Story } from "../shared/types";
+
+export interface AppData {
+  stories: FeedStore<Story>;
+  close(): void;
+}
+
+export function createAppData(genesis: Genesis): AppData {
+  const scheduler = createScheduler();
+  const stories = feedStore<Story>(genesis.context("primary"), FEEDS.stories, { persist: true, scheduler });
+  return {
+    stories,
+    close() {
+      stories.close();
+    },
+  };
+}
+```
+
+`src/main.ts` creates the data layer once and calls `data.close()` in `genesis.onRetired`.
+
+**One scheduler.** Create one `createScheduler()` in `createAppData` and pass it to every store. Stores that share it change together: it tells listeners once per animation frame, or after 100 ms when frames stop (a hidden document), so a response that updates three feeds renders once. A store without a scheduler tells its listeners on every change.
+
+**Derived stores.** `derived(scheduler, compute, equal?)` computes a snapshot from other stores at most once per flush. `compute` gets the previous snapshot; while `equal` (default `Object.is`) holds between the previous and the new one, the previous one is kept, so a renderer that compares by reference skips. Pass `sameItems` as `equal` for an array: it compares two arrays item by item, by reference.
+
+```ts
+// The first ten stories; the array keeps its identity while those ten are the same objects.
+const top = derived(scheduler, () => stories.getSnapshot().items.slice(0, 10), sameItems);
+```
+
+## Feed stores
+
+`feedStore<R, V>(context, name, options?)` opens a watch of the page module's feed `name` in `context` and returns a `FeedStore`: a store with `close()`, which closes the watch, and `watch`, the watch itself.
+
+| Option | Meaning |
+| --- | --- |
+| `persist` | Genesis keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
+| `scheduler` | The data layer's one scheduler. |
+| `key` | The entity of a keyed feed, such as a thread id. |
+| `id` | The watch id. Default `name`, or `name:key` for a keyed feed. It must match `[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}`, or `feedStore` throws; pass `id` when a key would break it. |
+
+A snapshot (`FeedSnapshot`) holds:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `loading`, `stale`, `ready` or `error` (below) |
+| `keys`, `items` | A list feed's keys and records in page order |
+| `value` | A value feed's value; `null` for a list feed or before any value |
+| `complete` | `false` while the page offers more items ([loading more](interactions.md#loading-more)) |
+| `truncated` | The page kept fewer items than it has |
+| `updatedAt` | Epoch milliseconds when the data last changed, or `null` without data |
+| `error` | The read's error, or `null` |
+
+| Status | Means | Data |
+| --- | --- | --- |
+| `loading` | Nothing yet | None |
+| `stale` | An earlier copy (a navigation, a reload, a kept value), or the page failed after data came | The last data stays; `error` says why when the page failed |
+| `ready` | The page the context is on published it | Current, possibly empty |
+| `error` | The read failed and there is nothing to show | None |
+
+What a screen draws in each status is in [native feel](native-feel.md#screen-states).
+
+- **Lists never empty under the reader.** While the watch has nothing from the current page, the store keeps its last items and value, so a list does not blank between pages.
+- **Identity is stable.** `keys` and `items` keep their array identity while their items are the same objects, and a record keeps its identity while its JSON is unchanged, so memoized rows skip. Key rows by `keys[i]`.
+- **Persist what a screen opens on.** Open the feeds of the first screen and of often-opened screens with `persist: true` ([website state is kept by Genesis](#website-state-is-kept-by-genesis)).
+- **Keyed feeds.** Open one store per entity the screen shows, such as `feedStore(context, FEEDS.thread, { key: postId, scheduler })`. Close the stores of entities the person has left behind, and keep a small least-recently-used set open so Back is instant.
+
+## Entities
+
+Several feeds often show the same thing: a post in the timeline, in a thread and on a profile. Keep one object per id in an entity table, `createEntities({ id, max? })` from `@nirvanacp/sdk/data`.
+
+- `intern(entity)` returns the table's object when the entity's JSON is unchanged, else stores and returns `entity`. Every list that shows the post then holds one object, and a memoized row skips.
+- `get(id)` returns the entity or `null`; `size` counts them.
+- The table keeps `max` entities, by default `ENTITIES_KEPT_MAX` (3000), and drops the least recently interned past that.
+- Intern in a derived store over the same scheduler, so it runs once per flush:
+
+```ts
+const posts = createEntities<Post>({ id: post => post.id });
+const timeline = derived(scheduler, () => timelineFeed.getSnapshot().items.map(post => posts.intern(post)), sameItems);
+```
+
+`createEntities` is the data layer's own table. `genesis.entities` and `useEntity` are a different store: they hold records of watches opened with an `entity` option so a screen can draw a seed before its page answers ([navigation](navigation.md#opening-a-screen)).
+
+### Overlays
+
+The entity table is also where a write shows at once. Keep an overlay per id, in the data layer beside the table, over the stored record; the write queue sets and settles it ([interactions](interactions.md#writes)).
+
+- A write sets the overlay at once (`liked: true`). Every row that shows the record draws it, with counts moved by one from the stored state.
+- A copy of the record that arrives while the write is in flight updates the stored record and keeps the overlay.
+- A failed write removes the overlay; the stored record never changed.
+- After the write, a fresh copy that agrees with the overlay replaces the stored record and drops the overlay.
+- Build a new object only for ids that have an overlay, so every other row keeps its identity.
 
 ## Website state is kept by Genesis
 
-Genesis keeps the last value of every watch while the applet runs, and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match.
+Genesis keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
 
-- An applet keeps at most 64 values and 8 MiB of them in memory, and 4 MiB of persisted values on the phone; past either, the least recently used go. A value over 256 KiB of JSON is followed but not kept, so size each feed's `max` well under it.
-- Persist the feeds of the first screen and of screens the person opens often. Leave persist off for private content the person would not expect to see before the site loads, such as messages.
+| Limit | Value |
+| --- | --- |
+| Values kept per applet, in memory | 64; past it the least recently used go |
+| Bytes of values kept per applet, in memory | 8 MiB of JSON; past it the least recently used go |
+| Bytes of persisted values per applet, on the phone | 4 MiB; past it the least recently used are deleted |
+| Largest value kept | 256 KiB of JSON; a larger value is followed but not kept, so size each feed's `max` well under it |
+| Age of a persisted value | 7 days |
+
+- Persist the feeds of the first screen and of screens the person opens often. Leave `persist` off for private content the person would not expect to see before the site loads, such as messages.
 - A value that read nothing never replaces a kept value with data, so a page that is still loading never blanks a cached list.
+- When the applet signs the user out or switches account, call `genesis.forgetCached()` (every context) or `genesis.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Genesis erases kept values itself when the user clears the website's data.
 
-When the applet signs the user out, or switches account, call `genesis.forgetCached()` (or `context.forget()` for one context) so the next account never sees the last one's data. Genesis erases kept values itself when the user clears the website's data.
+**Website sign-in.** By default every applet shares one website sign-in with the others: signing in to a site in one applet signs every applet in. The user can turn on a separate sign-in in Applet info; the applet then starts signed out in its own profile, and turning it off deletes that sign-in. Design every journey to work either way: never assume another applet is signed in, and handle `auth` on every page that needs an account.
 
 ## Document storage
 

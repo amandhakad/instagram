@@ -82,7 +82,7 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 | Scenario | Expected |
 | --- | --- |
 | Cold start, signed in | The start screen's kept data (with `persist`) or its skeleton from the first frame, then the content; no website frame |
-| Cold start, signed out | The site's sign-in at once, not a skeleton that waits out the deadline; Done leaves or returns as [presentation](presentation.md#the-switch-to-the-website) says |
+| Cold start, signed out | The site's sign-in at once, not a skeleton that waits out the deadline; Done leaves or returns as [navigation](navigation.md#the-switch-to-the-website) says |
 | Follow each core journey's links and redirects | Every page shows an applet screen, or is listed in the current spec as a website page on purpose |
 | Open a detail, profile or result | The destination's own screen and skeleton in the next frame; not the previous screen, and not the website |
 | Retry or a command with the network off | The control shows its ongoing state for at least 800 ms, then an error or toast |
@@ -90,7 +90,7 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 | A slow network (throttled or a weak signal) | Skeletons shimmer, progress bars appear after 250 ms, nothing reads as empty while loading |
 | Reduced motion on | No spinner, shimmer or progress animation runs, including pseudo-element ones |
 | Dark theme, 200% text, the narrowest width | Every changed screen and its skeleton stay readable, with nothing clipped or overlapping |
-| Idle for 10 s on the main screen | The device stays cool and scrolling stays smooth afterwards |
+| Idle for 30 s on the main screen | Idle cost within the [budget](performance.md#budgets); scrolling stays smooth afterwards |
 | A change the website makes on its own, such as a new message or a count | It appears on the applet screen within 2 s |
 | Play media, then browse the applet for a minute | It keeps playing, and the applet's player state follows each track |
 | Leave the applet for a minute, then return; and go Back to a screen seen before | The last data shows at once as stale, with no skeleton, then updates in place |
@@ -116,21 +116,13 @@ When neither V-live nor V-user is possible, report the writes as "not exercised 
 
 ## Performance
 
-Measure on a device only your task drives, against the site's official app on the same device where there is one. Record the screen at 60 fps and read the times frame by frame, together with the debug log. A cold open is: swipe the app from Recents, wait 30 s, tap its icon. Never clear the official app's data, and never tap a control that acts on the account; scroll with `adb shell input swipe`.
-
-| Measure | Must | Goal |
-| --- | --- | --- |
-| A response's records painted, from the end of the response | median at most 0.3 s | at most 0.2 s |
-| Cached rows visible on a cold open | no later than the official app | earlier |
-| The website visible over the applet in 20 cold opens | never | never |
-
-Take at least 10 runs per measure, report the median and the worst, and run the same method before and after a change so the numbers compare. Memory comes from `dumpsys meminfo` (summed PSS of the app's processes), scrolling from `dumpsys gfxinfo framestats` over scripted flings.
+Measure the [budgets](performance.md#budgets) as [performance](performance.md#measuring) describes, before and after any change that could affect speed, and report the median and the worst run.
 
 Then inspect every changed screen in light and dark, read-only. A screen is broken when any of these shows:
 
 - clipped or overlapping text;
 - an image or avatar missing where the official app shows one;
-- a control under the Genesis menu corner, or a tap target under 48 px;
+- a control under the Genesis menu corner, or a tap target under 48 dp;
 - a skeleton that stays over 5 s with data present;
 - a count or time that differs from the official app;
 - a theme color not applied;
@@ -158,20 +150,20 @@ Start from the evidence: what the screen shows, the route's status and error cod
 | `USER_ACTION_REQUIRED` | A user action or `allow` ran more than 3 seconds after the tap, after another user action, or outside a tap handler; call it first in the handler |
 | `FILE_UNAVAILABLE` | The picked file was released, expired after 30 minutes or the applet closed; pick it again, and never store file ids |
 | `RATE_LIMITED` | The applet sent more than `limits.inputBurst` inputs at once to one context; find the loop or automatic writes |
-| A tapped download, window, fullscreen or location request does nothing | The hidden page had no grant: call `allow` first in the tap handler, then a trusted click, as [website features](website-features.md) shows; the grant ends after 5 seconds or a navigation |
+| A tapped download, window, fullscreen or location request does nothing | The hidden page had no grant: call `allow` first in the tap handler, then a trusted click, as [interactions](interactions.md#user-actions-and-grants) shows; the grant ends after 5 seconds or a navigation |
 | The landing page shows as the website | The site redirected to a URL with no route; route every landing URL ([navigation](navigation.md#route-every-landing-url)) |
 | A signed-out start shows a skeleton for 15 seconds | The account reader returns `null` on that signed-out page; return `false` from it ([page modules](page-modules.md#when-a-value-reader-is-still-right)) |
-| Opening a detail shows the previous screen or the website first | The screen clicked the site's link instead of `navigate({ url })` ([presentation](presentation.md#opening-a-screen)) |
-| A skeleton does not shimmer | Another rule overrides the shimmer's `background` or `animation`; paint and animate from one class ([design](design.md#skeletons)) |
+| Opening a detail shows the previous screen or the website first | The screen clicked the site's link instead of `navigate({ url })` ([navigation](navigation.md#opening-a-screen)) |
+| A skeleton does not shimmer | Another rule overrides the shimmer's `background` or `animation`; paint and animate from one class ([native feel](native-feel.md#loaders-and-skeletons)) |
 | "(no subject)", "0" or "No results" flashes before content | A fallback rendered from an incomplete record; keep the skeleton until the feed is `ready` |
-| A skeleton flashes before cached rows on a cold start | The UI reported its first frame before the persisted copy arrived; wait up to 150 ms for it ([patterns](patterns.md#performance)) |
-| The website flashes on a slow page | The router used its default table; pass the applet's `decide` ([presentation](presentation.md#the-rule)) |
-| A tap shows nothing | No pressed state, or the work failed faster than a frame; add a pressed state and a minimum busy time ([motion](motion.md#feedback-after-an-action)) |
-| A tap shows its screen late | The screen swap costs long frames, or the handler awaits a command; `ScreenStack`, and nothing awaited before `navigate` ([motion](motion.md#the-screen-stack)) |
-| A detail opens as a skeleton although the list showed it | The destination reads only its own feed; seed it from the list's record ([navigation](navigation.md#reading-the-router-in-screens)) |
+| A skeleton flashes before cached rows on a cold start | The UI reported its first frame before the persisted copy arrived; wait up to 150 ms for it ([performance](performance.md#start-from-kept-data)) |
+| The website shows on a slow page | The router used its default rule; pass the applet's `decide` ([navigation](navigation.md#when-the-website-shows)) |
+| A tap shows nothing | No pressed state, or the work failed faster than a frame; add a pressed state and a minimum busy time ([native feel](native-feel.md#controls-and-feedback)) |
+| A tap shows its screen late | The screen swap costs long frames, or the handler awaits a command; `ScreenStack`, and nothing awaited before `navigate` ([performance](performance.md#common-regressions)) |
+| A detail opens as a skeleton although the list showed it | The destination reads only its own feed; seed it from the list's record ([navigation](navigation.md#opening-a-screen)) |
 | `PROTOCOL_MISMATCH`, `APPLET_INCOMPATIBLE`, "Needs update" | The applet was built for another SDK; rebuild with the current one |
 
-For timing and errors, turn on the applet's debug log in Genesis's applet info screen (Troubleshooting, Debug log), walk the journeys, then read it from the developer build with `adb -s <serial> exec-out run-as app.nirvana.genesis.dev cat files/logs/<applet-id>/log-0.jsonl` (`run-as app.nirvana.genesis` on a debug build). Each line is one event: `error` and `rejection` from the UI or a page, `frame.long` for frames that blocked input, `watch.first` with the time to a watch's first value, `screen.shown` with the time from a visit's start (a tap, Back or the website) to its screen's second frame, the phase it showed and `longMs`, the longest frame between the visit's start and that frame (a slow `screen.shown` with a small `longMs` waited on something, such as an awaited command; a large `longMs` is a frame the applet's rendering blocked), `screen.fresh` with the time to its first `fresh` or `empty` phase read from the page itself (not data a returned-to screen kept from an earlier visit, nor an empty list without `emptyWhen`), `input` with each input's duration, outcome (`done`, `failed` or `retry`) and tries, `service.result` with each service request's duration and status, `page.timing` once per website page 20 s after its agent starts with the page's own load timings (`responseEnd`, `domContentLoaded`, `load`), resource count and summed long-task time, `feed.trim` and `feed.parts` when a feed passed its record cap or was published in parts, `net.drop` when the agent refused a tapped body for size (one the engine refused leaves no line), and the applet's own `app.*` events from `genesis.debug`. Look for errors, long frames during taps and slow first values. In a Genesis runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data; run it before and after a change that could affect speed.
+For timing and errors, turn on the applet's debug log and read it as [the debug log](performance.md#the-debug-log) describes. Look for `error` and `rejection` lines, `frame.long` during taps and slow `watch.first` values.
 
 To look at the page itself, open the context's page on the developer build or a debug build of Genesis in Chrome's remote inspector (`chrome://inspect`), or in desktop Firefox's `about:debugging` when the applet runs on GeckoView. Verify a journey on the engine the user chose; a page module change that reads differently on the other engine is a bug in the module (see [Website engines](page-modules.md#website-engines)). Fix the owner, then rerun the journey that failed and the journeys next to it.
 

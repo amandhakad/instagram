@@ -34,34 +34,55 @@ npm install
 
 `npm install` installs the SDK, the tools and the template's other dependencies at the exact versions `create` wrote into `package.json`. From then on, run the tools as `npx let-applet` inside the applet.
 
-`--template react` is the default. `--template vanilla` writes the same applet in TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`. To use another framework, or a project you already have, add an `applet.json` whose `build` section names your build command and its output directory, as [frameworks](frameworks.md) describes.
+`--template react` is the default. `--template vanilla` writes the same applet in TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`. `--language javascript` writes either template with the types removed and no `tsconfig.json`. To use another framework, or a project you already have, add an `applet.json` whose `build` section names your build command and its output directory, as [frameworks](frameworks.md) describes.
 
 Name the directory after the applet, with a short product name such as `hn-bookmarks` rather than the website's domain: one applet can span several websites. `create` derives the applet id from the directory name unless you pass `--id`. The id keys the applet's stored data and services, so keep the directory and the id the same, and never rename an existing id. In a collection of applets, the directory sits in the collection's root.
 
-The scaffold contains:
+## Project layout
 
-| File | Purpose |
-| --- | --- |
-| `applet.json` | The manifest, schema 6: one context `primary` at the origin, the web UI, and a `build` section that names the UI entry and the page module |
-| `src/page.ts` | The page module: one persisted list feed `links`, published by `start` from each document |
-| `src/page/links.ts` | The feed's normalizer: a parsed document in, records out |
-| `src/shared/types.ts` | The feed names and record types the page module and the data layer share |
-| `src/data/index.ts` | The data layer: one feed store over `links` |
-| `src/data/presentation.ts` | `decide`: when the website shows instead of the applet |
-| `src/view/renderer.ts` | The renderer seam: the one input every UI takes |
-| `src/routes.ts` | The router's table: one route `home` at `/` to screen `home` |
-| `src/main.ts` | Connects, creates the router and the data layer, and calls the renderer |
-| `src/ui/`, `src/screens/home.tsx` (react) or `src/ui/app.ts` (vanilla) | The renderer and the `home` screen |
-| `src/theme.css` | Light and dark tokens, the space for the menu button, and pressed states that change only opacity |
-| `.specs/`, `.changelog/` | Applet records, already started; the current spec lists the compatibility values |
-| `let/` | This kit |
-| `AGENTS.md`, `README.md` | Pointers to the kit and the records |
+Lay out every applet this way. `create` writes the files marked in the last column; add the others as features need them.
 
-`src/page`, `src/shared` and `src/data` stay free of any UI framework; `check` fails when one of them imports one ([patterns](patterns.md#layout)).
+| Path | Holds | The scaffold writes |
+| --- | --- | --- |
+| `applet.json` | The manifest, schema 6: origins, contexts, capabilities, and a `build` section that names the UI entry and the page module | One context `primary` at the origin |
+| `src/main.ts` | Connects, creates the router with `decide`, creates the data layer, calls the renderer, and cleans up in `genesis.onRetired` | Yes |
+| `src/routes.ts` | The router's routes and overlay screens ([navigation](navigation.md#routes-in-code)) | One route `home` at `/` to screen `home` |
+| `src/page.ts` | `definePageModule`: feeds, value readers, commands and `start` ([page modules](page-modules.md)) | One persisted list feed `links`, published by `start` from each document |
+| `src/page/*.ts` | Normalizers and commands, one file per source or sort of page | `links.ts`, the feed's normalizer |
+| `src/shared/*.ts` | Feed names, record types and pure helpers the page module and the data layer share | `types.ts` |
+| `src/data/index.ts` | `createAppData`: the feed stores, derived stores and entity tables the screens read ([services and data](services-and-data.md#the-data-layer)) | One feed store over `links`, and `cachedOrAfter` |
+| `src/data/presentation.ts` | `decide`: when the website shows ([navigation](navigation.md#when-the-website-shows)) | Yes |
+| `src/data/actions.ts` | Writes: the queue, the overlays and the outcomes ([interactions](interactions.md#writes)) | No |
+| `src/view/renderer.ts` | The renderer seam: the one input every UI takes | Yes |
+| `src/ui/` | The renderer: the app shell, the data context, shared rows, skeletons, sheets | React: `app.tsx` and `data.ts` (`useData`); vanilla: `app.ts` |
+| `src/screens/*.tsx` | One file per screen | React: `home.tsx` |
+| `src/theme.css` | Tokens and base styles ([native feel](native-feel.md#tokens)) | Light and dark tokens, the space for the menu button, pressed states that change only opacity |
+| `backend/` | An optional remote service ([services and data](services-and-data.md#declaring-a-service)) | No |
+| `.specs/`, `.changelog/` | Applet records ([applet records](applet-records.md)) | Started; the current spec lists the compatibility values |
+| `let/`, `AGENTS.md`, `README.md` | This kit, and pointers to it and to the records | Yes |
+
+Keep `src/page`, `src/page.ts`, `src/shared` and `src/data` free of any UI framework, of `@nirvanacp/sdk/react` and of component files; `check` fails with `DATA_LAYER_INVALID` otherwise. The page module runs inside the website's page and is bundled apart from the UI; it shares types and pure helpers with the data layer through `src/shared`, never code with side effects. Extract a helper only after its second real use.
+
+**The renderer seam.** The data layer and the router are the applet; the renderer only draws them. `src/view/renderer.ts` names the one input every renderer takes:
+
+```ts
+import type { Genesis } from "@nirvanacp/sdk";
+import type { Router } from "@nirvanacp/sdk/router";
+import type { AppData } from "../data";
+
+export interface RendererInput {
+  genesis: Genesis;
+  router: Router;
+  data: AppData;
+}
+
+/** Draws the UI into `root` and calls `genesis.ready()` after its first frame; the returned function removes it. */
+export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
+```
+
+The React renderer puts `data` in a context that screens read with `useData()`, from the scaffold's `src/ui/data.ts`. Another framework replaces `src/ui` and `src/screens` and touches nothing else ([frameworks](frameworks.md#the-renderer-seam)).
 
 ## The first feed
-
-Website data reaches a screen on one path: the site's own responses or documents, the page module, a feed, a feed store, and the renderer. The applet never sends requests of its own to the site.
 
 The page module runs inside every website page the applet opens. Its `start` publishes feeds. The scaffold's site renders its links on the server, so the module reads each document once it is parsed, through a normalizer that turns the document into records keyed by address. A link's address can carry a session or form token in its query, and a feed never carries one out of the page, so the normalizer drops token-like query parameters and the fragment:
 
@@ -73,7 +94,7 @@ import { FEEDS } from "./shared/types";
 
 export default definePageModule({
   readers: {
-    // Genesis keeps the last copy and replays it at the next start.
+    // persist: Genesis keeps the last copy and replays it at the next start, so the screen opens with it.
     [FEEDS.links]: feed({ persist: true, max: 100 }),
   },
   start(page) {
@@ -84,12 +105,7 @@ export default definePageModule({
 
 Where a site loads its records with its own requests, as most apps do, the module copies those responses instead with `page.net.tap`, and parses them with the same kind of pure normalizer ([page modules](page-modules.md#responses-as-a-source)).
 
-The data layer opens a store over the feed, and the screen reads it:
-
-```ts
-// src/data/index.ts
-const links = feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler });
-```
+The data layer opens a store over the feed, `feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler })` in `src/data/index.ts` ([feed stores](services-and-data.md#feed-stores)), and the screen reads it:
 
 ```tsx
 // src/screens/home.tsx
@@ -103,6 +119,7 @@ export function Home() {
   }
   return (
     <ScrollMemory className="screen">
+      <h1>Links</h1>
       <ul className="links">
         {links.items.map((link, i) => <LinkRow key={links.keys[i]} link={link} open={open} />)}
       </ul>
@@ -111,7 +128,7 @@ export function Home() {
 }
 ```
 
-A real screen draws a skeleton shaped like its content only while the feed is `loading`, keeps showing items while it is `stale`, and renders a list over 50 rows with `VirtualList` ([presentation](presentation.md#loaders-and-skeletons), [SDK reference](sdk-reference.md#nirvanacpsdkreact)). [Page modules](page-modules.md) covers feeds, keys and limits.
+`LinkRow` is a `memo` row in the same file. The vanilla template draws the same snapshot in `src/ui/app.ts`. The scaffold's notices are placeholders: a real screen replaces them with a skeleton and the stale and error states of [native feel](native-feel.md#loaders-and-skeletons), and sizes its list and images as [performance](performance.md#lists-and-images) says.
 
 ## The first navigation
 
@@ -121,8 +138,9 @@ The scaffold opens a link with `navigate({ url })`, and the router decides what 
 
 1. Inspect the website and write the brief in `.specs/current.md` ([product scope](product-scope.md)).
 2. Declare origins and contexts in `applet.json` ([SDK reference](sdk-reference.md)), and the routes and screens in `src/routes.ts` ([navigation](navigation.md)).
-3. Find where the site's data comes from (its own responses or its documents), write the page module's feeds and normalizers ([page modules](page-modules.md)), the data layer's stores, and the screens that read them, with their loading, stale and error states ([patterns](patterns.md), [presentation](presentation.md)).
+3. Find where the site's data comes from (its own responses or its documents), and write the page module's feeds and normalizers ([page modules](page-modules.md)), the data layer's stores ([services and data](services-and-data.md#the-data-layer)), and the screens that read them, with their loading, stale and error states ([native feel](native-feel.md#screen-states)) and the rule for when the website shows ([navigation](navigation.md#when-the-website-shows)).
 4. Add commands for what the person does on the website, proved and confirmed by the site's response ([interactions](interactions.md#writes)), and storage or a service for applet data ([services and data](services-and-data.md)).
+5. Meet the speed budgets and measure them on the phone ([performance](performance.md)).
 
 Add the smallest set of dependencies and capabilities the requested features need. Do not reduce features to avoid a dependency.
 
@@ -137,17 +155,11 @@ npx let-applet dev status my-applet --device emulator-5554 --application app.nir
 
 `npm run check` and `npm run build` run `genesis-applet check .` and `genesis-applet build .`; `genesis-applet` is another name for `let-applet`. `--application` names the Genesis app to install into; without it, the device commands use `app.nirvana.genesis`, which is the release build, or a debug build made from Genesis source. Set `GENESIS_APPLICATION_ID=app.nirvana.genesis.dev` in your shell to leave it out.
 
-`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. `src/page`, `src/shared` and `src/data` must not import a UI framework or `@nirvanacp/sdk/react`. `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
+`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. It enforces the framework-free folders of the [project layout](#project-layout). `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
-`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`.
+`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`. Release builds install only the applets bundled into the APK and published releases that people add from GitHub ([publishing](publishing.md)).
 
 To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx let-applet dev cookies . --device <serial> --application app.nirvana.genesis.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Genesis menu.
-
-The release build of Genesis refuses development installs. It installs the applets bundled into the APK and published releases that people add from GitHub; see [publishing](publishing.md) for versions, tags and the CI workflows.
-
-## Hand off the kit
-
-`create` already put this kit in the applet's `let/` directory. `npx let-applet kit export --out <new-directory>` writes another copy: `AGENTS.md`, `README.md`, `factory/` and `kit.json` with the matching versions. Give a coding agent the path to `AGENTS.md`.
 
 ## Working in a workspace
 

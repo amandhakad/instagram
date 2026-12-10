@@ -4,7 +4,7 @@ This is the specification of the messages between a document and the Genesis hos
 
 `packages/let/src/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
 
-For how an applet uses page control through the SDK, read [page control](page-control.md). For the SDK's functions, read [the SDK reference](sdk-reference.md).
+For how an applet uses page control through the SDK, read [page modules](page-modules.md) and [interactions](interactions.md). For the SDK's functions, read [the SDK reference](sdk-reference.md).
 
 ## Transport
 
@@ -235,7 +235,7 @@ Events a context document receives:
 | `run` | `{ steps, until?, navigates?, deadlineMs? }` | `ActionResult` |
 | `invoke` | `{ command, args?, target? }` | The command's value, or an `ActionResult` |
 
-`options` are the input options: `timeoutMs` (how long to wait for the target to be actionable, default 0), `force` (skip the actionability check), `input` (`synthetic`, the default, or `trusted`) and `until` (evidence). [Page control](page-control.md) describes what each input does in the page.
+`options` are the input options: `timeoutMs` (how long to wait for the target to be actionable, default 0), `force` (skip the actionability check), `input` (`synthetic`, the default, or `trusted`) and `until` (evidence). [Interactions](interactions.md#input) describes what each input does in the page.
 
 ```json
 { "type": "request", "documentId": "d4", "requestId": 20, "method": "page.call", "params": { "context": "primary", "generation": 2, "op": "click", "args": { "target": { "record": { "watch": "stories", "key": "41234567" }, "css": ".votearrow" }, "timeoutMs": 2000, "until": { "target": { "record": { "watch": "stories", "key": "41234567" }, "css": ".votearrow" }, "state": "hidden" } }, "timeoutMs": 8000 } }
