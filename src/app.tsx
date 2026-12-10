@@ -1,21 +1,27 @@
 import { useEffect, useRef, type ComponentType } from "react";
-import { useGenesis, useRouter, useWatch } from "@nirvanacp/sdk/react";
+import { ScreenStack, useGenesis, useHold, useRouter, useStore } from "@nirvanacp/sdk/react";
 import { ORIGIN } from "./model";
 import { useForgetOnSignOut } from "./screen";
+import { CONTEXTS } from "./data/index";
+import { useData } from "./ui/data";
 import { Avatar, Icon, type IconName } from "./components/ui";
 import { ActivityScreen } from "./screens/activity";
 import { CommentsScreen } from "./screens/comments";
 import { ExploreScreen, KeywordScreen, SearchScreen } from "./screens/explore";
 import { FollowsScreen } from "./screens/follows";
 import { HomeScreen } from "./screens/home";
+import { MediaScreen } from "./screens/media";
 import { InboxScreen, ThreadScreen } from "./screens/messages";
 import { PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
 
 const SCREENS: Record<string, ComponentType> = {
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
-  post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen,
+  post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
 };
+
+/** The media viewer grows from the media the person tapped, over the screen it came from. */
+const PRESENTATIONS = { media: "viewer" } as const;
 
 type TabId = "home" | "reels" | "messages" | "search" | "profile";
 
@@ -35,10 +41,12 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
 type Me = { user: string; avatar: string | null };
 
 export function App() {
-  const { screen, active, state, select, navigate, viewWebsite, reload, status } = useRouter();
-  // The account comes from the navigation bar of the primary context's pages. It is forgotten
+  const { active, state, select, navigate, viewWebsite, reload, status } = useRouter();
+  const data = useData();
+  // The account comes from the session feed of the primary context (persisted). It is forgotten
   // once the session reports the person signed out, so Profile never opens the old account.
-  const me = useWatch<Me | null>("app:me", { reader: "me" }, { context: "primary", persist: true }).value;
+  const session = useStore(data.session).value;
+  const me: Me | null = session ? session : null;
   const known = useRef<Me | null>(null);
   if (status("primary").signedIn === false) known.current = null;
   else if (me) known.current = me;
@@ -48,6 +56,11 @@ export function App() {
   // cancels Done's own step back, so only the app's resume reloads.
   const genesis = useGenesis();
   useEffect(() => genesis.onResume(() => reload("primary")), [genesis, reload]);
+  // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
+  const running = useStore(data.actions.running);
+  useHold(running === CONTEXTS[0], { context: CONTEXTS[0], level: "running" });
+  useHold(running === CONTEXTS[1], { context: CONTEXTS[1], level: "running" });
+  useHold(running === CONTEXTS[2], { context: CONTEXTS[2], level: "running" });
 
   const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
   const lastPrimary = useRef<TabId>("home");
@@ -69,13 +82,14 @@ export function App() {
       if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary" });
     } else if (!own) select("primary");
-    else if (active === "primary" && path === own) document.querySelector(".screen")?.scrollTo({ top: 0, behavior: "smooth" });
+    else if (active === "primary" && path === own) document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
     else navigate({ url: `${ORIGIN}${own}`, context: "primary" });
   };
 
-  const Screen = screen ? SCREENS[screen.id] : undefined;
+  // The stack keeps the screens under the front one mounted and asleep, so a tap draws its
+  // destination at once and Back shows the screen as it was.
   return <div className="app">
-    <main className="content">{Screen && <Screen key={screen!.key} />}</main>
+    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
     <nav className="tabs" aria-label="Sections">
       {TABS.map(tab => {
         const here = tab.id === current;

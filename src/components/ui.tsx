@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
+import { ScrollMemory, useRouter } from "@nirvanacp/sdk/react";
+import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import type { ErrorBody } from "@nirvanacp/sdk";
 import { ORIGIN, type TextPart } from "../model";
 
@@ -139,4 +140,18 @@ export function TopBar({ title, children }: { title: ReactNode; children?: React
 
 export function InlineError({ children }: { children: ReactNode }) {
   return <p className="inline-error" role="alert">{children}</p>;
+}
+
+/**
+ * The scroller of a routed screen: pull to refresh reloads the screen's context, `aria-busy`
+ * while it loads, and the scroll position the router remembers per history entry.
+ */
+export function PageScroller({ busy, context, pull = true, className, children }: {
+  busy: boolean; context: string; pull?: boolean; className?: string; children: ReactNode;
+}) {
+  const state = usePullToRefresh(busy, context);
+  return <ScrollMemory className={className ? `screen ${className}` : "screen"} aria-busy={busy} {...(pull ? state.handlers : {})}>
+    {pull && <PullIndicator state={state} />}
+    {children}
+  </ScrollMemory>;
 }

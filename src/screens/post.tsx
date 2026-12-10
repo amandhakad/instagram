@@ -1,19 +1,30 @@
-import { ScrollMemory } from "@nirvanacp/sdk/react";
 import type { PostView } from "../model";
+import { FEEDS } from "../shared/feeds";
+import { postFromTile } from "../data/known";
 import { PostCard } from "../components/post";
-import { InlineError, LoadError, Skeleton, TopBar } from "../components/ui";
-import { onScreen, signedIn, usePageStatus, useScreenWatch } from "../screen";
+import { InlineError, LoadError, PageScroller, Skeleton, TopBar } from "../components/ui";
+import { useData, useFeed } from "../ui/data";
+import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
 
-/** One post or reel on its own page. */
+/**
+ * One post or reel on its own page. Until the page answers, the card seen in a feed, or the tile's
+ * picture from a grid, draws at once as a seed without live controls.
+ */
 export function PostScreen() {
-  const page = usePageStatus();
-  const post = useScreenWatch<PostView | null>("post", "post");
-  const here = onScreen(page, "post");
-  const shown = here ? post.value : null;
-  return <ScrollMemory className="screen" aria-busy={page.stale || page.status === "loading"}>
+  const { page, context, here, key } = useScreenPage("post");
+  const { known } = useData();
+  const post = useFeed<never, PostView>(FEEDS.post, key(FEEDS.post), context);
+  const code = here ? page.params.code ?? null : null;
+  const live = here ? post.value : null;
+  const tile = code ? known.tile(code) : null;
+  const seed = live ? null : code ? known.post(code) ?? (tile ? postFromTile(tile, page.params.user ?? null) : null) : null;
+  const shown = live ?? seed;
+  const view = viewOf(page, [dataOf(here, post)]);
+  const refresh = useRefresh(page, context);
+  return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={shown?.kind === "reel" ? "Reel" : "Post"} />
-    {page.status === "error" && shown && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
-    {shown ? <PostCard post={shown} actionable={signedIn(page) && !page.stale} focus />
-      : page.status === "error" ? <LoadError error={page.error} /> : <Skeleton label="Loading post" kind="posts" rows={1} />}
-  </ScrollMemory>;
+    {live && refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
+    {shown ? <PostCard post={shown} actionable={!!live && signedIn(page)} context={context} focus seed={!live} />
+      : view === "error" ? <LoadError error={page.error ?? post.error} /> : <Skeleton label="Loading post" kind="posts" rows={1} />}
+  </PageScroller>;
 }

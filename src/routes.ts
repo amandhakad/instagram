@@ -1,4 +1,3 @@
-import type { UrlGuard } from "@nirvanacp/sdk/page";
 import type { RouterRoute } from "@nirvanacp/sdk/react";
 import { RESERVED } from "./model";
 
@@ -48,18 +47,8 @@ export const ROUTES: RouterRoute[] = [
 /** Instagram's sign-in page. Instagram returns to the page that asked for it afterwards. */
 export const signInUrl = () => "/accounts/login/";
 
-const guards = new Map<string, UrlGuard[]>();
-
 /**
- * The URLs a screen's routes match, as watch guards: a screen's watches read only on its own
- * pages. One array per screen, so a watch keeps the same options across renders.
+ * Screens of the applet's own, opened over the context's page: the full-screen media viewer, which
+ * grows from the tapped picture and plays a video from Instagram's answer.
  */
-export function whenScreen(screen: string): UrlGuard[] {
-  let found = guards.get(screen);
-  if (!found) {
-    found = ROUTES.filter(route => !route.website && (route.screen ?? route.id) === screen)
-      .map(route => (route.query ? { pattern: route.pattern, query: route.query } : { pattern: route.pattern }));
-    guards.set(screen, found);
-  }
-  return found;
-}
+export const OVERLAY_SCREENS = ["media"];

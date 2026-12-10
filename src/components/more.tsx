@@ -1,28 +1,35 @@
-import { useState } from "react";
-import { useCommand, usePending } from "@nirvanacp/sdk/react";
-import { invoking } from "./post";
+import { useEffect, useRef } from "react";
+import { useLoadMore, useScreenActive } from "@nirvanacp/sdk/react";
 import { InlineError } from "./ui";
 
-/** What the last Show more found: the end of the list, Instagram's rate limit, or another failure. */
-type MoreNote = "end" | "limited" | "failed" | null;
+/** How far below the view the next page is asked for, so it is there before the person reaches it. */
+const AHEAD = "1200px 0px";
 
 /**
- * Asks Instagram for the next posts: the page module scrolls Instagram's page to its end. A page
- * whose last item stays put until the deadline has nothing more right now; a failure says so, and
- * Show more tries again.
+ * Loads the next page of a list as the person nears its end: the page module scrolls Instagram's
+ * page to its end, and Instagram's answer extends the feed. One call at a time, only while the
+ * screen is in front; a failure offers Try again, and the end of the list says so.
  */
-export function MoreButton({ stale, grid = false }: { stale: boolean; grid?: boolean }) {
-  const loadMore = useCommand<{ grid: boolean }>("loadMore");
-  const loading = usePending().some(input => invoking(input, "loadMore"));
-  const [note, setNote] = useState<MoreNote>(null);
-  const next = () => void loadMore({ grid }).then(result => setNote(
-    result.outcome === "observed" || result.outcome === "cancelled" ? null
-      : result.exhausted || result.outcome === "unknown" && result.code === "DEADLINE" ? "end"
-        : result.code === "RATE_LIMITED" ? "limited" : "failed"));
-  return <div className="more">
-    {note === "end" && <p className="muted" role="status">No more posts right now.</p>}
-    {note === "limited" && <InlineError>Instagram is limiting requests. Try again in a minute.</InlineError>}
-    {note === "failed" && <InlineError>Couldn't load more posts. Try again.</InlineError>}
-    <button type="button" className="secondary" disabled={loading || stale} onClick={next}>{loading ? "Loading…" : "Show more"}</button>
+export function LoadMore({ context, grid = false, after, complete = false, what = "posts" }: {
+  context: string; grid?: boolean; after: string | null; complete?: boolean; what?: string;
+}) {
+  const more = useLoadMore("loadMore", { context, args: { grid }, after, deadlineMs: 12_000 });
+  const front = useScreenActive();
+  const sentinel = useRef<HTMLDivElement>(null);
+  const { load, state } = more;
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !front || complete || after === null || state !== "idle") return;
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) load(); }, { rootMargin: AHEAD });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [after, complete, front, load, state]);
+  return <div ref={sentinel} className="more" aria-live="polite">
+    {state === "loading" && <span className="spinner" role="status" aria-label={`Loading more ${what}`} />}
+    {(state === "done" || complete) && <p className="muted">No more {what} right now.</p>}
+    {state === "failed" && <>
+      <InlineError>Couldn't load more {what}.</InlineError>
+      <button type="button" className="secondary" onClick={load}>Try again</button>
+    </>}
   </div>;
 }
