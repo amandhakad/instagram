@@ -54,3 +54,20 @@ export const signInUrl = () => "/accounts/login/";
  * grows from the tapped picture and plays a video from Instagram's answer, and the applet's Settings.
  */
 export const OVERLAY_SCREENS = ["media", "settings"];
+
+/** The tab bar's tabs. */
+export type TabId = "home" | "reels" | "messages" | "search" | "profile";
+
+/**
+ * The tab a page of the primary context belongs to, or null for one of no tab (a post, another
+ * account). The website view can take the primary context anywhere, such as the inbox from Reels'
+ * own tab bar, and the tab bar then marks the screen it shows, not the last tab chosen.
+ */
+export function primaryTabOf(path: string, user: string | null): TabId | null {
+  if (path === "/") return "home";
+  if (user && path.toLowerCase().startsWith(`/${user.toLowerCase()}/`)) return "profile";
+  if (path.startsWith("/direct/")) return "messages";
+  if (path.startsWith("/explore/")) return "search";
+  if (path.startsWith("/reels/")) return "reels";
+  return null;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useGenesis, useHold, useRouter, useRouterActions, useStore } from "@nirvanacp/sdk/react";
 import { ORIGIN } from "./model";
+import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";
 import { CONTEXTS } from "./data/index";
 import { useData } from "./ui/data";
@@ -26,7 +27,6 @@ const SCREENS: Record<string, ComponentType> = {
 /** The media viewer grows from the media the person tapped, over the screen it came from. */
 const PRESENTATIONS = { media: "viewer" } as const;
 
-type TabId = "home" | "reels" | "messages" | "search" | "profile";
 
 /**
  * The tabs, as in the wireframes: Home, Reels, Messages in the middle, Search and Profile. Search
@@ -84,9 +84,9 @@ function Tabs() {
 
   const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
   const lastPrimary = useRef<TabId>("home");
-  const primary: TabId | null = path === "/" ? "home"
-    : account && path.toLowerCase().startsWith(`/${account.user.toLowerCase()}/`) ? "profile" : null;
-  if (primary) lastPrimary.current = primary;
+  const primary = primaryTabOf(path, account?.user ?? null);
+  // Home or Profile is where Home returns to; another tab's page shown here only marks that tab.
+  if (primary === "home" || primary === "profile") lastPrimary.current = primary;
   const current: TabId = active === "explore" ? "search" : active === "direct" ? "messages" : primary ?? lastPrimary.current;
 
   // Search and Messages are contexts: selecting one returns to it, and reselecting it returns it to
