@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activityOf, collectMedia, commentsOf, compact, endpointOf, friendshipsOf, gridItemOf, parseBody, partsOf, peopleOf, postOf, profileIn,
-  searchOf, storiesOf, timeOf, writeOfGraphql, writeOfPath, writeOk,
+  activityOf, collectMedia, commentsOf, compact, endpointOf, friendshipsOf, gridItemOf, idAt, isCommentsRoot, mediaOfNode, parseBody, partsOf,
+  peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, timeOf, writeOfGraphql, writeOfPath, writeOk,
 } from "../src/page/normalize.ts";
 import { gridKey, homeKey, normQuery, pageKeys, peopleKey, watchId } from "../src/shared/feeds.ts";
 
@@ -173,11 +173,65 @@ test("writes are told from their URLs and GraphQL names", () => {
   assert.deepEqual(writeOfPath("/web/comments/310/add/"), { action: "comment", on: true, id: "310" });
   assert.equal(writeOfPath("/feed/timeline/"), null);
   assert.deepEqual(writeOfGraphql({ xdt_mark_media_like: {} }), { action: "like", on: true, id: null });
+  assert.deepEqual(writeOfGraphql({ xdt_mark_media_like: { media_id: "3100000000000000001" } }), { action: "like", on: true, id: "3100000000000000001" });
+  // Reads that share a write's words are no writes.
+  for (const read of ["xdt_api__v1__media__media_id__likers", "xdt_api__v1__friendships__show_many", "xdt_api__v1__feed__saved__posts", "xdt_create_friendship_suggestions"]) {
+    assert.equal(writeOfGraphql({ [read]: {} }), null, read);
+  }
   assert.deepEqual(writeOfGraphql({ xdt_unmark_media_like: {} }), { action: "like", on: false, id: null });
   assert.equal(writeOfGraphql({ xdt_api__v1__feed__timeline__connection: {} }), null);
   assert.equal(writeOk(200, { status: "ok" }), true);
   assert.equal(writeOk(200, { status: "fail" }), false);
   assert.equal(writeOk(429, null), false);
+});
+
+test("ids past 2^53 keep every digit", () => {
+  const parsed = parseBody('{"items":[{"pk":3100000000000000123,"user":{"pk":17841400000000001}},{"n":12}],"s":"x 1234567890123456789]"}');
+  assert.equal(parsed.items[0].pk, "3100000000000000123");
+  assert.equal(parsed.items[0].user.pk, "17841400000000001");
+  assert.equal(parsed.items[1].n, 12);
+  assert.equal(parsed.s, "x 1234567890123456789]");
+  // Streamed documents too.
+  assert.equal(parseBody('{"a":{"pk":3100000000000000123}}\n{"b":1}').a.pk, "3100000000000000123");
+  assert.equal(idAt({ pk: 3100000000000000000 }, "pk"), null);
+  assert.equal(idAt({ pk: 42 }, "pk"), "42");
+  assert.equal(idAt({ id: "3100000000000000123_1001" }, "id"), "3100000000000000123");
+  const post = postOf(parseBody(JSON.stringify(photo("ABCDE12345")).replace('"pk":"3100000000000000001","id":"3100000000000000001_1001"', '"pk":3100000000000000123')));
+  assert.equal(post.id, "3100000000000000123");
+});
+
+test("legacy profile media nodes read as posts and fill the profile grid", () => {
+  const node = {
+    shortcode: "LEGAC12345", owner: { id: "1001", username: "test.author" }, display_url: `${CDN}/l.jpg`, is_video: false,
+    dimensions: { width: 1080, height: 1080 }, edge_liked_by: { count: 7 }, edge_media_to_comment: { count: 2 },
+    edge_media_to_caption: { edges: [{ node: { text: "Hello" } }] }, taken_at_timestamp: NOW / 1000 - 60,
+  };
+  const media = mediaOfNode(node);
+  assert.equal(media.code, "LEGAC12345");
+  assert.equal(media.like_count, 7);
+  const answer = { data: { user: { id: "1001", username: "test.author", edge_owner_to_timeline_media: { edges: [{ node }], page_info: { has_next_page: false } } } } };
+  const found = profileMedia(answer);
+  assert.equal(found.items.length, 1);
+  assert.equal(found.more, false);
+  assert.equal(gridItemOf(found.items[0])?.code, "LEGAC12345");
+});
+
+test("own is known by the user id, and replies are no comments page", () => {
+  const answer = { data: { user: { id: "1001", username: "test.author", edge_followed_by: { count: 1 }, edge_follow: { count: 1 } } } };
+  assert.equal(profileIn(answer, null, "1001")?.follow, null);
+  const rings = storiesOf({ tray: [{ user: owner("test.author"), latest_reel_media: 2, seen: 1 }] }, null, "1001");
+  assert.equal(rings[0].own, true);
+  assert.equal(isCommentsRoot("xdt_api__v1__media__media_id__comments__connection"), true);
+  assert.equal(isCommentsRoot("xdt_api__v1__media__media_id__comments__parent_comment_id__child_comments__connection"), false);
+  assert.equal(isCommentsRoot("xdt_api__v1__web__comments__media_id__add"), false);
+});
+
+test("an activity row without a pk keeps its id between answers", () => {
+  const story = (extra = {}) => ({ story_type: 101, args: { text: "test.friend liked your photo.", profile_name: "test.friend", profile_id: "1002", timestamp: NOW / 1000 - 60 }, ...extra });
+  const first = activityOf({ new_stories: [story()] }, NOW);
+  const second = activityOf({ new_stories: [story(), story({ args: { text: "test.other liked your photo.", profile_name: "test.other", profile_id: "1003", timestamp: NOW / 1000 - 30 } })] }, NOW);
+  assert.equal(first[0].id, second.find(row => row.parts.some(part => part.text?.includes("test.friend")))?.id ?? second[0].id);
+  assert.notEqual(second[0].id, second[1].id);
 });
 
 test("counts, times and text parts", () => {

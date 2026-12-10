@@ -103,14 +103,16 @@ test("a comment never lands in the box of the post shown before", () => {
   assert.match(steps.steps[0].target.css, /data-genesis-act/);
 });
 
-test("an answer without an id goes to a write only when it is the one waiting", () => {
+test("an answer without an id confirms no write", () => {
   const writes = [
     { token: "a", action: "like", on: true, id: "1", since: 0, result: null },
     { token: "b", action: "like", on: true, id: "2", since: 0, result: null },
   ];
   assert.equal(answerOf(writes, "like", true, null), null);
   assert.equal(answerOf(writes, "like", true, "2").token, "b");
-  assert.equal(answerOf(writes.slice(0, 1), "like", true, null).token, "a");
+  assert.equal(answerOf(writes.slice(0, 1), "like", true, null), null);
+  const unnamed = [{ token: "c", action: "like", on: true, id: null, since: 0, result: null }];
+  assert.equal(answerOf(unnamed, "like", true, "9").token, "c");
   assert.equal(answerOf(writes, "save", true, "1"), null);
   resetExpected();
   assert.equal(resultOf("missing"), null);

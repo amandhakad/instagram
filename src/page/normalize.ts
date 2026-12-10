@@ -6,6 +6,7 @@
  * a device are marked "unconfirmed" in `.specs/current.md`; an unknown shape yields nothing, and
  * the page's DOM stays the source for that page.
  */
+import { hash } from "../shared/feeds.ts";
 import {
   ORIGIN, imageUrl, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
@@ -21,6 +22,20 @@ const stringAt = (value: unknown, key: string): string | null => {
   const found = isObject(value) ? value[key] : undefined;
   return typeof found === "string" ? found : typeof found === "number" ? String(found) : null;
 };
+/**
+ * An Instagram id (a media `pk`, a user `pk`, a comment `pk`) as a string of digits. Numbers above
+ * `Number.MAX_SAFE_INTEGER` lost digits in `JSON.parse` and are no id: `parseBody` quotes such
+ * numbers before parsing, so they arrive as strings. A `<media>_<owner>` id gives its media part.
+ */
+export function idAt(value: unknown, ...keys: string[]): string | null {
+  if (!isObject(value)) return null;
+  for (const key of keys) {
+    const found = value[key];
+    if (typeof found === "string" && /^\d{1,30}(_\d{1,30})?$/.test(found)) return found.split("_")[0]!;
+    if (typeof found === "number" && Number.isSafeInteger(found) && found > 0) return String(found);
+  }
+  return null;
+}
 const numberAt = (value: unknown, key: string): number | null => {
   const found = isObject(value) ? value[key] : undefined;
   return typeof found === "number" && Number.isFinite(found) ? found : null;
@@ -55,17 +70,36 @@ export function endpointOf(href: string): Endpoint | null {
 export function parseBody(body: string): unknown {
   const trimmed = body.replace(/^for \(;;\);/, "").trim();
   if (!trimmed) return null;
-  try { return JSON.parse(trimmed); } catch { /* several documents */ }
+  const whole = parseExact(trimmed);
+  if (whole !== undefined) return whole;
   let merged: Json | null = null;
   for (const line of trimmed.split(/\n+/)) {
-    let doc: unknown;
-    try { doc = JSON.parse(line); } catch { continue; }
+    const doc = parseExact(line);
+    if (doc === undefined) continue;
     if (!isObject(doc)) continue;
     if (!merged) { merged = doc; continue; }
     const data = objectAt(doc, "data");
     if (data) merged.data = { ...(objectAt(merged, "data") ?? {}), ...data };
   }
   return merged;
+}
+
+/** Integers in value position that JSON numbers cannot hold exactly. */
+const BIG = /([:,[]\s*)(-?\d{16,})(?=\s*[,}\]])/g;
+
+/**
+ * `JSON.parse` that keeps 16-digit and longer ids exact: such an integer past
+ * `Number.MAX_SAFE_INTEGER` is quoted first. A match inside a string would break the JSON, so a
+ * text that then fails to parse is parsed as it came. Undefined when it is no JSON.
+ */
+function parseExact(text: string): unknown {
+  if (BIG.test(text)) {
+    BIG.lastIndex = 0;
+    const quoted = text.replace(BIG, (whole, lead: string, digits: string) => (Number.isSafeInteger(Number(digits)) ? whole : `${lead}"${digits}"`));
+    try { return JSON.parse(quoted); } catch { /* as it came, below */ }
+  }
+  BIG.lastIndex = 0;
+  try { return JSON.parse(text); } catch { return undefined; }
 }
 
 /** The top-level keys of a GraphQL answer's `data`, by which the page module tells the query. */
@@ -185,10 +219,48 @@ export function slideOf(media: unknown): MediaItem | null {
   };
 }
 
+const countOf = (value: unknown, ...keys: string[]): number | null => {
+  for (const key of keys) {
+    const found = numberAt(objectAt(value, key), "count");
+    if (found !== null) return found;
+  }
+  return null;
+};
+
+/**
+ * A media node of the older GraphQL shape (`edge_owner_to_timeline_media` of `web_profile_info`):
+ * `shortcode`, `owner`, `display_url` and `edge_…` counts, in the v1 shape the normalizers read.
+ */
+function fromLegacy(node: Json): Json {
+  const caption = stringAt(objectAt(arrayAt(objectAt(node, "edge_media_to_caption"), "edges")[0], "node"), "text");
+  const children = arrayAt(objectAt(node, "edge_sidecar_to_children"), "edges").map(edge => objectAt(edge, "node")).filter(isObject);
+  const media = (item: Json): Json => ({
+    ...item,
+    media_type: boolAt(item, "is_video") ? 2 : 1,
+    original_width: numberAt(objectAt(item, "dimensions"), "width"),
+    original_height: numberAt(objectAt(item, "dimensions"), "height"),
+  });
+  return {
+    ...media(node),
+    code: node.shortcode,
+    user: objectAt(node, "owner"),
+    media_type: children.length ? 8 : boolAt(node, "is_video") ? 2 : 1,
+    carousel_media: children.map(media),
+    like_count: countOf(node, "edge_media_preview_like", "edge_liked_by"),
+    comment_count: countOf(node, "edge_media_to_comment", "edge_media_preview_comment"),
+    caption: caption ? { text: caption } : null,
+    taken_at: numberAt(node, "taken_at_timestamp"),
+    play_count: numberAt(node, "video_view_count"),
+    has_liked: boolAt(node, "viewer_has_liked"),
+    has_viewer_saved: boolAt(node, "viewer_has_saved"),
+  };
+}
+
 /** The media object of a feed node: a timeline node wraps it as `media`, a saved item likewise. */
 export function mediaOfNode(node: unknown): Json | null {
   if (!isObject(node)) return null;
   if (validCode(node.code) && (isObject(node.user) || isObject(node.owner))) return node;
+  if (node.code === undefined && validCode(node.shortcode) && isObject(node.owner)) return fromLegacy(node);
   for (const key of ["media", "media_or_ad"]) {
     const inner = objectAt(node, key);
     if (inner && validCode(inner.code)) return inner;
@@ -221,7 +293,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const comments = numberAt(media, "comment_count");
   const taken = numberAt(media, "taken_at") ?? numberAt(media, "taken_at_timestamp");
   return {
-    id: stringAt(media, "pk") ?? stringAt(media, "id")?.split("_")[0] ?? null,
+    id: idAt(media, "id", "pk_id", "strong_id__", "pk"),
     media: own.slice(0, 20),
     code,
     url: `${ORIGIN}/${kind === "reel" ? "reel" : "p"}/${code}/`,
@@ -294,7 +366,7 @@ export function collectMedia(json: unknown, max = 300): Json[] {
 // ---- Stories ----------------------------------------------------------------------------------
 
 /** The story tray (`reels_tray`), in Instagram's order. */
-export function storiesOf(json: unknown, me: string | null): StoryRing[] {
+export function storiesOf(json: unknown, me: string | null, meId: string | null = null): StoryRing[] {
   const tray = arrayAt(json, "tray").length ? arrayAt(json, "tray") : arrayAt(objectAt(graphqlRoots(json), "xdt_api__v1__feed__reels_tray"), "tray");
   const rings: StoryRing[] = [];
   for (const reel of tray) {
@@ -308,7 +380,7 @@ export function storiesOf(json: unknown, me: string | null): StoryRing[] {
       user,
       avatar: imageUrl(stringAt(owner, "profile_pic_url")),
       seen,
-      own: me !== null && user.toLowerCase() === me.toLowerCase(),
+      own: (meId !== null && idAt(owner, "pk", "id") === meId) || (me !== null && user.toLowerCase() === me.toLowerCase()),
       label: `Story by ${user}, ${seen ? "seen" : "not seen"}`,
     });
   }
@@ -320,7 +392,7 @@ export function storiesOf(json: unknown, me: string | null): StoryRing[] {
 export function commentOf(raw: unknown, now = Date.now()): CommentView | null {
   const owner = objectAt(raw, "user") ?? objectAt(raw, "owner");
   const user = stringAt(owner, "username");
-  const id = stringAt(raw, "pk") ?? stringAt(raw, "id");
+  const id = idAt(raw, "pk", "id");
   if (!validUser(user) || !id) return null;
   const likes = numberAt(raw, "comment_like_count") ?? numberAt(objectAt(raw, "edge_liked_by"), "count");
   const replies = numberAt(raw, "child_comment_count");
@@ -337,21 +409,24 @@ export function commentOf(raw: unknown, now = Date.now()): CommentView | null {
   };
 }
 
+/** A GraphQL root of a post's top-level comments; replies (`child_comments`) are not. */
+export const isCommentsRoot = (name: string) => /comments/.test(name) && !/child|repl/.test(name) && !isWriteRoot(name);
+
 /** The comments of a v1 answer (`comments`) or a GraphQL comments connection. */
 export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null } {
   const roots = graphqlRoots(json);
-  const connection = Object.keys(roots).find(key => /comments/.test(key) && isObject(roots[key]));
+  const connection = Object.keys(roots).find(key => isCommentsRoot(key) && isObject(roots[key]));
   const raw = connection ? nodesOf(roots[connection]) : arrayAt(json, "comments");
   const page = connection ? roots[connection] : json;
   const comments = raw.map(comment => commentOf(comment, now)).filter((comment): comment is CommentView => comment !== null);
-  const mediaId = stringAt(raw[0], "media_id") ?? stringAt(page, "media_id") ?? null;
+  const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id");
   return { comments, more: hasMore(page), mediaId };
 }
 
 // ---- Profiles ---------------------------------------------------------------------------------
 
 /** A user object of `web_profile_info` or of the newer profile query, as a profile header. */
-export function profileOf(raw: unknown, me: string | null): ProfileHeader | null {
+export function profileOf(raw: unknown, me: string | null, meId: string | null = null): ProfileHeader | null {
   const user = stringAt(raw, "username");
   if (!validUser(user)) return null;
   const count = (graph: string, flat: string) => numberAt(objectAt(raw, graph), "count") ?? numberAt(raw, flat);
@@ -359,7 +434,8 @@ export function profileOf(raw: unknown, me: string | null): ProfileHeader | null
   const following = boolAt(raw, "followed_by_viewer") || boolAt(friendship, "following");
   const requested = boolAt(raw, "requested_by_viewer") || boolAt(friendship, "outgoing_request");
   const followsMe = boolAt(raw, "follows_viewer") || boolAt(friendship, "followed_by");
-  const own = me !== null && user.toLowerCase() === me.toLowerCase();
+  const id = idAt(raw, "id", "pk");
+  const own = (meId !== null && id === meId) || (me !== null && user.toLowerCase() === me.toLowerCase());
   const links = arrayAt(raw, "bio_links")
     .map(link => ({ text: text(stringAt(link, "title") || stringAt(link, "url"), 80), url: safeLink(stringAt(link, "url")) }))
     .filter((link): link is { text: string; url: string } => link.url !== null);
@@ -367,7 +443,7 @@ export function profileOf(raw: unknown, me: string | null): ProfileHeader | null
   if (!links.length && external) links.push({ text: external.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, ""), url: external });
   const mutual = numberAt(objectAt(raw, "edge_mutual_followed_by"), "count");
   return {
-    id: stringAt(raw, "id") ?? stringAt(raw, "pk"),
+    id,
     user,
     avatar: imageUrl(stringAt(objectAt(raw, "hd_profile_pic_url_info"), "url") ?? stringAt(raw, "profile_pic_url_hd") ?? stringAt(raw, "profile_pic_url")),
     verified: boolAt(raw, "is_verified"),
@@ -386,12 +462,19 @@ export function profileOf(raw: unknown, me: string | null): ProfileHeader | null
 }
 
 /** A profile in any answer that carries one: `data.user` (both REST and GraphQL). */
-export function profileIn(json: unknown, me: string | null): ProfileHeader | null {
+export function profileIn(json: unknown, me: string | null, meId: string | null = null): ProfileHeader | null {
   const data = objectAt(json, "data") ?? (isObject(json) ? json : null);
   const user = objectAt(data, "user");
   // A profile has counts; other answers carry `user` objects too (a viewer, a media owner).
   if (!user || !(objectAt(user, "edge_followed_by") || numberAt(user, "follower_count") !== null)) return null;
-  return profileOf(user, me);
+  return profileOf(user, me, meId);
+}
+
+/** The first page of a profile's posts that its `web_profile_info` answer carries, and whether more follow. */
+export function profileMedia(json: unknown): { items: unknown[]; more: boolean | null } {
+  const data = objectAt(json, "data") ?? (isObject(json) ? json : null);
+  const media = objectAt(objectAt(data, "user"), "edge_owner_to_timeline_media");
+  return { items: nodesOf(media), more: hasMore(media) };
 }
 
 // ---- People -----------------------------------------------------------------------------------
@@ -406,7 +489,7 @@ export function personOf(raw: unknown, status: Friendship | null, me: string | n
   const friendship = status ?? (objectAt(inner, "friendship_status") ? friendshipOf(objectAt(inner, "friendship_status")) : null);
   const own = me !== null && user.toLowerCase() === me.toLowerCase();
   return {
-    id: stringAt(inner, "pk") ?? stringAt(inner, "id"),
+    id: idAt(inner, "pk", "id"),
     user,
     url: `${ORIGIN}/${user}/`,
     avatar: imageUrl(stringAt(inner, "profile_pic_url")),
@@ -470,7 +553,8 @@ export function activityOf(json: unknown, now = Date.now()): ActivityRow[] {
     const media = arrayAt(args, "media")[0];
     const code = stringAt(media, "shortcode");
     const follow = objectAt(args, "inline_follow");
-    const id = stringAt(story, "pk") ?? `${stringAt(story, "story_type") ?? ""}:${numberAt(args, "timestamp") ?? rows.length}`;
+    // Without a pk, the type, the actor and the time name the row, the same in every answer.
+    const id = stringAt(story, "pk") ?? `${stringAt(story, "story_type") ?? numberAt(story, "story_type") ?? ""}:${hash(`${stringAt(args, "profile_id") ?? user ?? ""}|${numberAt(args, "timestamp") ?? body}`)}`;
     const parts = partsOf(body, 600);
     // The leading username links to its profile, as the website's row does.
     if (validUser(user) && parts[0] && parts[0].text.startsWith(user) && !parts[0].href) {
@@ -522,14 +606,53 @@ export function writeOfPath(path: string): WriteAnswer | null {
   return null;
 }
 
-/** A GraphQL mutation answer by its `data` keys, such as `xdt_mark_media_like`; the id is unknown. */
+/**
+ * The GraphQL mutations the applet's writes can cause, by their exact `data` root field. Names
+ * not in this table are never writes: read connections such as a likers or followers list share
+ * words with them. Unconfirmed on a device (see `.specs/current.md`): a name Instagram uses that is
+ * missing here leaves the write's outcome unknown, never wrong.
+ */
+export const GRAPHQL_WRITES: Readonly<Record<string, Omit<WriteAnswer, "id">>> = {
+  xdt_mark_media_like: { action: "like", on: true },
+  xdt_mark_media_unlike: { action: "like", on: false },
+  xdt_unmark_media_like: { action: "like", on: false },
+  xdt_api__v1__media__media_id__like: { action: "like", on: true },
+  xdt_api__v1__media__media_id__unlike: { action: "like", on: false },
+  xdt_api__v1__web__likes__media_id__like: { action: "like", on: true },
+  xdt_api__v1__web__likes__media_id__unlike: { action: "like", on: false },
+  xdt_api__v1__web__save__media_id__save: { action: "save", on: true },
+  xdt_api__v1__web__save__media_id__unsave: { action: "save", on: false },
+  xdt_api__v1__media__media_id__save: { action: "save", on: true },
+  xdt_api__v1__media__media_id__unsave: { action: "save", on: false },
+  xdt_create_friendship: { action: "follow", on: true },
+  xdt_destroy_friendship: { action: "follow", on: false },
+  xdt_api__v1__friendships__create__target_user_id: { action: "follow", on: true },
+  xdt_api__v1__friendships__destroy__target_user_id: { action: "follow", on: false },
+  xdt_api__v1__web__comments__media_id__add: { action: "comment", on: true },
+  xdt_api__v1__media__media_id__comment: { action: "comment", on: true },
+};
+
+export const isWriteRoot = (name: string) => Object.hasOwn(GRAPHQL_WRITES, name);
+
+/** The id a write's answer names: the media's or the user's, in its root object; null when none. */
+function writeIdOf(root: unknown): string | null {
+  if (!isObject(root)) return null;
+  return idAt(root, "media_id", "target_user_id", "user_id")
+    ?? idAt(objectAt(root, "media"), "pk", "id")
+    ?? idAt(objectAt(root, "user"), "pk", "id")
+    ?? idAt(objectAt(root, "comment"), "media_id")
+    ?? idAt(root, "pk", "id");
+}
+
+/**
+ * A GraphQL mutation answer by its exact `data` root field (`GRAPHQL_WRITES`), with the media or
+ * user id its answer names. A write answer without an id is still a write (its data is no read),
+ * but it confirms no waiting write (`answerOf`).
+ */
 export function writeOfGraphql(roots: Json): WriteAnswer | null {
   for (const key of Object.keys(roots)) {
-    if (!/^xdt_.*(mark|unmark|create|destroy|follow|unfollow|like|unlike|save|unsave|add_comment|comment_add)/.test(key)) continue;
-    if (/feed|connection|timeline|comments__connection|info/.test(key)) continue;
-    const off = /unlike|unsave|unfollow|unmark|destroy|remove/.test(key);
-    const action = /comment/.test(key) ? "comment" : /save/.test(key) ? "save" : /follow|friendship/.test(key) ? "follow" : /like/.test(key) ? "like" : null;
-    if (action) return { action, on: action === "comment" ? true : !off, id: null };
+    const found = GRAPHQL_WRITES[key];
+    if (found && Object.hasOwn(GRAPHQL_WRITES, key)) return { ...found, id: writeIdOf(roots[key]) };
   }
   return null;
 }

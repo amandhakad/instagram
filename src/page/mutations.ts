@@ -3,9 +3,10 @@
  * write it started (`expect`) and its steps wait here for the answer that confirms it (`resultOf`).
  *
  * An answer that names an id (the v1 URLs name the media or the user) answers the oldest waiting
- * write of that action, direction and id. One that names none (a GraphQL mutation) answers a write
- * only when exactly one of that action and direction waits; with two or more it answers none, so a
- * late answer to one write is never given to another. Nothing here reads the DOM.
+ * write of that action, direction and id. One that names none answers no write: its outcome stays
+ * unknown rather than another write's answer, or a read's, being taken for it. A write started
+ * without an id is answered by a named answer only while it is the one waiting. Nothing here reads
+ * the DOM.
  */
 import type { Mutation } from "../shared/feeds.ts";
 
@@ -46,7 +47,8 @@ export function answerOf(writes: readonly Expected[], action: Mutation["action"]
     const unknown = waiting.filter(write => write.id === null);
     return unknown.length === 1 && waiting.length === 1 ? unknown[0] : null;
   }
-  return waiting.length === 1 ? waiting[0] : null;
+  // An answer that names no id confirms nothing: a read can share a write's words.
+  return null;
 }
 
 /** Files an answer: matches it to a waiting write and returns the record for the feed. */
