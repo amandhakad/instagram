@@ -104,3 +104,9 @@
 - Rationale: polling Instagram for counts would add traffic that a signed-in account's usage does not have, and keep a resting page busy; what the pages load anyway is enough while the applet runs.
 - Limits: notifications come only while Genesis runs the applet and its pages are not resting, there is no background check without a servelet holding Instagram's session; a count rise without a row says only how many; Direct's counts and rows depend on the badge markup and the inbox DOM, and the count answers' shapes are probes until checked on a device. The watcher holds up to two more watches in a context, so `FIXED_WATCHES` is 7.
 - Evidence and supersession: [detector](../src/alerts/detect.ts), [watcher](../src/alerts/watch.ts), [count readers](../src/page/badges.ts), [settings](../src/settings.ts), [Settings](../src/screens/settings.tsx), [tests](../test/alerts.test.mjs). Supersedes the "stores only the dry-run switch" part of Data authority.
+
+## decision-0016: The launcher icon is the site's mark full bleed, without the gradient
+
+- Date and origin: 2026-12-11. The developer found the ember gradient frame around every applet icon odd and asked for it to go.
+- Choice and rationale: `shell.icon` is [assets/icon.png](../assets/icon.png), 512 × 512 and opaque: Instagram's favicon tile filling the whole square, its own tile color (white) to the edges, the glyph at the same size relative to the tile as before. Genesis rounds and masks the icon itself, so the art carries no frame, corner or shadow of its own.
+- Evidence and supersession: [icon](../assets/icon.png). Supersedes decision-0013.
