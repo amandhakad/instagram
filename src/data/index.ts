@@ -1,7 +1,7 @@
 import type { Genesis } from "@nirvanacp/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "@nirvanacp/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
-import { FEEDS, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
+import { FEEDS, profileKey, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
 
@@ -11,15 +11,19 @@ export type { FeedSnapshot } from "@nirvanacp/sdk/data";
 export const CONTEXTS = ["primary", "explore", "direct"] as const;
 
 /**
- * Feeds whose watches persist, so the last copy shows at once on the next start: Home's For you,
- * the stories tray, profiles and their posts grids, in Home's context only. Direct messages and
- * every other list reload; the host bounds what persists.
+ * Feeds whose watches persist, so the last copy shows at once on the next start, in Home's context
+ * only: Home's For you and the stories tray (kept pending the product owner's acceptance, see
+ * `.specs/current.md`), and the profile and posts grid of the applet's own account or of an account
+ * an answer said is public. A private account's profile, activity, Direct and every other list
+ * reload and never reach the disk.
  */
-function persisted(context: string, name: string, key: string | undefined): boolean {
+export function persisted(context: string, name: string, key: string | undefined, publicUser: (user: string) => boolean): boolean {
   if (context !== "primary") return false;
   if (name === FEEDS.home) return key === "foryou";
-  if (name === FEEDS.grid) return key?.startsWith("posts:") === true;
-  return name === FEEDS.stories || name === FEEDS.profile;
+  if (name === FEEDS.stories) return true;
+  if (name === FEEDS.grid) return key?.startsWith("posts:") === true && publicUser(key.slice("posts:".length));
+  if (name === FEEDS.profile) return key !== undefined && publicUser(key);
+  return false;
 }
 
 /**
@@ -35,6 +39,48 @@ export const NO_FEED: FeedSnapshot<never, never> = Object.freeze({
 
 /** A store that never changes, for a screen without a page key. */
 export const EMPTY_STORE: Store<FeedSnapshot<never, never>> = { subscribe: () => () => {}, getSnapshot: () => NO_FEED };
+
+/** What a screen reads when every open store is held by a mounted screen and no watch is left. */
+export const FULL_FEED: FeedSnapshot<never, never> = Object.freeze({
+  ...NO_FEED, status: "error", error: { code: "QUOTA_EXCEEDED" as const, message: "Too many screens are open. Go back and try again." },
+});
+
+/** A store with the count of the screens subscribed to it, which the LRU never closes. */
+export interface HeldStore<R = unknown, V = unknown> extends FeedStore<R, V> {
+  readonly holders: number;
+}
+
+/** `store` counting its outside subscribers; the data layer's own subscription goes to `store`. */
+export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
+  let holders = 0;
+  return {
+    get watch() { return store.watch; },
+    get holders() { return holders; },
+    getSnapshot: () => store.getSnapshot(),
+    subscribe(listener) {
+      holders += 1;
+      const off = store.subscribe(listener);
+      let on = true;
+      return () => {
+        if (!on) return;
+        on = false;
+        holders -= 1;
+        off();
+      };
+    },
+    close: () => store.close(),
+  };
+}
+
+/**
+ * The store to close so that `open` keeps at most `max`: the least recently used one no screen
+ * holds. Undefined when none needs closing, null when every candidate is held.
+ */
+export function evictable(open: ReadonlyMap<string, { holders: number }>, max: number, keep: string): string | null | undefined {
+  if (open.size <= max) return undefined;
+  for (const [id, store] of open) if (id !== keep && store.holders === 0) return id;
+  return null;
+}
 
 /**
  * The data layer: stores with `subscribe` and `getSnapshot` and no UI framework, so any renderer
@@ -60,14 +106,23 @@ export interface AppData {
   close(): void;
 }
 
+const FULL_STORE: FeedStore<never, never> = {
+  subscribe: () => () => {},
+  getSnapshot: () => FULL_FEED,
+  close: () => {},
+  get watch(): never { throw new Error("No watch: too many screens are open"); },
+};
+
 export function createAppData(genesis: Genesis): AppData {
   const scheduler = createScheduler();
   // Each store holds one of its context's watches; past `watchesMax` Genesis refuses new ones.
   const openMax = Math.max(1, genesis.limits.watchesMax - FIXED_WATCHES);
-  const open = new Map<string, Map<string, FeedStore<any, any>>>();
+  const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
   const actions = createActions(genesis);
   const learning = new Map<string, () => void>();
+  /** Accounts whose profile answer said public, by profile key; memory only. */
+  const publicUsers = new Set<string>();
 
   // Posts, tiles and profiles the stores deliver fill the table of known ones.
   const learn = (id: string, name: string, store: FeedStore<any, any>) => {
@@ -75,7 +130,14 @@ export function createAppData(genesis: Genesis): AppData {
     const read = name === FEEDS.home ? () => known.learnPosts(snapshot().items as PostView[])
       : name === FEEDS.post ? () => { const post = snapshot().value as PostView | null; if (post) known.learnPosts([post]); }
       : name === FEEDS.grid ? () => known.learnTiles(snapshot().items as GridItem[])
-      : name === FEEDS.profile ? () => { const header = snapshot().value as ProfileHeader | null; if (header) known.learnProfile(header); }
+      : name === FEEDS.profile ? () => {
+        const header = snapshot().value as ProfileHeader | null;
+        if (!header) return;
+        known.learnProfile(header);
+        // Only an answer says public: the DOM cannot tell a followed private account from a public one.
+        if (header.private === false && header.id) publicUsers.add(profileKey(header.user));
+        else publicUsers.delete(profileKey(header.user));
+      }
       : name === FEEDS.people ? () => known.learnPeople(snapshot().items as PersonRow[])
       : name === FEEDS.search ? () => { const found = snapshot().value as SearchValue | null; if (found) known.learnPeople(found.people); }
       : null;
@@ -83,7 +145,7 @@ export function createAppData(genesis: Genesis): AppData {
     read();
     learning.set(id, store.subscribe(read));
   };
-  const shut = (id: string, store: FeedStore<any, any>) => {
+  const shut = (id: string, store: HeldStore<any, any>) => {
     learning.get(id)?.();
     learning.delete(id);
     store.close();
@@ -96,6 +158,7 @@ export function createAppData(genesis: Genesis): AppData {
   const session = feedStore<never, SessionValue>(genesis.context("primary"), FEEDS.session, { persist: true, scheduler });
   const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
   let account = nameOf(session.getSnapshot().value);
+  const isPublic = (user: string) => (typeof account === "string" && account === user) || publicUsers.has(user);
   let epoch = 0;
   const epochListeners = new Set<() => void>();
   const unwatchSession = session.subscribe(() => {
@@ -108,8 +171,10 @@ export function createAppData(genesis: Genesis): AppData {
     shutAll();
     known.clear();
     actions.clear();
-    // Drops the copies Genesis and the watches kept of the last account's pages, the persisted ones too.
-    for (const id of CONTEXTS) genesis.context(id).forget({ keepInputs: true });
+    publicUsers.clear();
+    // Drops the copies Genesis and the watches kept of the last account's pages, the persisted ones
+    // too; a write still pending was the last account's and settles as unknown.
+    for (const id of CONTEXTS) genesis.context(id).forget({ keepInputs: false });
     epoch += 1;
     for (const listener of epochListeners) listener();
   });
@@ -122,12 +187,14 @@ export function createAppData(genesis: Genesis): AppData {
       let store = stores.get(id);
       if (store) stores.delete(id);
       else {
-        store = feedStore<R, V>(genesis.context(context), name, { key, id, persist: persisted(context, name, key), scheduler });
+        // A screen under the stack still reads every held store: with no other free, refuse.
+        if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
+        store = held(feedStore<R, V>(genesis.context(context), name, { key, id, persist: persisted(context, name, key, isPublic), scheduler }));
         learn(id, name, store);
       }
       stores.set(id, store);
-      while (stores.size > openMax) {
-        const [oldest, closing] = stores.entries().next().value!;
+      for (let oldest = evictable(stores, openMax, id); oldest; oldest = evictable(stores, openMax, id)) {
+        const closing = stores.get(oldest)!;
         stores.delete(oldest);
         shut(oldest, closing);
       }

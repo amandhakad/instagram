@@ -26,7 +26,7 @@ export default definePageModule({
     [FEEDS.grid]: feed({ keyed: true, persist: true }),
     [FEEDS.people]: feed({ keyed: true }),
     [FEEDS.search]: feed({ shape: "value", keyed: true }),
-    [FEEDS.activity]: feed({ persist: true }),
+    [FEEDS.activity]: feed(),
     [FEEDS.threads]: feed(),
     [FEEDS.messages]: feed({ keyed: true }),
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
