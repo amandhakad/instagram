@@ -28,7 +28,7 @@ Set `shell.accent` in the manifest to the brand color, and give the applet a `sh
 
 ## Building screens
 
-Write semantic markup, in whichever UI framework the applet uses, from the records its watches return. The reference is a design input: do not copy its DOM or stylesheets, and never render its HTML. Show active states (voted, followed, saved) only when the page or the store confirmed them, or while a pending input requests them (see [interactions](interactions.md)). Unknown counts and missing images get a neutral fallback, not a zero.
+Write semantic markup, in whichever UI framework the applet uses, from the records its feed stores hold. The reference is a design input: do not copy its DOM or stylesheets, and never render its HTML. Show active states (liked, voted, followed, saved) from the site's data, or from the data layer's optimistic overlay while a write is pending (see [interactions](interactions.md#optimistic-display)). Unknown counts and missing images get a neutral fallback, not a zero.
 
 ## Accessibility
 

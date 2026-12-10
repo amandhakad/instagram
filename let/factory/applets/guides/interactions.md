@@ -6,9 +6,9 @@ A control in the UI performs a real action on the website, in the applet's own d
 
 | Action | Implement it as |
 | --- | --- |
-| A toggle the page exposes as a button or link (vote, follow, bookmark, like) | A page module command that sets the wanted state, run with `useCommand` |
+| A toggle the page exposes as a button or link (vote, follow, bookmark, like) | A write: a page module command that proves the target and sets the wanted state, driven by the data layer's queue ([Writes](#writes)) |
 | A search or filter that is a website URL | `navigate({ url })` to the results URL |
-| Loading the next page of a list | A command that clicks the site's "more" link or scrolls |
+| Loading the next page of a list | A command that clicks the site's "more" link or scrolls, so the site loads the next page and the tap copies it ([Loading more](#loading-more)) |
 | Sign-in, sign-up, password, payment, account settings, CAPTCHA or other challenge | The website: `requiresAccount` on the route, or View website from an explicit control |
 | Writing a post, comment or message | The website by default. When the user asks for a composer, rebuild it in the applet: its fields, attachments through `attachFiles`, and a click on the site's Post button with evidence ([recipe](website-features.md#post-with-photos-or-video)). |
 | Applet data (categories, notes, saved lists) | `useRecords` or the applet's service |
@@ -16,7 +16,7 @@ A control in the UI performs a real action on the website, in the applet's own d
 | Saving an image, video or file | `genesis.downloads.save` with the media URL, or `allow("download")` and a trusted click on the site's button ([recipe](website-features.md#save-an-image-or-video)) |
 | Sharing a post or page | `genesis.share` with the page's canonical URL ([recipe](website-features.md#share)) |
 | Opening a link in another app | `genesis.links.openExternal`, or `allow("handoff")` and a trusted click ([recipe](website-features.md#open-in-another-app)) |
-| Playing a video fullscreen | `allow("fullscreen")` and a trusted click on the site's player ([recipe](website-features.md#play-a-video-fullscreen)) |
+| Playing a video | With a file URL in the record, the applet's own player ([video in a feed](#video-in-a-feed)); otherwise `allow("fullscreen")` and a trusted click on the site's player ([recipe](website-features.md#play-a-video-fullscreen)) |
 | A "Sign in with ..." button on an applet screen | `allow("window")` and a trusted click; the window shows in a sheet over the applet ([recipe](website-features.md#sign-in-with-another-provider)) |
 | A website `confirm`, `alert`, `prompt` or leave question | Nothing: Genesis shows it over the applet ([Website dialogs](#website-dialogs)) |
 | Using the location | `allow("location")` and a trusted click on the site's control ([recipe](website-features.md#location)) |
@@ -62,6 +62,18 @@ Picking files, saving to Downloads, sharing, opening another app and turning not
 
 A website can ask with `confirm`, `alert`, `prompt` or a "leave this page?" question, often before it deletes, discards or leaves something. In a hidden context Genesis shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues. The applet renders nothing for it and never answers, suppresses or replaces a dialog in code ([website dialogs rule](rules.md#website-dialogs)). See [Website dialogs](sdk-reference.md#website-dialogs).
 
+## Writes
+
+A write changes the person's account. It runs as a page module command that clicks the website's own control, so the site sends its own request with its own tokens; the applet never sends one. The command proves the target, fails closed, offers a dry run and confirms by the site's tapped response, as [page modules](page-modules.md#writes) describes. The screen's side:
+
+- **Show it at once.** The tap sets an overlay in the data layer's entity table, and every row that shows the record draws the new state within a frame, with counts moved by one ([patterns](patterns.md#the-entity-table)). Animate the control the person touched.
+- **Queue it.** The data layer runs writes one at a time, in tap order. A second tap on the same control before its write starts replaces it.
+- **Settle it by the response.** `ok`: keep the overlay until a fresh copy of the record agrees. `failed`: roll the overlay back and say the action did not go through ("Couldn't like this post. Try again."). `unknown`: keep the overlay, roll nothing back, and offer to check on the website. Never retry on your own.
+- **Run it where the target is.** In the context whose page shows the target, or in a lazy context sent to the target's own page ([navigation](navigation.md#lazy-contexts)). The person never sees that context.
+- **Keep the screen usable.** Other rows, scrolling and navigation work while a write runs, and leaving the screen does not cancel it.
+
+Verify a write with a dry run before any real click, and on a throwaway account only ([verification](verification.md#writes)).
+
 ## Commands describe the desired state
 
 A command is a function in the page module. It receives the page as it is now and the caller's args, and returns one of three things: `{ satisfied: true }` when the page already shows the wanted state, the steps that get there with the evidence that they did, or a plain JSON value:
@@ -94,8 +106,10 @@ const result = await setVoted({ id: story.id, voted: !story.voted });
 if (result.outcome !== "observed") setNotice("The vote didn't go through. Try again.");
 ```
 
+This example shows a command's shape. A write on an account also proves its target by the site's ids, takes `dryRun`, and confirms by the site's tapped response rather than the markup ([Writes](#writes)); the data layer calls it, not the screen.
+
 - Name commands after the state they set (`setVoted`, `setFollowing`) and pass the wanted value, not "toggle". A repeated call then does nothing harmful, and `{ satisfied: true }` resolves at once as `observed` with `noop: true`.
-- Pass a `target` locator to have the page agent find an element first; the command receives it as `element`. A record locator, `record(watchId, key)`, finds the record's element again when the command runs. A record that is gone fails with `TARGET_NOT_FOUND`.
+- Pass the record's id in the args, and let the command find and prove the element in the page as it is when the command runs. Feed records have no element, so `record(watchId, key)` locators work only with DOM list watches.
 - Use the site's own controls, which carry the site's tokens. Never read tokens into records or build requests yourself.
 - Keep the function synchronous and free of side effects. A throw, a returned promise or invalid steps fail with `INVALID_STEPS` and the message, so throw with a sentence the screen can show.
 - A command that returns a JSON value answers `observed` with that `value`.
@@ -104,7 +118,7 @@ if (result.outcome !== "observed") setNotice("The vote didn't go through. Try ag
 
 ## Page operations
 
-Steps are page operations, written as `{ op, ...args }`. The same operations are methods of a context handle (`genesis.context(id).click(target)`), steps of `run`, and steps a command returns. Targets are locators: a CSS selector, a role and name, text, or a record of an open list watch, narrowed with `within`, `nth` or `frame`, as [page control](page-control.md) describes.
+Steps are page operations, written as `{ op, ...args }`. The same operations are methods of a context handle (`genesis.context(id).click(target)`), steps of `run`, and steps a command returns. Targets are locators: a CSS selector, a role and name, or text, narrowed with `within`, `nth` or `frame`, as [page control](page-control.md) describes.
 
 | Operation | Effect |
 | --- | --- |
@@ -169,21 +183,15 @@ Every input and command returns a promise that never rejects. Handle each outcom
 
 Identical pending calls share one promise, so a double tap runs once. `partial: true` with `completedSteps` says how far a multi-step input got.
 
-## Optimistic display with `usePending`
+## Optimistic display
 
-Show the requested state while the input runs, from `usePending`, and the page's state otherwise. An entry leaves the pending list when its result arrives, and by then the watches already show the page's state, so the control never flickers back. A command shows up as op `invoke` with its name in `args.command` and its own args in `args.args`:
+A write's requested state lives in one place: the data layer's overlay over the record ([Writes](#writes)). Every screen that shows the record reads it from there, so a like on the timeline shows on the thread too. The overlay is display state only: never write the requested value into a feed, applet storage or a servelet, and do not keep a second optimistic copy in component state that can disagree with it.
 
-```tsx
-const pending = usePending().find(input => input.op === "invoke" && input.args.command === "setVoted"
-  && (input.args.args as { id?: string } | undefined)?.id === story.id);
-const voted = pending ? (pending.args.args as { voted: boolean }).voted : story.voted;
-```
-
-The pending input is display state only. The data always comes from the watch, which Genesis keeps in its store; never write the requested value into a watch's records, applet storage or a servelet. Do not keep a separate optimistic copy in React state that can disagree with the page. Keep the rest of the screen usable while an input runs.
+For an input that is not a write, such as a navigating click, `usePending` lists inputs that have not settled; a command shows up as op `invoke` with its name in `args.command`.
 
 ## No retries
 
-Genesis never retries an input, and the applet should not either. A retry after `unknown` can vote twice or post twice. After `failed`, let the user try again with the control. Desired-state commands make the user's second tap safe: if the first one took effect, the second is `satisfied`.
+Genesis never retries an input, and the applet should not either. A retry after `unknown` can vote twice or post twice. The data layer's queue runs each write once. After `failed`, let the user try again with the control. Desired-state commands make the user's second tap safe: if the first one took effect, the second is `satisfied`.
 
 Inputs follow the user's pace: one tap, one write (see [User-paced writes](rules.md#user-paced-writes)). Each context takes `limits.inputBurst` input calls at once and then one more each `limits.inputRefillMs`; reads, watches, waits, scrolling, focus and hover are free. An input over the budget is `failed` with `RATE_LIMITED`, and nothing reached the page. Show it like any failure and let the user tap again; never queue or retry it on a timer.
 
@@ -200,14 +208,29 @@ function loadMore(doc: Document): CommandSteps {
 }
 ```
 
-A site with a "more" link loads the next page with a navigating click and `expect`. An infinite-scroll site scrolls to the end, with `until` comparing the last item, on a `virtualized` list reader. Disable the More control while the command is pending.
+A site with a "more" link loads the next page with a navigating click and `expect`. An infinite-scroll site scrolls to the end, so it requests the next page itself; the tap copies the response and the module publishes it with `replace: false`, which appends to the feed. Write `until` from the feed growing or the last item changing. Run it when the list's end comes near, once at a time, and stop when the feed is `complete`.
 
 ## Controls
 
-Every element that looks interactive does something: a menu icon opens a real menu, an image opens that image, a quoted post opens the quote, a username opens the profile. Do not invent destinations from appearance; use the URLs the page module read. Mark controls that open the website with the [website cue](defaults.md). Label icon buttons with what they do and their current state ("Upvote", "Remove upvote").
+Every element that looks interactive does something: a menu icon opens a real menu, an image opens that image, a quoted post opens the quote, a username opens the profile. Do not invent destinations from appearance; use the URLs the page module read. Mark controls that open the website with the [website cue](defaults.md). Label icon buttons with what they do and their current state ("Upvote", "Remove upvote"). The whole row opens its item: padding and gaps between controls are not dead zones.
 
-Pull to refresh and the Refresh control reload the current page with `useRouter().reload()`. The screen keeps showing the last copy, marked `stale`, until the new page is ready; show the outcome then. `reload(contextId)` reloads another context, for example an account context after the app resumes.
+Pull to refresh and the Refresh control reload the current page with `useRouter().reload()`, so the site fetches again and the tap copies its answer. The screen keeps showing the last copy, marked `stale`, until the module publishes; show the outcome then. `reload(contextId)` reloads another context, for example an account context after the app resumes.
+
+### Video in a feed
+
+The default for a row whose video record carries a file the applet can play:
+
+| Tap | Result |
+| --- | --- |
+| The play button, a round badge in the centre of the video with a 48 dp target | Plays in the row, muted, with a sound button |
+| Anywhere else on the video | Opens the full-screen player, an applet screen presented as `viewer` |
+| Anywhere else on the row, except its links and controls | Opens the item |
+
+- One video plays at a time. It pauses when less than half of it shows, when its screen is covered (`useScreenActive()`) and when the website shows, and does not resume by itself. Only looping clips without sound (GIFs) play by themselves.
+- A tap on a playing video opens the player at the same position; Back returns to the row, paused where the player stopped.
+- A video in a grid tile opens the player; a quoted card opens its item.
+- A video without a playable file opens its item at once, and the site's player starts from there ([website features](website-features.md#play-a-video-fullscreen)). A row never awaits the page to play.
 
 ## Interaction inventory
 
-List every control on each screen in `.specs/current.md`: what it does, where it happens (command, input, navigation, website or applet data), its pending, failure and unknown behavior, and whether it was exercised on the device. Opening a form proves the form opens; it does not prove submission.
+List every control on each screen in `.specs/current.md`: what it does, where it happens (write, command, input, navigation, website or applet data), its optimistic, failure and unknown behavior, and whether it was exercised on the device: with a dry run for writes on a real account, and for real only on a throwaway account. Opening a form proves the form opens; it does not prove submission.

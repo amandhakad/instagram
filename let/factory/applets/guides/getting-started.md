@@ -10,11 +10,11 @@ You do not need the Genesis repository, Rust or the Android build tools. The too
 
 The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
-**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `0.2.x` runs on Genesis `0.2.x`; `dev install` and `dev status` report a mismatch, and `check` reports a difference before you install. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
+**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `X.Y.*` runs on Genesis `X.Y.*`; `dev install` and `dev status` report a mismatch, and `check` reports a difference before you install. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
 
 ## Install the Genesis developer build
 
-Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it on your emulator or device:
+Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases) and install it on your emulator or device:
 
 ```sh
 adb -s <serial> install genesis-<version>-developer.apk
@@ -43,99 +43,86 @@ The scaffold contains:
 | File | Purpose |
 | --- | --- |
 | `applet.json` | The manifest, schema 6: one context `primary` at the origin, the web UI, and a `build` section that names the UI entry and the page module |
-| `src/page.ts` | The page module: one list reader `links` |
+| `src/page.ts` | The page module: one persisted list feed `links`, published by `start` from each document |
+| `src/page/links.ts` | The feed's normalizer: a parsed document in, records out |
+| `src/shared/types.ts` | The feed names and record types the page module and the data layer share |
+| `src/data/index.ts` | The data layer: one feed store over `links` |
+| `src/data/presentation.ts` | `decide`: when the website shows instead of the applet |
+| `src/view/renderer.ts` | The renderer seam: the one input every UI takes |
 | `src/routes.ts` | The router's table: one route `home` at `/` to screen `home` |
-| `src/main.tsx` (react) or `src/main.ts` (vanilla) | The UI: the router, the `home` screen with one watch, and one click |
-| `src/theme.css` | Light and dark tokens, the space for the menu button, pressed states that change only opacity, and a short cross-fade for the router's `viewTransitions` |
+| `src/main.ts` | Connects, creates the router and the data layer, and calls the renderer |
+| `src/ui/`, `src/screens/home.tsx` (react) or `src/ui/app.ts` (vanilla) | The renderer and the `home` screen |
+| `src/theme.css` | Light and dark tokens, the space for the menu button, and pressed states that change only opacity |
 | `.specs/`, `.changelog/` | Applet records, already started; the current spec lists the compatibility values |
 | `let/` | This kit |
 | `AGENTS.md`, `README.md` | Pointers to the kit and the records |
 
-## The first watch
+`src/page`, `src/shared` and `src/data` stay free of any UI framework; `check` fails when one of them imports one ([patterns](patterns.md#layout)).
 
-The page module runs inside every website page the applet opens. Its readers turn the page into JSON. The scaffold's reader lists the page's links, keyed by the URL and its occurrence, because a key must be unique in the list. A link's address can carry a session or form token in its query, and a reader never sends one out of the page, so the reader drops token-like query parameters and the fragment:
+## The first feed
+
+Website data reaches a screen on one path: the site's own responses or documents, the page module, a feed, a feed store, and the renderer. The applet never sends requests of its own to the site.
+
+The page module runs inside every website page the applet opens. Its `start` publishes feeds. The scaffold's site renders its links on the server, so the module reads each document once it is parsed, through a normalizer that turns the document into records keyed by address. A link's address can carry a session or form token in its query, and a feed never carries one out of the page, so the normalizer drops token-like query parameters and the fragment:
 
 ```ts
-import { definePageModule, list } from "@nirvanacp/sdk/page";
-
-export interface Link {
-  text: string;
-  url: string;
-}
-
-/** Query parameters that often carry a session or form token. */
-const SECRET = /auth|token|csrf|xsrf|sig|session|key|nonce/i;
-
-/** The link's address without its fragment and without token-like query parameters. */
-function linkUrl(link: Element): string {
-  const url = new URL((link as HTMLAnchorElement).href);
-  for (const name of [...url.searchParams.keys()]) if (SECRET.test(name)) url.searchParams.delete(name);
-  url.hash = "";
-  return url.href;
-}
-
-function linkKey(link: Element): string {
-  const url = linkUrl(link);
-  const same = [...link.ownerDocument.querySelectorAll("a[href]")].filter(other => linkUrl(other) === url);
-  return `${url}#${same.indexOf(link)}`;
-}
+// src/page.ts
+import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { readLinks } from "./page/links";
+import { FEEDS } from "./shared/types";
 
 export default definePageModule({
   readers: {
-    links: list<Link>({
-      root: "body",
-      items: "a[href]",
-      key: linkKey,
-      read: link => ({ text: link.textContent?.trim() ?? "", url: linkUrl(link) }),
-      extent: link => [link.closest("li, p")],
-    }),
+    // Genesis keeps the last copy and replays it at the next start.
+    [FEEDS.links]: feed({ persist: true, max: 100 }),
+  },
+  start(page) {
+    page.onDocument(doc => page.feed(FEEDS.links).publish(readLinks(doc), { complete: true }));
   },
 });
 ```
 
-The UI watches the reader. A watch reads the page once, then sends only the records that change. Its `when` guards limit it to the pages its screen shows:
+Where a site loads its records with its own requests, as most apps do, the module copies those responses instead with `page.net.tap`, and parses them with the same kind of pure normalizer ([page modules](page-modules.md#responses-as-a-source)).
+
+The data layer opens a store over the feed, and the screen reads it:
+
+```ts
+// src/data/index.ts
+const links = feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler });
+```
 
 ```tsx
-import { useWatch } from "@nirvanacp/sdk/react";
-import type { Link } from "./page";
-
-const HOME_PAGES = [{ pattern: "/" }];
-
-function Home() {
-  const links = useWatch<never, Link>("home:links", { reader: "links" }, { context: "primary", when: HOME_PAGES });
-  if (links.status === "error") return <p role="alert">This page couldn't be read.</p>;
-  if (links.status === "loading") return <p role="status">Loading…</p>;
-  return <ul>{links.order.map(key => <li key={key}>{links.records[key].text}</li>)}</ul>;
+// src/screens/home.tsx
+export function Home() {
+  const links = useStore(useData().links);
+  const { navigate } = useRouter();
+  const open = (url: string) => navigate({ url });
+  if (links.items.length === 0) {
+    if (links.status === "error") return <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>;
+    return <p role="status" className="notice">{links.status === "ready" ? "No links on this page." : "Loading…"}</p>;
+  }
+  return (
+    <ScrollMemory className="screen">
+      <ul className="links">
+        {links.items.map((link, i) => <LinkRow key={links.keys[i]} link={link} open={open} />)}
+      </ul>
+    </ScrollMemory>
+  );
 }
 ```
 
-A real screen renders from the watch's data state (`useWatchStatus` or `watchStatus`), shows a skeleton only while it is `loading`, and renders a list over 50 rows with `VirtualList` ([presentation](presentation.md#loaders-and-skeletons), [SDK reference](sdk-reference.md#letsdkreact)). [Page modules](page-modules.md) covers readers, keys and extents. [Page control](page-control.md) covers the read specifications a watch can take without a page module.
+A real screen draws a skeleton shaped like its content only while the feed is `loading`, keeps showing items while it is `stale`, and renders a list over 50 rows with `VirtualList` ([presentation](presentation.md#loaders-and-skeletons), [SDK reference](sdk-reference.md#nirvanacpsdkreact)). [Page modules](page-modules.md) covers feeds, keys and limits.
 
-## The first input
+## The first navigation
 
-An input acts on the website's own page. The scaffold clicks a link by its record, so the page agent finds the element again when the click runs:
-
-```tsx
-import { record } from "@nirvanacp/sdk";
-import { useGenesis, usePending } from "@nirvanacp/sdk/react";
-
-function LinkButton({ id, label }: { id: string; label: string }) {
-  const genesis = useGenesis();
-  const target = record("home:links", id);
-  const pending = usePending(target, "primary").length > 0;
-  const open = () => void genesis.context("primary").click(target, { navigates: true });
-  return <button type="button" disabled={pending} onClick={open}>{label}</button>;
-}
-```
-
-The click leaves the page, and the router decides what shows next: a URL with a route renders its screen, and any other URL shows the website itself. [Interactions](interactions.md) covers outcomes and commands, and [navigation](navigation.md) covers routes.
+The scaffold opens a link with `navigate({ url })`, and the router decides what shows next: a URL with a route renders its screen at once, while its page loads, and any other URL shows the website itself. Writes, such as liking or replying, are page module commands that click the site's own control after proving the target ([interactions](interactions.md#writes)). [Navigation](navigation.md) covers routes.
 
 ## Develop
 
 1. Inspect the website and write the brief in `.specs/current.md` ([product scope](product-scope.md)).
 2. Declare origins and contexts in `applet.json` ([SDK reference](sdk-reference.md)), and the routes and screens in `src/routes.ts` ([navigation](navigation.md)).
-3. Write the page module's readers ([page modules](page-modules.md)) and the screens that watch them, with their loading, stale and error states ([patterns](patterns.md), [presentation](presentation.md)).
-4. Add commands and inputs for what the user does on the website ([interactions](interactions.md)), and storage or a service for applet data ([services and data](services-and-data.md)).
+3. Find where the site's data comes from (its own responses or its documents), write the page module's feeds and normalizers ([page modules](page-modules.md)), the data layer's stores, and the screens that read them, with their loading, stale and error states ([patterns](patterns.md), [presentation](presentation.md)).
+4. Add commands for what the person does on the website, proved and confirmed by the site's response ([interactions](interactions.md#writes)), and storage or a service for applet data ([services and data](services-and-data.md)).
 
 Add the smallest set of dependencies and capabilities the requested features need. Do not reduce features to avoid a dependency.
 
@@ -150,7 +137,7 @@ npx let-applet dev status my-applet --device emulator-5554 --application app.nir
 
 `npm run check` and `npm run build` run `genesis-applet check .` and `genesis-applet build .`; `genesis-applet` is another name for `let-applet`. `--application` names the Genesis app to install into; without it, the device commands use `app.nirvana.genesis`, which is the release build, or a debug build made from Genesis source. Set `GENESIS_APPLICATION_ID=app.nirvana.genesis.dev` in your shell to leave it out.
 
-`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. The page module must not import `@nirvanacp/sdk/react`. `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
+`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. `src/page`, `src/shared` and `src/data` must not import a UI framework or `@nirvanacp/sdk/react`. `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
 `build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`.
 

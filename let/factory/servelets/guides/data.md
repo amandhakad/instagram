@@ -1,6 +1,10 @@
 # Servelet data
 
-Each servelet has one SQLite database on the phone, in Genesis's private storage. It survives applet updates and is deleted when the user removes the applet or clears its data. There is one connection; requests run one at a time.
+Each servelet id has one SQLite database on the phone, in Genesis's private storage, shared by the applets that bundle a servelet of that id. The first applet to use it becomes a member. Another applet joins only when it bundles the module (the same SHA-256) that a member runs now, and a member keeps its access through its own updates; an applet that may not join gets a database of its own. Each request names the applet that sent it (`servelet.Caller`), so a servelet that several applets use records which applet owns each row and registers `servelet.OnErase` to delete one applet's rows. The database survives applet updates. Clearing or removing an applet deletes its rows, and the whole database when it was the last applet using it. There is one connection; requests run one at a time.
+
+A newer build opens the same database and its migrations bring it up to date; an older build cannot open a database a newer one has migrated. Ship the same build of a servelet in every applet that bundles it.
+
+Earlier Genesis versions kept one database per applet, and the first request after the update merges an applet's old database into the shared one, table by table. The merge refuses a database with a table keyed by a single `INTEGER PRIMARY KEY` or with a virtual table (such as full-text search); that applet's old rows then stay in their old file.
 
 ## Schema
 

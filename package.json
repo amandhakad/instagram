@@ -1,6 +1,6 @@
 {
   "name": "instagram",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,16 +9,18 @@
   "scripts": {
     "check": "genesis-applet check .",
     "build": "genesis-applet build .",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nirvanacp/sdk": "0.2.0",
+    "@nirvanacp/sdk": "0.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@nirvanacp/applet-tools": "0.2.0",
+    "@nirvanacp/applet-tools": "0.4.0",
     "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "linkedom": "0.18.15"
   }
 }

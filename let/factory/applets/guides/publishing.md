@@ -1,6 +1,6 @@
 # Publishing
 
-Publish an applet so people can add it to Genesis from its GitHub repository and receive its updates. On the release channel, GitHub Actions rebuilds each tagged version from your sources and publishes the GitHub Release only when the rebuild is identical to the build you committed. Builds installed from a branch or from a file are not rebuilt: Genesis installs the committed build as it is, after checking it against its release record.
+Publish an applet so people can add it to Genesis from its GitHub repository and receive its updates. On the release channel, GitHub Actions rebuilds each new version that reaches `main` from your sources and publishes the GitHub Release only when the rebuild is identical to the build you committed. Builds installed from a branch or from a file are not rebuilt: Genesis installs the committed build as it is, after checking it against its release record.
 
 ## What a release is
 
@@ -8,8 +8,8 @@ Publish an applet so people can add it to Genesis from its GitHub repository and
 | --- | --- |
 | Version | `version` in the applet's `package.json`: `MAJOR.MINOR.PATCH` with an optional `-prerelease`, such as `1.2.0` or `1.3.0-beta.1`. Build metadata (`+...`) is refused. It is yours to choose and independent of the Genesis and Let versions; it must rise with every release |
 | Published build | `published/applet-<id>.bundle.json` and `published/applet-<id>.release.json` inside the applet, committed with the sources |
-| Tag | An annotated git tag on the commit that holds the published build |
-| GitHub Release | The release CI creates for the tag, with the bundle, the release record and build provenance attestations |
+| Tag | An annotated git tag on the commit that holds the published build, created by the release workflow |
+| GitHub Release | The release CI creates with the tag, with the bundle, the release record and build provenance attestations |
 
 The release record names the applet, its version, the bundle's SHA-256 and size, the compatibility values, the origins and capabilities Genesis shows before installing, the toolchain that built it (the `@nirvanacp/applet-tools` and `@nirvanacp/sdk` versions and the Node version), and `builtAt`. Records written by older tools also name a Genesis commit; they stay valid. Leave both files exactly as `publish` wrote them.
 
@@ -37,14 +37,14 @@ Run these from the applet directory unless noted. Pass `--servelets <directory>`
 2. Write the published build: `npx let-applet publish .`. It runs `check`, refuses a version that is not semver or a dependency range that is not an exact version, then builds a release bundle and writes both files into `published/`.
 3. Optionally rebuild and compare before committing: `npx let-applet publish . --verify`. CI runs the same comparison.
 4. Commit the version change and `published/` together.
-5. Create the tag: `npx let-applet release .`. It refuses uncommitted changes, a published build that is missing, out of date or ignored by git, an existing tag, a version not higher than the last tag of this applet, and a record written by another tools version. It then rebuilds the applet as CI will and refuses a build that differs from `published/`, such as one written before a later source change. `--dry-run` shows the tag without creating it. It never pushes.
-6. Push the commit, then the tag: `git push`, then `git push origin <tag>`. The release workflow publishes the GitHub Release.
+5. Check the release: `npx let-applet release . --dry-run`. It refuses uncommitted changes, a published build that is missing, out of date or ignored by git, an existing tag, a version not higher than the last tag of this applet, and a record written by another tools version. It then rebuilds the applet as CI will and refuses a build that differs from `published/`, such as one written before a later source change, and shows the tag without creating it.
+6. Bring the commit to `main`, usually by merging a pull request from your development branch. On that push, the release workflow finds each applet whose tag does not exist yet, rebuilds it, creates the tag on the pushed commit and publishes the GitHub Release. A push that raises no version releases nothing. You create and push no tag yourself.
 
 To move to newer tools, raise `@nirvanacp/applet-tools` and `@nirvanacp/sdk` in the `package.json` files, run `npm install`, commit the lockfile, then publish each applet again.
 
 ## Set up a repository
 
-`npx let-applet create <directory> --origin <https://host> --ci` writes these files into a new applet, with the Let workflows pinned to the tag `v<tools version>`. For an existing applet, copy the templates from [templates/github](../templates/github/) into the repository:
+`npx let-applet create <directory> --origin <https://host> --ci` writes these files into a new applet, with the Let workflows pinned to the tag of the Let release the tools come from (`v<LET_VERSION>`). For an existing applet, copy the templates from [templates/github](../templates/github/) into the repository:
 
 | Template | Copy to |
 | --- | --- |
@@ -53,7 +53,7 @@ To move to newer tools, raise `@nirvanacp/applet-tools` and `@nirvanacp/sdk` in 
 | `dependabot.yml` | `.github/dependabot.yml` |
 | `gitattributes` | `.gitattributes` |
 
-In both workflows, replace `<let-sha>` with the tag of your tools version (`v0.2.0`) or the full sha of a commit of the Let repository (`nirvanacp/let`) on GitHub; the reusable workflows live there. A sha cannot move; a tag is easier to read and Let never moves its release tags. When an applet has a local service, also pass `servelets-repository`, `servelets-ref` (the full commit sha of the servelets to build) and `go-version` (the exact Go version from `go version` that built them): the servelet's WebAssembly module must rebuild byte for byte. The workflows run `npm ci`, so commit `package-lock.json` first. The check workflow runs on pull requests and on pushes to `main` and `develop`; the release workflow runs on `v*` and `*/v*` tags. `.gitattributes` keeps published builds byte for byte, so a checkout on another system never changes a bundle's hash. Make sure no `.gitignore` rule covers `published/`.
+In both workflows, replace `<let-sha>` with the tag of the Let release your tools come from (`v` followed by `LET_VERSION` from `@nirvanacp/let`) or the full sha of a commit of the Let repository (`nirvanacp/let`) on GitHub; the reusable workflows live there. A sha cannot move; a tag is easier to read and Let never moves its release tags. When an applet has a local service, also pass `servelets-repository`, `servelets-ref` (the full commit sha of the servelets to build) and `go-version` (the exact Go version from `go version` that built them): the servelet's WebAssembly module must rebuild byte for byte. The workflows run `npm ci`, so commit `package-lock.json` first. The check workflow runs on pull requests and on pushes to `main` and `develop`; the release workflow runs on pushes to `main` and from **Run workflow** on `main`, and releases each applet whose tag `v<version>` or `<id>/v<version>` does not exist yet. It creates the tag and publishes the release in the same run, because a tag that a workflow pushes starts no other workflow. Its `tags` job needs no installed tools; the reusable workflow it calls takes the tag as its `tag` input. `.gitattributes` keeps published builds byte for byte, so a checkout on another system never changes a bundle's hash. Make sure no `.gitignore` rule covers `published/`.
 
 The repository must be public: Genesis reads releases without an account.
 
@@ -68,7 +68,7 @@ The check workflow builds the sources of every pull request, including pull requ
 - Never move, delete and recreate, or reuse a tag. Genesis refuses a release whose build changed after a user installed it.
 - To withdraw a bad release, delete the GitHub Release and publish a higher patch version. Users who installed it see that it was withdrawn and are offered the new version.
 - Give the applet a prefixed id, such as `yourname-notes`, so it does not collide with another publisher's applet. Never change an id after release: the id keys the user's stored data.
-- Run `publish` again after every change to sources or dependencies, before tagging. The check workflow fails when the committed build is not the build the sources produce.
+- Run `publish` again after every change to sources or dependencies, before merging to `main`. The check workflow fails when the committed build is not the build the sources produce.
 
 ## How people install
 
@@ -90,7 +90,8 @@ Genesis checks for updates when the launcher opens, at most every six hours, and
 | `publish` says `package-lock.json` is not committed or has changes | Run `npm install` at the repository root and commit `package-lock.json` |
 | `release` or the check workflow says the record was made with other tools | The installed `@nirvanacp/applet-tools` differs from the record. Run `npm ci` from the committed lockfile, or publish again with the current tools and commit |
 | The check workflow says the record names another Node version | CI runs the Node version in the record. Publish again with the Node version the tools' `engines` names |
-| The release workflow names a different version for the tag | The tag does not match `package.json`. Delete the unpushed tag, fix the version, publish, commit and tag again |
+| The release workflow says a tag already exists on another commit | The version was released from an earlier commit. Raise the version, publish, commit and merge to `main` again |
+| The release workflow failed after it created the tag | Rerun the failed jobs of that run. A new run skips an applet whose tag exists |
 | The check workflow cannot check out the servelets | `servelets-ref` is not a commit of `servelets-repository` on GitHub |
 | Genesis shows "GitHub rate limit reached" | Genesis reads GitHub without an account. Try again after the time it shows |
 | Genesis shows that a version needs a newer Genesis | The release was built with tools newer than the user's Genesis. Users update Genesis; you can also keep an older release available |

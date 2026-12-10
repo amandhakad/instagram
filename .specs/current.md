@@ -12,9 +12,9 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Bundle format | 3 |
 | Protocol | 2 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| SDK and tools | 0.1.0-alpha.1 |
-| Kit | 0.2.0 (see `let/kit.json`) |
-| Applet version | 0.1.2 in `published/` (built with Genesis `f3f32cce9f2f`), not tagged yet |
+| Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Genesis `f3f32cce9f2f` |
+| SDK and tools | 0.4.0 (not on npm yet: built against the local Let with `link-framework.mjs`) |
+| Kit | 0.4.0 (see `let/kit.json`) |
 
 ## Product scope
 
