@@ -20,7 +20,9 @@ export function LoadMore({ context, grid = false, after, complete = false, what 
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !front || complete || after === null || state !== "idle") return;
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) load(); }, { rootMargin: AHEAD });
+    // The margin counts only against the screen's own scroller: the viewport does not scroll.
+    const root = element.closest(".screen");
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) load(); }, { root, rootMargin: AHEAD });
     observer.observe(element);
     return () => observer.disconnect();
   }, [after, complete, front, load, state]);

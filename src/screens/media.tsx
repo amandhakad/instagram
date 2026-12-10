@@ -5,6 +5,7 @@ import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
 import { useData } from "../ui/data";
 import { useScreenContext } from "../screen";
+import { claim, useReleased } from "../ui/video.ts";
 
 const DOUBLE_TAP_MS = 300;
 
@@ -68,11 +69,14 @@ function Slide({ item, current }: { item: MediaItem; current: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const front = useScreenActive();
   const src = item.kind === "video" ? videoUrl(item.video) : null;
+  useReleased(video);
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    if (current && front) void element.play().catch(() => {});
-    else element.pause();
+    if (current && front) {
+      claim(element);
+      void element.play().catch(() => {});
+    } else element.pause();
   }, [current, front]);
   if (src) return <video ref={video} src={src} poster={item.src ?? undefined} playsInline loop controls preload="metadata" aria-label={item.alt || "Video"} />;
   return item.src ? <img src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer" /> : <span className="media-empty" />;

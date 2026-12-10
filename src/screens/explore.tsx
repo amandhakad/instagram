@@ -56,9 +56,15 @@ export function SearchScreen() {
 
   useEffect(() => { input.current?.focus(); }, []);
   // Instagram suggests accounts as the box changes; the applet types into it after a short pause.
+  // An empty box or the query typed last wakes the hidden page for nothing.
+  const typed = useRef("");
   useEffect(() => {
-    if (!ready) return;
-    const timer = setTimeout(() => void search({ q: q.trim() }), 350);
+    const text = q.trim();
+    if (!ready || !text || text === typed.current) return;
+    const timer = setTimeout(() => {
+      typed.current = text;
+      void search({ q: text });
+    }, 350);
     return () => clearTimeout(timer);
   }, [q, ready, search]);
 
