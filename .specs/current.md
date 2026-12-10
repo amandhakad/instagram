@@ -105,7 +105,7 @@ Decision-0007.
 
 ## Routes
 
-The router table is `ROUTES` in `src/routes.ts`, in match order. Every route except the website ones needs the account. A URL without a route shows the website.
+The router table is `ROUTES` in `src/routes.ts`, in match order. Every route except Home and the website ones needs the account. Home shows its own Sign in prompt when signed out, so Done on Instagram's sign-in page returns to it instead of leaving the applet. A URL without a route shows the website.
 
 | Route id | Screen | Context | Ready reader |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ Phase 1 read the instagram.com mobile website in the Genesis WebView on `emulato
 
 `src/page.ts` defines the page module (`definePageModule`); `src/page/start.ts` publishes the feeds of `src/shared/feeds.ts`, `src/page/normalize.ts` turns Instagram's answers into rows (unit-tested in `test/normalize.test.mjs` with constructed fixtures), `src/page/mutations.ts` records Instagram's answers to writes, and `src/page/act.ts` holds the write commands. The DOM readers of `src/adapter/read.ts` remain for what no answer carries.
 
-One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the answers the page receives. A feed and key an answer filled is left alone by the DOM; the DOM fills a feed only for a page whose answer was not tapped (a server-rendered first page, or an answer of a shape the normalizers do not know). Lists accumulate per feed and key, newest first, each capped.
+One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the answers the page receives. A feed and key an answer filled is left alone by the DOM; the DOM fills a feed only for a page whose answer was not tapped (a server-rendered first page, or an answer of a shape the normalizers do not know). Lists accumulate per feed and key, the DOM's rows and the tapped pages in one state (`src/page/lists.ts`), each capped. Where a page goes is decided by its content, never by the clock: into an empty list as it is; below when its request carried a cursor; on top when it holds the list's first row; otherwise below, merged in place. The own account is known by the `ds_user_id` cookie and the profile answer for that id; what was published before it was known is marked again, and another account clears the lists. Ids past 2^53 are kept as strings. A GraphQL answer is a write only by its exact mutation name (`GRAPHQL_WRITES`), and a write answer without an id confirms no write.
 
 | Feed | Key | From answers | From the DOM |
 | --- | --- | --- | --- |
@@ -173,22 +173,26 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when exactly one article proves by its permalink that it shows the post (or one header or row shows the user) and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
 | `comment` | `{ code, text, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
+| `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
+| `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
 | `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
 | `loadMore` | Scrolls to the end until a new last item shows |
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
-| `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box (unchanged rules) |
+| `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box, only in the chat whose id the URL and header prove, through the data layer's writes, with `dryRun` |
 
-Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, and the write answers (their URLs and GraphQL mutation names). Until then the DOM fills what an answer does not.
+Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
 
 ## Data
 
-`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Genesis's watch limit. Only the primary context's Home, its first grid, the story tray, profiles and the session are persisted; Direct never is. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
+`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Genesis's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
 
 ## Screens
 
 A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel. Pull to refresh reloads a screen's context. In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014).
 
 ## Verification
+
+Review fixes, 2026-12-10: `check` (no warnings), `typecheck`, `test` (41 tests) and `build` pass. Not checked on a device. To check: signed out, Home shows Sign in and Done on the sign-in page returns to Home (if Instagram redirects `/` to its sign-in page, Done may return there again); with `instagram.dryRun` set to `1`, a like far down Home scrolls the page to the post and reports, a send and a comment report and send nothing; withdrawing a follow request reports its tapped answer; a story ring past the first few opens; a profile grid's first page comes from `web_profile_info`; the GraphQL mutation names of likes, saves, follows and comments.
 
 Native feel, 2026-12-10 (decision-0014): `check` (no warnings), `typecheck`, `test` and `build` pass. Not checked on a device. To check, signed in, on the emulator: a CDN video plays in the WebView without a referrer, inline and in the viewer; the viewer grows from the tapped media; with `instagram.dryRun` set to `1`, `act` reports on the feed, a post, a profile and a followers list; a cold start shows the persisted Home; pull to refresh; load more fires near the end of Home, grids, comments and people; switching accounts clears every screen; and the response shapes listed under Page module.
 
