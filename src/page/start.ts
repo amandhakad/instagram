@@ -29,6 +29,7 @@ import { answer } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietVideos } from "./quiet.ts";
+import { emptyVariant } from "../adapter/pages.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -510,6 +511,12 @@ export function startPage(page: PageRuntime) {
       if (!main) break;
       if (name === FEEDS.home) {
         domList(name, key, () => main.querySelectorAll("article"), article => readPost(article) as PostView | null, postKey);
+        // Following or Favorites with nothing in it: Instagram draws its empty-state heading and no
+        // post (as `feedReady` reads it). The empty list is published, once, so the screen says so
+        // instead of loading for good.
+        if (key && !tapped.has(idOf(name, key)) && !lists.get(idOf(name, key))?.rows.length && emptyVariant(doc, main)) {
+          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true });
+        }
         if (!tapped.has(FEEDS.stories)) {
           domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);
         }

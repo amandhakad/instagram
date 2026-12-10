@@ -21,3 +21,19 @@ test("the tab bar marks the tab of the page the primary context shows", async ()
   assert.equal(primaryTabOf("/p/abc/", "me"), null);
   assert.equal(primaryTabOf("/someone/", null), null);
 });
+
+test("an empty Favorites or Following page counts as empty, a loading one does not", async () => {
+  const { parseHTML } = await import("linkedom");
+  const { emptyVariant } = await import("../src/adapter/pages.ts");
+  const docAt = (search, body) => {
+    const { document } = parseHTML(`<html><body><main>${body}</main></body></html>`);
+    Object.defineProperty(document, "location", { value: { search, pathname: "/" } });
+    return document;
+  };
+  const empty = docAt("?variant=favorites", "<h3><span>Choose the accounts you can't miss out on</span></h3>");
+  assert.equal(emptyVariant(empty, empty.querySelector("main")), true);
+  const posts = docAt("?variant=favorites", "<h3>x</h3><article></article>");
+  assert.equal(emptyVariant(posts, posts.querySelector("main")), false);
+  const forYou = docAt("", "<h3>Suggested</h3>");
+  assert.equal(emptyVariant(forYou, forYou.querySelector("main")), false);
+});

@@ -25,9 +25,16 @@ const path = (doc: Document) => doc.location.pathname;
 
 // ---- Ready readers ----------------------------------------------------------------------------
 
+/** A Following or Favorites feed that shows its empty-state heading and no post. */
+export const emptyVariant = (doc: Document, main: Element) => new URLSearchParams(doc.location.search).has("variant")
+  && main.querySelector("article") === null && main.querySelector("h3") !== null;
+
 /** Home: once the feed shows a post, or a Following or Favorites feed shows its empty-state heading. */
-export const feedReady = (doc: Document) => check(doc) && (doc.querySelector("main article") !== null
-  || (new URLSearchParams(doc.location.search).has("variant") && doc.querySelector("main h3") !== null));
+export const feedReady = (doc: Document) => {
+  if (!check(doc)) return false;
+  const main = doc.querySelector("main");
+  return main !== null && (main.querySelector("article") !== null || emptyVariant(doc, main));
+};
 
 /** A post, once the page shows the post its URL names. */
 export function postReady(doc: Document) {
