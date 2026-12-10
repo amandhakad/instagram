@@ -1,5 +1,5 @@
 import type { RouterRoute } from "@nirvanacp/sdk/react";
-import { RESERVED } from "./model";
+import { RESERVED } from "./model.ts";
 
 const ACCOUNT = { requiresAccount: true };
 const POST = { screen: "post", ready: { reader: "ready.post" }, ...ACCOUNT };
@@ -22,7 +22,9 @@ const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct",
  */
 export const ROUTES: RouterRoute[] = [
   ...WEBSITE.map((pattern, index) => ({ id: `website-${index}`, pattern, website: true })),
-  { id: "home", pattern: "/", screen: "home", context: "primary", ready: { reader: "ready.feed" }, ...ACCOUNT },
+  // Home asks for no account: signed out, it shows its own Sign in prompt, so Done on the sign-in
+  // page returns to it instead of leaving the applet (the router leaves an auth-pinned start page).
+  { id: "home", pattern: "/", screen: "home", context: "primary", ready: { reader: "ready.feed" } },
   { id: "activity", pattern: "/notifications", screen: "activity", context: "primary", ready: { reader: "ready.activity" }, ...ACCOUNT },
   { id: "keyword", pattern: "/explore/search/keyword", query: ["q"], ...KEYWORD },
   { id: "search", pattern: "/explore/search", screen: "search", context: "explore", ready: { reader: "ready.search" }, ...ACCOUNT },

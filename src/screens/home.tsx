@@ -42,7 +42,8 @@ export function HomeScreen() {
   }, [actionable, byKey, context]);
 
   let body;
-  if (page.status === "auth") body = <SignInPrompt reason="Sign in to see your feed." />;
+  const signedOut = page.status === "auth" || page.signedIn === false;
+  if (signedOut) body = <SignInPrompt reason="Sign in to see your feed." />;
   else if (view === "error") body = <LoadError error={page.error ?? feed.error} />;
   else if (view === "loading") body = <Skeleton label="Loading feed" kind="posts" />;
   else if (view === "empty") body = variant === "favorites"
@@ -82,8 +83,8 @@ export function HomeScreen() {
         <Icon name="heart" />
       </button>
     </header>
-    {here && stories.items.length > 0 && <StoryTray stories={stories.items} context={context} />}
-    {page.status !== "auth" && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
+    {here && !signedOut && stories.items.length > 0 && <StoryTray stories={stories.items} context={context} />}
+    {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
       ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
     }))} />}
     {body}
