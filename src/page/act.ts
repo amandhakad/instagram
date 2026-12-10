@@ -32,6 +32,8 @@ export interface ActReport {
   controls: number;
   state: "on" | "off" | "unknown";
   wouldClick: string[];
+  /** For a comment: where the proven box is, in the post's article or on its comments page. */
+  matched?: "article" | "comments-page";
   reason?: string;
 }
 
@@ -171,7 +173,25 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
 
 const BOX = 'textarea[aria-label^="Add a comment"]';
 
-/** `comment`: posts through the post page's comment box, once that page proves it is the post. */
+/**
+ * The comment box for post `code`: the one inside the one article that proves by its permalink
+ * that it shows the post, or, on the post's own comments page with no article at all (a post shown
+ * before cannot linger there), the page's one box. Exported for the tests.
+ */
+export function commentBoxes(doc: Document, code: string): { boxes: HTMLTextAreaElement[]; matched: "article" | "comments-page" | null; proven: number } {
+  const articles = [...doc.querySelectorAll("article")].filter(article => permalinkOf(article)?.code === code);
+  if (articles.length > 1) return { boxes: [], matched: null, proven: articles.length };
+  if (articles.length === 1) return { boxes: [...articles[0]!.querySelectorAll<HTMLTextAreaElement>(BOX)], matched: "article", proven: 1 };
+  const onComments = /\/comments\/?$/.test(pathOf(doc)) && postRef(pathOf(doc).replace(/comments\/?$/, ""))?.code === code;
+  if (onComments && !doc.querySelector("article")) return { boxes: [...doc.querySelectorAll<HTMLTextAreaElement>(BOX)], matched: "comments-page", proven: 1 };
+  return { boxes: [], matched: null, proven: 0 };
+}
+
+/**
+ * `comment`: posts through the comment box of the post `code`, once an article proves by its
+ * permalink that it shows the post (or the post's comments page shows no article at all); the path
+ * alone is no proof, since Instagram's route changes before the previous post leaves the page.
+ */
 export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps {
   const dryRun = args?.dryRun === true;
   const path = pathOf(doc);
@@ -180,18 +200,25 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   const base = { dryRun, path, action: "comment", target: code, on: true };
   if (!code || !text || text.length > 2200) return report({ ...base, status: "bad-args", reason: "needs a code and 1 to 2200 characters" });
   if (postRef(path.replace(/comments\/$/, ""))?.code !== code) return report({ ...base, status: "not-found", reason: "this page is not the post" });
-  const boxes = doc.querySelectorAll<HTMLTextAreaElement>(BOX);
-  if (boxes.length !== 1) return report({ ...base, status: boxes.length ? "ambiguous" : "no-control", controls: boxes.length, reason: "needs one comment box" });
-  if (clean(boxes[0].value, 2200)) return report({ ...base, status: "busy", controls: 1, reason: "the comment box holds text" });
-  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, wouldClick: [BOX, 'form button "Post"'] });
+  const found = commentBoxes(doc, code);
+  if (found.proven > 1) return report({ ...base, status: "ambiguous", proven: found.proven, reason: "several articles prove they are this post" });
+  if (!found.matched) return report({ ...base, status: "not-found", reason: "no article here proves it is this post" });
+  const boxes = found.boxes;
+  if (boxes.length !== 1) return report({ ...base, status: boxes.length ? "ambiguous" : "no-control", proven: 1, controls: boxes.length, matched: found.matched, reason: "needs one comment box" });
+  if (clean(boxes[0]!.value, 2200)) return report({ ...base, status: "busy", proven: 1, controls: 1, matched: found.matched, reason: "the comment box holds text" });
+  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'form button "Post"'] });
   if (dryRun) return out;
+  clearMark(doc);
   const token = `act.${++tokens}`;
+  boxes[0]!.setAttribute(MARK, token);
+  setTimeout(() => clearMark(doc, token), 15_000);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: "comment", on: true, id });
+  const box = `[${MARK}="${token}"]`;
   return {
     steps: [
-      { op: "fill", target: { css: BOX }, value: text },
-      { op: "click", target: { css: "form :is(button, [role=button])", text: "Post", exact: true }, timeoutMs: 3000 },
+      { op: "fill", target: { css: box, strict: true }, value: text },
+      { op: "click", target: { css: `form:has(${box}) :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
     ],
     until: () => resultOf(token) !== null,
     deadlineMs: 15_000,

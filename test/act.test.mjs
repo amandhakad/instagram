@@ -75,9 +75,32 @@ test("follow finds the profile header's button; unfollow confirms", () => {
 
 test("a comment needs its own post page and an empty box", () => {
   const box = '<form><textarea aria-label="Add a comment…"></textarea><div role="button">Post</div></form>';
-  assert.equal(comment(page(box, "/p/ABCDE12345/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "would-click");
+  const withBox = code => article(code).replace("</article>", `${box}</article>`);
+  assert.equal(comment(page(withBox("ABCDE12345"), "/p/ABCDE12345/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "would-click");
+  assert.equal(comment(page(box, "/p/ABCDE12345/comments/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).matched, "comments-page");
   assert.equal(comment(page(box, "/p/OTHER12345/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "not-found");
   assert.equal(comment(page(box, "/p/ABCDE12345/"), { code: "ABCDE12345", text: "", dryRun: true }).status, "bad-args");
+});
+
+test("a comment never lands in the box of the post shown before", () => {
+  const box = '<form><textarea aria-label="Add a comment…"></textarea><div role="button">Post</div></form>';
+  // The route already names the new post while the previous post's article and box are still there.
+  const stale = page(article("OLDPO12345").replace("</article>", `${box}</article>`), "/p/ABCDE12345/");
+  const report = comment(stale, { code: "ABCDE12345", text: "Nice", dryRun: true });
+  assert.equal(report.status, "not-found");
+  // The comments page with a lingering article proves nothing either.
+  assert.equal(comment(page(article("OLDPO12345") + box, "/p/ABCDE12345/comments/"), { code: "ABCDE12345", text: "Nice", dryRun: true }).status, "not-found");
+  // Two articles: the box is taken inside the proven one only, and the dry run says where.
+  const both = page(article("OLDPO12345").replace("</article>", `${box}</article>`) + article("ABCDE12345").replace("</article>", `${box}</article>`), "/p/ABCDE12345/");
+  const ok = comment(both, { code: "ABCDE12345", text: "Nice", dryRun: true });
+  assert.equal(ok.status, "would-click");
+  assert.equal(ok.matched, "article");
+  resetExpected();
+  const steps = comment(both, { code: "ABCDE12345", text: "Nice" });
+  const marked = both.querySelectorAll("[data-genesis-act]");
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].closest("article").querySelector('a[href^="/p/"]').getAttribute("href"), "/p/ABCDE12345/");
+  assert.match(steps.steps[0].target.css, /data-genesis-act/);
 });
 
 test("an answer without an id goes to a write only when it is the one waiting", () => {
