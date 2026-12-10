@@ -4,6 +4,7 @@ import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, profileKey, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
+import { createSettings, type SettingsStore } from "../settings.ts";
 
 export type { FeedSnapshot } from "@nirvanacp/sdk/data";
 
@@ -28,9 +29,11 @@ export function persisted(context: string, name: string, key: string | undefined
 
 /**
  * The host's watches a context holds outside the stores here: the router's account and ready
- * watches (two while a handover runs), the session in Home's context, and spares.
+ * watches (two while a handover runs), the session in Home's context, and spares; and, while
+ * notifications are on, up to two of `src/alerts/watch.ts` (the badges in each context, with the
+ * activity rows in Home's or the inbox rows in Messages').
  */
-const FIXED_WATCHES = 5;
+const FIXED_WATCHES = 7;
 
 /** What a screen reads while it has no page key yet. */
 export const NO_FEED: FeedSnapshot<never, never> = Object.freeze({
@@ -98,6 +101,8 @@ export interface AppData {
   known: Known;
   /** Likes, saves, follows and comments. */
   actions: Actions;
+  /** The applet's settings, kept in applet storage. */
+  settings: SettingsStore;
   /**
    * Bumped when Instagram shows another account (or none) than before: every store closed and
    * every context's kept pages forgotten, so no screen shows the last account's data.
@@ -120,6 +125,7 @@ export function createAppData(genesis: Genesis): AppData {
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
   const actions = createActions(genesis);
+  const settings = createSettings(genesis);
   const learning = new Map<string, () => void>();
   /** Accounts whose profile answer said public, by profile key; memory only. */
   const publicUsers = new Set<string>();
@@ -203,6 +209,7 @@ export function createAppData(genesis: Genesis): AppData {
     session,
     known,
     actions,
+    settings,
     epoch: {
       subscribe(listener) { epochListeners.add(listener); return () => { epochListeners.delete(listener); }; },
       getSnapshot: () => epoch,

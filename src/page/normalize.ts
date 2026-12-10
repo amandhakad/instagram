@@ -538,6 +538,8 @@ export function searchOf(json: unknown, me: string | null): { people: PersonRow[
 
 // ---- Activity ---------------------------------------------------------------------------------
 
+const atOf = (seconds: number | null) => (seconds !== null && Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : null);
+
 /** The news inbox (`news/inbox`): new stories first under "New", older ones under "Earlier". */
 export function activityOf(json: unknown, now = Date.now()): ActivityRow[] {
   const roots = graphqlRoots(json);
@@ -570,6 +572,7 @@ export function activityOf(json: unknown, now = Date.now()): ActivityRow[] {
       thumb: imageUrl(stringAt(media, "image")),
       url: validCode(code) ? `${ORIGIN}/p/${code}/` : validUser(user) ? `${ORIGIN}/${user}/` : null,
       time: timeOf(numberAt(args, "timestamp"), now).time,
+      at: atOf(numberAt(args, "timestamp")),
       button: follow ? (boolAt(follow, "following") ? "Following" : boolAt(follow, "outgoing_request") ? "Requested" : "Follow") : null,
     });
   };

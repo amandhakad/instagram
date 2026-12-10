@@ -148,6 +148,8 @@ export interface ActivityRow {
   thumb: string | null;
   url: string | null;
   time: string | null;
+  /** When it happened, epoch milliseconds, when the row came from a response. */
+  at?: number | null;
   button: string | null;
 }
 

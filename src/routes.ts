@@ -51,6 +51,6 @@ export const signInUrl = () => "/accounts/login/";
 
 /**
  * Screens of the applet's own, opened over the context's page: the full-screen media viewer, which
- * grows from the tapped picture and plays a video from Instagram's answer.
+ * grows from the tapped picture and plays a video from Instagram's answer, and the applet's Settings.
  */
-export const OVERLAY_SCREENS = ["media"];
+export const OVERLAY_SCREENS = ["media", "settings"];

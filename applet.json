@@ -23,7 +23,10 @@
       "startUrl": "https://www.instagram.com/direct/inbox/"
     }
   ],
-  "capabilities": {},
+  "capabilities": {
+    "storage": true,
+    "notifications": {}
+  },
   "shell": {
     "accent": "#e8503a",
     "icon": "assets/icon.png"

@@ -19,13 +19,14 @@ import {
 } from "../adapter/read.ts";
 import {
   FEEDS, MUTATIONS_MAX, POSTS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
-  type GridSection, type Mutation, type SearchValue, type SessionValue,
+  type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
   nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
+import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 
 /** The DOM is read again this long after it last changed. */
@@ -189,10 +190,21 @@ export function startPage(page: PageRuntime) {
     handle(FEEDS.mutations).publish([{ key: `${record.at}-${Math.random().toString(36).slice(2, 7)}`, value: record }], { replace: false });
   };
 
+  /** The unread counts (decision-0015): published only when they change. */
+  let badges: Badges = NO_BADGES;
+  const counts = (next: Partial<Badges>, from: CountSource) => {
+    const joined = joinBadges(badges, next, from);
+    if (joined === badges) return;
+    badges = joined;
+    handle(FEEDS.badges).set(badges);
+  };
+
   function v1(path: string, params: URLSearchParams, response: NetResponse, json: unknown) {
     const writeFound = writeOfPath(path);
     if (writeFound && response.method !== "GET") return write(writeFound, response, json);
     if (response.status !== 200 || json === null) return;
+    const counted = countsOfAnswer(path, json, meId);
+    if (counted) counts(counted, "api");
     let match: RegExpExecArray | null;
     if (path === "/feed/timeline/") {
       const items = (Array.isArray((json as { feed_items?: unknown[] }).feed_items) ? (json as { feed_items: unknown[] }).feed_items : nodesOf(json));
@@ -352,6 +364,8 @@ export function startPage(page: PageRuntime) {
     tapped.clear();
     profileAnswers.clear();
     storiesAnswer = null;
+    badges = NO_BADGES;
+    handle(FEEDS.badges).set(badges);
   }
 
   page.net.tap(PATTERNS, response => {
@@ -389,6 +403,8 @@ export function startPage(page: PageRuntime) {
       }
       if (!meFromAnswer) identify(account === false ? null : account.user, false);
     }
+    // The numbers on the page's own Direct and Notifications badges, signed in only.
+    if (account) counts(navBadges(doc), "dom");
     const href = doc.location.href;
     const path = doc.location.pathname;
     const main = doc.querySelector("main");

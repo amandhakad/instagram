@@ -14,10 +14,12 @@ import { MediaScreen } from "./screens/media";
 import { InboxScreen, ThreadScreen } from "./screens/messages";
 import { PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
+import { SettingsScreen } from "./screens/settings";
 
 const SCREENS: Record<string, ComponentType> = {
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
   post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
+  settings: SettingsScreen,
 };
 
 /** The media viewer grows from the media the person tapped, over the screen it came from. */

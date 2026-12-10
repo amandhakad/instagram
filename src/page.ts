@@ -32,6 +32,7 @@ export default definePageModule({
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
     [FEEDS.session]: feed({ shape: "value", persist: true }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
+    [FEEDS.badges]: feed({ shape: "value" }),
     "ready.feed": value(feedReady),
     "ready.post": value(postReady),
     "ready.comments": value(commentsReady),

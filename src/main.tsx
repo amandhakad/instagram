@@ -1,5 +1,6 @@
 import { connect } from "@nirvanacp/sdk";
 import { createRouter } from "@nirvanacp/sdk/router";
+import { createAlerts, prefsOf } from "./alerts/watch";
 import { createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
@@ -35,10 +36,20 @@ async function start() {
       if (inViewer(router.status(id).url)) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
     }, SETTLE_MS);
   });
+  // Notifications follow the settings: on, off and the kinds, from the stored document on.
+  const alerts = createAlerts({ genesis, router, session: data.session });
+  const configure = () => {
+    const { settings, loaded } = data.settings.getSnapshot();
+    if (loaded) alerts.configure(prefsOf(settings));
+  };
+  const unwatchSettings = data.settings.subscribe(configure);
+  configure();
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
   const unmount = renderReact(container, { genesis, router, data });
   genesis.onRetired(() => {
     unmount();
+    unwatchSettings();
+    alerts.close();
     data.close();
     router.destroy();
   });

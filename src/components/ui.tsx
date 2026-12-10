@@ -26,6 +26,7 @@ const ICONS = {
   send: "M4 12 21 4l-4 17-5-7z",
   person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   camera: "M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  menu: "M4 7h16M4 12h16M4 17h16",
 };
 export type IconName = keyof typeof ICONS;
 

@@ -83,7 +83,7 @@ Status is implementation status. Evidence is in **Verification**.
 
 ### Data authority
 
-Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Genesis keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch.
+Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Genesis keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch, its settings (notifications on or off and by kind) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
 
 ### Open questions
 
@@ -163,10 +163,11 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `grid` | profile section, Explore or keyword | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
 | `people` | user and followers or following | `friendships` followers, following, `show_many` | rows |
 | `search` | normalized query | `topsearch` | account and hashtag rows |
-| `activity` | none | `news/inbox` | notification rows |
+| `activity` | none | `news/inbox` (with each row's time) | notification rows |
 | `session` | none | none | the navigation bar: own user and picture, or signed out |
 | `threads`, `thread`, `messages` | none, thread, thread | none (Direct comes over a socket) | inbox rows, chat header, messages |
 | `mutations` | none | like, save, follow and comment answers | none |
+| `badges` | none | `notifications/badge`, `news/inbox` counts, `direct_v2/get_badge_count` | the Notifications and Messages links' counts |
 
 | Command | Does |
 | --- | --- |
@@ -180,7 +181,7 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
 | `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box, only in the chat whose id the URL and header prove, through the data layer's writes, with `dryRun` |
 
-Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
+Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, the count answers (`notifications/badge`, `direct_v2/get_badge_count`, and the navigation badges' markup), and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
 
 ## Data
 
@@ -190,7 +191,16 @@ Response shapes not yet confirmed on a signed-in device: the timeline connection
 
 A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel. Pull to refresh reloads a screen's context. In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014).
 
+## Notifications
+
+Settings (the menu button on the own profile, an overlay screen) has a Notifications switch and one per kind: messages, likes, comments, new followers, mentions and tags. The switch calls `genesis.notifications.enable()` in its tap; it is off by default and disabled where `limits.userActions` is missing. Settings are kept in applet storage (`settings`/`app`).
+
+While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in each context, `activity` in Home's and `threads` in Messages', and `src/alerts/detect.ts` decides (decision-0015). Nothing is requested or opened for them: they come only from what Instagram's pages load anyway, while Genesis runs the applet. Rules: each source's first fresh copy in a run is its baseline (no backlog at a first run, a cold start or turning them on); a row is new past the newest activity time seen or, without a time, above the first row seen, and not among the ids seen; a count notifies by its rise, per context and source, and only the largest rise of a channel counts; the account's own activity and inbox rows whose preview is the account's own ("You: …") never notify; nothing notifies, and what waited is dropped, while the Notifications or Messages screen (or Instagram's own page of it) is in view; per channel, one notification a minute and 12 an hour, a burst as one summary that replaces the last; another account starts from empty marks. A notification opens the activity's post or profile, Notifications, or the inbox. Marks are kept in `notify`/`marks`, written at most every 3 s.
+
 ## Verification
+
+Notifications, 2026-12-10 (decision-0015): `check` (no warnings), `typecheck`, `test` (58 tests, 15 new in `test/alerts.test.mjs`) and `build` pass. Not checked on a device. To check, signed in: turning the switch on asks Android once and turns on; the count answers' and badges' shapes; a message or like from another account notifies within a minute while the applet is in the background, and not while Notifications or Messages is in view; a burst shows one summary; a cold start notifies nothing already there; tapping a notification opens the post, profile, Notifications or the inbox in the applet; switching accounts notifies nothing of the old one.
+
 
 Review fixes, 2026-12-10: `check` (no warnings), `typecheck`, `test` (41 tests) and `build` pass. Not checked on a device. To check: signed out, Home shows Sign in and Done on the sign-in page returns to Home (if Instagram redirects `/` to its sign-in page, Done may return there again); with `instagram.dryRun` set to `1`, a like far down Home scrolls the page to the post and reports, a send and a comment report and send nothing; withdrawing a follow request reports its tapped answer; a story ring past the first few opens; a profile grid's first page comes from `web_profile_info`; the GraphQL mutation names of likes, saves, follows and comments.
 

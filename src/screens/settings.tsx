@@ -1,0 +1,71 @@
+import { useId, useState } from "react";
+import { GenesisError } from "@nirvanacp/sdk";
+import { ScrollMemory, useGenesis, useStore } from "@nirvanacp/sdk/react";
+import { InlineError, TopBar } from "../components/ui";
+import { useData } from "../ui/data";
+import type { Settings } from "../settings";
+
+type KindKey = "notifyMessages" | "notifyLikes" | "notifyComments" | "notifyFollows" | "notifyMentions";
+const KINDS: { key: KindKey; label: string }[] = [
+  { key: "notifyMessages", label: "Messages" },
+  { key: "notifyLikes", label: "Likes" },
+  { key: "notifyComments", label: "Comments" },
+  { key: "notifyFollows", label: "New followers" },
+  { key: "notifyMentions", label: "Mentions and tags" },
+];
+
+function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
+  const id = useId();
+  return <label className="row switch-row" htmlFor={id}>
+    <span className="row-text"><span>{label}</span>{sub && <span className="muted">{sub}</span>}</span>
+    <input id={id} type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />
+  </label>;
+}
+
+/**
+ * Settings, an overlay screen opened from the account's own profile. Notifications (decision-0015):
+ * the switch turns them on through Genesis straight from its tap, which asks Android when needed;
+ * each kind has its own switch. Everything here is kept in applet storage on the phone.
+ */
+export function SettingsScreen() {
+  const genesis = useGenesis();
+  const store = useData().settings;
+  const { settings, loaded } = useStore(store);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const can = genesis.limits.userActions === true;
+
+  const save = (change: Partial<Settings>) => {
+    setError(null);
+    store.save(change).catch(() => setError("Couldn't save the setting. Try again."));
+  };
+  const turn = (on: boolean) => {
+    if (!on) return save({ notify: false });
+    if (!can || asking) return;
+    setError(null);
+    setAsking(true);
+    // Called in the tap itself: Genesis refuses it later (USER_ACTION_REQUIRED).
+    genesis.notifications.enable()
+      .then(enabled => {
+        save({ notify: enabled });
+        if (!enabled) setError("Android didn't allow notifications. Allow them in Applet info.");
+      }, failure => setError(failure instanceof GenesisError && failure.code === "USER_ACTION_REQUIRED"
+        ? "Tap the switch again to turn notifications on." : "Couldn't turn notifications on."))
+      .finally(() => setAsking(false));
+  };
+
+  return <>
+    <TopBar title="Settings" />
+    <ScrollMemory className="screen settings">
+      <h2 className="settings-head">Notifications</h2>
+      <Switch label="Notifications" on={settings.notify} disabled={!loaded || asking || (!can && !settings.notify)}
+        sub={can ? undefined : "Not available on this phone."} onChange={turn} />
+      {error && <InlineError>{error}</InlineError>}
+      <p className="settings-note muted">They come while Instagram is open on this phone, in front or in the background, from what its pages load anyway. Nothing is notified for the screen you are looking at.</p>
+      {settings.notify && <>
+        <h2 className="settings-head">Notify me about</h2>
+        {KINDS.map(kind => <Switch key={kind.key} label={kind.label} on={settings[kind.key]} onChange={on => save({ [kind.key]: on })} />)}
+      </>}
+    </ScrollMemory>
+  </>;
+}

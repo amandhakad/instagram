@@ -32,6 +32,8 @@ export const FEEDS = {
   session: "session",
   /** Instagram's answers to writes, newest last (see `src/page/mutations.ts`). */
   mutations: "mutations",
+  /** The unread counts the page shows or was told (`Badges`), for the notifications (decision-0015). */
+  badges: "badges",
 } as const;
 export type FeedName = (typeof FEEDS)[keyof typeof FEEDS];
 
@@ -146,4 +148,24 @@ export interface SearchValue {
   query: string;
   people: import("../model.ts").PersonRow[];
   tags: import("../model.ts").TagRow[];
+}
+
+/** Where a count came from: the page's navigation badge, or an answer Instagram's page received. */
+export type CountSource = "dom" | "api";
+
+/** New activity by kind, from an answer that names the kinds. */
+export interface KindCounts { likes: number; comments: number; follows: number; mentions: number }
+
+/**
+ * The `badges` value (decision-0015): the unread counts on the page's Notifications and Direct
+ * badges, or from the answers that carry them. Counts only, never content; null is not known.
+ * Once an answer gave a count, it is used and the badge is not.
+ */
+export interface Badges {
+  activity: number | null;
+  activityFrom: CountSource | null;
+  /** By kind, when the answer named them. */
+  kinds: KindCounts | null;
+  dm: number | null;
+  dmFrom: CountSource | null;
 }

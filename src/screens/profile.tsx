@@ -4,7 +4,7 @@ import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { invoking, useWrite } from "../components/post";
-import { Avatar, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
 import { useData, useFeed } from "../ui/data";
 import { tap } from "../ui/press";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
@@ -47,7 +47,9 @@ export function ProfileScreen() {
   else content = <Skeleton label="Loading posts" kind="grid" />;
 
   return <PageScroller busy={refresh.busy} context={context}>
-    <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>} />
+    <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
+      {profile?.own && <button type="button" className="icon-button" aria-label="Settings" onClick={() => navigate({ screen: "settings" })}><Icon name="menu" /></button>}
+    </TopBar>
     {profile ? <>
       {refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
       <Header profile={profile} context={context} actionable={signedIn(page)} />
