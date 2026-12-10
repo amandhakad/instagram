@@ -27,11 +27,19 @@ import {
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
-import { joined, setFeedOrder, trimmed, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietVideos } from "./quiet.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
+/** ... this soon while the page's list has nothing yet, so the first rows show at once. */
+const DOM_FIRST_MS = 50;
+/** ... and only this often once Instagram's answers fill every list the page shows. */
+const DOM_SLOW_MS = 2000;
+/** The fast pace lasts at most this long after a page (or a same-document navigation) started. */
+const FIRST_WINDOW_MS = 10_000;
+/** Value records the DOM set, as JSON, so an unchanged one is not set again. */
+const DOM_VALUES_MAX = 100;
 const BYTES_MAX = 180_000;
 /** The lists the page module keeps, by feed and key; the oldest go first. */
 const LISTS_MAX = 120;
@@ -99,8 +107,8 @@ export function startPage(page: PageRuntime) {
     const state = stateOf(id);
     state.rows = joined(state.rows, rows, options.way ?? wayOf(state.rows, rows, options.cursor));
     if (options.complete !== undefined) state.complete = options.complete;
-    const kept = trimmed(state.rows, options.max, BYTES_MAX);
-    if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
+    // Published only when a row, the order or `complete` changed: each publish wakes the app.
+    if (!settle(state, options.max, BYTES_MAX)) return;
     if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
@@ -366,6 +374,7 @@ export function startPage(page: PageRuntime) {
     lists.clear();
     tapped.clear();
     profileAnswers.clear();
+    domValues.clear();
     storiesAnswer = null;
     badges = NO_BADGES;
     handle(FEEDS.badges).set(badges);
@@ -386,6 +395,55 @@ export function startPage(page: PageRuntime) {
   // ---- The page's DOM -------------------------------------------------------------------------
 
   let session: string | null = null;
+  /** The JSON of each value the DOM set last, by feed and key. */
+  const domValues = new Map<string, string>();
+  const setFromDom = (name: string, key: string | undefined, value: unknown) => {
+    const id = idOf(name, key);
+    const text = JSON.stringify(value);
+    if (domValues.get(id) === text) return;
+    domValues.delete(id);
+    domValues.set(id, text);
+    if (domValues.size > DOM_VALUES_MAX) domValues.delete(domValues.keys().next().value!);
+    handle(name, key).set(value);
+  };
+  /** Feeds and keys the DOM or an answer gave rows or a value. */
+  const filled = (name: string, key?: string) => {
+    const id = idOf(name, key);
+    return tapped.has(id) || domValues.has(id) || (lists.get(id)?.rows.length ?? 0) > 0;
+  };
+  /**
+   * How soon the DOM is read after it changed: at once while a list the page shows has nothing yet,
+   * slowly once Instagram's answers fill all of them (the DOM then gives only the session and the
+   * badges), and every `DOM_MS` otherwise. Direct, Notifications and Search are read from the DOM.
+   */
+  let pageAt = 0;
+  const paceOf = (doc: Document) => {
+    const early = Date.now() - pageAt < FIRST_WINDOW_MS;
+    if (session === null) return early ? DOM_FIRST_MS : DOM_MS;
+    const path = doc.location.pathname;
+    if (/^\/(direct|notifications|explore\/search\/?$)/.test(path)) return DOM_MS;
+    const keys: { feed: string; key?: string }[] = pageKeys(doc.location.href).filter(entry => entry.feed !== FEEDS.thread);
+    if (path === "/") keys.push({ feed: FEEDS.stories });
+    if (keys.some(entry => !filled(entry.feed, entry.key))) return early ? DOM_FIRST_MS : DOM_MS;
+    return keys.every(entry => tapped.has(idOf(entry.feed, entry.key))) ? DOM_SLOW_MS : DOM_MS;
+  };
+  /** The page's navigation bar, watched on its own for its badges: they change rarely, in text. */
+  let navNode: Element | null = null;
+  let navObserver: MutationObserver | null = null;
+  let navDirty = true;
+  let wakeDom: () => void = () => {};
+  const watchNav = (doc: Document) => {
+    if (navNode?.isConnected) return;
+    const nav = navOf(doc);
+    if (nav === navNode) return;
+    navObserver?.disconnect();
+    navObserver = null;
+    navNode = nav;
+    navDirty = true;
+    if (!nav || typeof MutationObserver !== "function") return;
+    navObserver = new MutationObserver(() => { navDirty = true; wakeDom(); });
+    navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
+  };
   const fromDom = (doc: Document) => {
     const cookieId = userIdOf(doc);
     if (cookieId !== meId) {
@@ -406,8 +464,15 @@ export function startPage(page: PageRuntime) {
       }
       if (!meFromAnswer) identify(account === false ? null : account.user, false);
     }
-    // The numbers on the page's own Direct and Notifications badges, signed in only.
-    if (account) counts(navBadges(doc), "dom");
+    // The numbers on the page's own Direct and Notifications badges, signed in only, read again
+    // only when the navigation bar changed (or could not be found to watch).
+    if (account) {
+      watchNav(doc);
+      if (navDirty || !navNode) {
+        navDirty = false;
+        counts(navBadges(doc), "dom");
+      }
+    }
     const href = doc.location.href;
     const path = doc.location.pathname;
     const main = doc.querySelector("main");
@@ -416,11 +481,12 @@ export function startPage(page: PageRuntime) {
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
      * comes later joins them rather than replacing them.
      */
-    const domList = <T>(name: string, key: string | undefined, elements: Element[], read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
+    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
+      // Before any query: a list an answer filled is the answer's.
       if (tapped.has(idOf(name, key))) return;
       const rows: Row[] = [];
       const seen = new Set<string>();
-      for (const element of elements) {
+      for (const element of elements()) {
         const value = read(element);
         const rowKey = keyOf(element);
         if (value === null || seen.has(rowKey)) continue;
@@ -433,41 +499,41 @@ export function startPage(page: PageRuntime) {
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
       if (name === FEEDS.messages) {
-        domList(name, key, [...doc.querySelectorAll(MESSAGE)], readMessage, messageKey, false);
+        domList(name, key, () => doc.querySelectorAll(MESSAGE), readMessage, messageKey, false);
         continue;
       }
       if (name === FEEDS.thread) {
         const header = key ? readThreadHeader(doc) : null;
-        if (key && header) handle(name, key).set(header);
+        if (key && header) setFromDom(name, key, header);
         continue;
       }
       if (!main) break;
       if (name === FEEDS.home) {
-        domList(name, key, [...main.querySelectorAll("article")], article => readPost(article) as PostView | null, postKey);
+        domList(name, key, () => main.querySelectorAll("article"), article => readPost(article) as PostView | null, postKey);
         if (!tapped.has(FEEDS.stories)) {
-          domList<StoryRing>(FEEDS.stories, undefined, [...main.querySelectorAll('div[role="button"][aria-label^="Story by "]')], readStory, storyKey, false);
+          domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);
         }
       } else if (name === FEEDS.post && key && !tapped.has(idOf(name, key))) {
         const article = [...main.querySelectorAll("article")].find(element => postRef(path)?.code === readPost(element)?.code) ?? (main.querySelectorAll("article").length === 1 ? main.querySelector("article") : null);
         const post = article ? readPost(article) : null;
-        if (post && post.code === key) handle(name, key).set(post);
+        if (post && post.code === key) setFromDom(name, key, post);
       } else if (name === FEEDS.comments) {
-        domList<CommentView>(name, key, [...main.querySelectorAll("time")], readComment, commentKey);
+        domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
       } else if (name === FEEDS.profile && key && !tapped.has(idOf(name, key))) {
         const header = main.querySelector("header");
         const value = header ? readProfile(header) : ownProfile(main, path.split("/")[1] ?? "");
-        if (value && value.user.toLowerCase() === key) handle(name, key).set(value);
+        if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);
       } else if (name === FEEDS.grid) {
-        domList<GridItem>(name, key, [...main.querySelectorAll(GRID)], readGridItem, gridItemKey);
+        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, gridItemKey);
       } else if (name === FEEDS.people) {
-        domList<PersonRow>(name, key, [...main.querySelectorAll(AVATAR)], readPerson, personKey, false);
+        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, personKey, false);
       }
     }
     if (/^\/notifications\/?$/.test(path)) {
-      domList(FEEDS.activity, undefined, [...doc.querySelectorAll("abbr[aria-label]")], readActivity, activityKey, false);
+      domList(FEEDS.activity, undefined, () => doc.querySelectorAll("abbr[aria-label]"), readActivity, activityKey, false);
     }
     if (/^\/direct\/inbox\/?$/.test(path)) {
-      domList(FEEDS.threads, undefined, [...doc.querySelectorAll(THREAD)], readThread, threadKey, false);
+      domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
@@ -476,27 +542,26 @@ export function startPage(page: PageRuntime) {
         const nav = navOf(doc);
         const people = [...doc.querySelectorAll(`a[href] ${AVATAR}`)].filter(avatar => !nav?.contains(avatar)).map(readPerson).filter((row): row is PersonRow => row !== null);
         const tags = [...doc.querySelectorAll('a[href^="/explore/tags/"]')].map(readTag).filter(row => row !== null);
-        if (people.length || tags.length) handle(FEEDS.search, key).set({ query, people: people.slice(0, 50), tags: tags.slice(0, 30) } satisfies SearchValue);
+        if (people.length || tags.length) setFromDom(FEEDS.search, key, { query, people: people.slice(0, 50), tags: tags.slice(0, 30) } satisfies SearchValue);
       }
     }
   };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let observer: MutationObserver | null = null;
-  let lastHref = "";
   page.onDocument(doc => {
-    // A new page: what an answer filled before stays its own; a page the DOM fills reads again.
-    if (doc.location.href !== lastHref) lastHref = doc.location.href;
     const run = () => {
       timer = null;
       try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
     };
+    // One read waits at a time, at the pace the page's lists call for (`paceOf`).
+    wakeDom = () => { if (!timer) timer = setTimeout(run, paceOf(doc)); };
+    if (timer) { clearTimeout(timer); timer = null; }
+    pageAt = Date.now();
     run();
     observer?.disconnect();
     if (typeof MutationObserver === "function" && doc.body) {
-      observer = new MutationObserver(() => {
-        if (!timer) timer = setTimeout(run, DOM_MS);
-      });
+      observer = new MutationObserver(() => wakeDom());
       observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "src", "href"] });
     }
   });

@@ -17,6 +17,10 @@ export type Way = "top" | "append" | "replace";
 export interface ListState {
   rows: Row[];
   complete: boolean | undefined;
+  /** Each kept row's value and its JSON as last published, by key, so a pass stringifies only new values. */
+  texts?: Map<string, { value: unknown; text: string; bytes: number }>;
+  /** The keys and `complete` last published. */
+  shape?: string;
 }
 
 /** Where a page of `fresh` rows goes in a list that holds `have`. */
@@ -54,6 +58,38 @@ export function trimmed(rows: readonly Row[], max: number, bytes: number): Row[]
     kept.push(row);
   }
   return kept;
+}
+
+/**
+ * Trims `state.rows` to `max` rows and `bytes` bytes of JSON, as `trimmed` does, and says whether
+ * the list differs from what was last published: a row's JSON, the order, or `complete`. A row
+ * whose value is the same object as before is not stringified again. The caller publishes only
+ * when this returns true.
+ */
+export function settle(state: ListState, max: number, bytes: number): boolean {
+  const before = state.texts ?? new Map<string, { value: unknown; text: string; bytes: number }>();
+  const texts = new Map<string, { value: unknown; text: string; bytes: number }>();
+  let changed = state.texts === undefined;
+  let total = 2;
+  const kept: Row[] = [];
+  for (const row of state.rows) {
+    let entry = before.get(row.key);
+    if (!entry || entry.value !== row.value) {
+      const text = JSON.stringify({ key: row.key, value: row.value });
+      if (!entry || entry.text !== text) changed = true;
+      entry = { value: row.value, text, bytes: entry?.text === text ? entry.bytes : encoder.encode(text).length };
+    }
+    total += entry.bytes + 1;
+    if (kept.length >= max || total > bytes) break;
+    kept.push(row);
+    texts.set(row.key, entry);
+  }
+  if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
+  const shape = `${state.complete}\u0000${kept.map(row => row.key).join("\u0000")}`;
+  if (shape !== state.shape) changed = true;
+  state.shape = shape;
+  state.texts = texts;
+  return changed;
 }
 
 /**
