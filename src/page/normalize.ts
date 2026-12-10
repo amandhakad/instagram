@@ -105,6 +105,28 @@ function parseExact(text: string): unknown {
 /** The top-level keys of a GraphQL answer's `data`, by which the page module tells the query. */
 export const graphqlRoots = (json: unknown): Json => objectAt(json, "data") ?? {};
 
+/**
+ * The GraphQL answers Instagram rendered into the document's JSON scripts with the page, as one
+ * answer: `{ data: { <name>: <root> } }` for each of `names` found, or null. The page then shows
+ * its first rows before its first request. Only scripts that name one of `names` are parsed, and
+ * the walk is bounded.
+ */
+export function embeddedAnswer(texts: Iterable<string>, names: readonly string[]): { data: Json } | null {
+  const data: Json = {};
+  let left = 200_000;
+  const walk = (value: unknown, depth: number) => {
+    if (depth > 40 || --left < 0 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) { for (const item of value) walk(item, depth + 1); return; }
+    for (const name of names) if (name in value && !(name in data) && isObject((value as Json)[name])) data[name] = (value as Json)[name];
+    for (const key in value) walk((value as Json)[key], depth + 1);
+  };
+  for (const text of texts) {
+    if (!names.some(name => text.includes(name))) continue;
+    walk(parseExact(text.trim()), 0);
+  }
+  return Object.keys(data).length ? { data } : null;
+}
+
 /** The nodes of a GraphQL connection (`edges[].node`), or its `items`. */
 export function nodesOf(connection: unknown): unknown[] {
   const edges = arrayAt(connection, "edges");

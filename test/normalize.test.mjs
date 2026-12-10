@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activityOf, collectMedia, commentsOf, compact, endpointOf, friendshipsOf, gridItemOf, idAt, isCommentsRoot, mediaOfNode, parseBody, partsOf,
+  activityOf, collectMedia, commentsOf, compact, embeddedAnswer, endpointOf, friendshipsOf, gridItemOf, idAt, isCommentsRoot, mediaOfNode, parseBody, partsOf,
   peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, timeOf, writeOfGraphql, writeOfPath, writeOk,
 } from "../src/page/normalize.ts";
 import { gridKey, homeKey, normQuery, pageKeys, peopleKey, watchId } from "../src/shared/feeds.ts";
@@ -266,4 +266,12 @@ test("feed keys follow the page's URL", () => {
   assert.equal(watchId("grid", "q:sun rise").startsWith("grid:h"), true);
   assert.equal(watchId("home", "foryou"), "home:foryou");
   assert.equal(watchId("home", "foryou", "explore"), "explore.home:foryou");
+});
+
+test("the first posts Instagram rendered into the document are read as one answer", () => {
+  const root = { edges: [{ node: { media: { code: "abc" } } }], page_info: { has_next_page: true } };
+  const script = JSON.stringify({ require: [["ScheduledServerJS", "handle", null, [{ __bbox: { require: [["RelayPrefetchedStreamCache", "next", [], ["k", { __bbox: { result: { data: { xdt_api__v1__feed__timeline__connection: root } } } }]]] } }]]] });
+  const found = embeddedAnswer(["{\"other\":1}", "not json", script], ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
+  assert.deepEqual(found, { data: { xdt_api__v1__feed__timeline__connection: root } });
+  assert.equal(embeddedAnswer(["{\"a\":1}"], ["xdt_api__v1__feed__timeline__connection"]), null);
 });

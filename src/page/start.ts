@@ -22,7 +22,7 @@ import {
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
-  PATTERNS, activityOf, collectMedia, commentsOf, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
+  PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
   nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
@@ -547,9 +547,24 @@ export function startPage(page: PageRuntime) {
     }
   };
 
+  /**
+   * Home's first posts and stories as Instagram rendered them into the document, read once per
+   * document before any request of the page's: the rows show without waiting for an answer.
+   */
+  let seeded: Document | null = null;
+  const seed = (doc: Document) => {
+    if (seeded === doc) return;
+    seeded = doc;
+    if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
+    const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+    const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
+    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json);
+  };
+
   let timer: ReturnType<typeof setTimeout> | null = null;
   let observer: MutationObserver | null = null;
   page.onDocument(doc => {
+    try { seed(doc); } catch (error) { console.warn("Instagram applet: could not read the page's first posts", error); }
     const run = () => {
       timer = null;
       try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
