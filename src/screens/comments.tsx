@@ -58,7 +58,7 @@ const commentText = (comment: CommentView | null | undefined) => comment ? flat(
  * one tap never posts it twice.
  */
 function Composer({ code, context, disabled, matches }: { code: string; context: string; disabled: boolean; matches: (text: string) => number }) {
-  const { actions } = useData();
+  const { actions, known } = useData();
   const router = useRouter();
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
@@ -77,7 +77,7 @@ function Composer({ code, context, disabled, matches }: { code: string; context:
     const count = matches(flat(value));
     setFailed(null);
     setPosting(true);
-    void actions.comment({ code, text: value, context }).then(outcome => {
+    void actions.comment({ code, text: value, id: known.post(code)?.id ?? null, context }).then(outcome => {
       setPosting(false);
       // Instagram lists a new comment only after the page loads again.
       if (outcome === "ok" || outcome === "satisfied") {

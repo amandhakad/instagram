@@ -141,6 +141,8 @@ export interface ActivityRow {
   period: string | null;
   parts: TextPart[];
   user: string | null;
+  /** The account's user id, when the row came from a response; its follow write matches by it. */
+  userId?: string | null;
   avatar: string | null;
   /** The thumbnail of the post the activity is about. */
   thumb: string | null;

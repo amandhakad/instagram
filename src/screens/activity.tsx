@@ -38,7 +38,7 @@ const Activity = memo(function Activity({ row, context }: { row: ActivityRow; co
   return <div className="row" {...tap(() => { if (row.url) open(row.url); })}>
     <Avatar src={row.avatar} size={44} name={row.user} />
     <RichText parts={row.parts} className="rich row-text activity-text" trail={row.time && <span className="muted"> {row.time}</span>} />
-    {row.user && row.button && <FollowButton user={row.user} label={row.button} context={context} />}
+    {row.user && row.button && <FollowButton user={row.user} id={row.userId} label={row.button} context={context} />}
     {!row.button && row.thumb && <img className="thumb" src={row.thumb} alt="" referrerPolicy="no-referrer" />}
   </div>;
 });

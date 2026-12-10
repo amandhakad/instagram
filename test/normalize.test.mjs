@@ -232,6 +232,7 @@ test("an activity row without a pk keeps its id between answers", () => {
   const second = activityOf({ new_stories: [story(), story({ args: { text: "test.other liked your photo.", profile_name: "test.other", profile_id: "1003", timestamp: NOW / 1000 - 30 } })] }, NOW);
   assert.equal(first[0].id, second.find(row => row.parts.some(part => part.text?.includes("test.friend")))?.id ?? second[0].id);
   assert.notEqual(second[0].id, second[1].id);
+  assert.equal(first[0].userId, "1002");
 });
 
 test("counts, times and text parts", () => {

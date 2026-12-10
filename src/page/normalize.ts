@@ -554,7 +554,7 @@ export function activityOf(json: unknown, now = Date.now()): ActivityRow[] {
     const code = stringAt(media, "shortcode");
     const follow = objectAt(args, "inline_follow");
     // Without a pk, the type, the actor and the time name the row, the same in every answer.
-    const id = stringAt(story, "pk") ?? `${stringAt(story, "story_type") ?? numberAt(story, "story_type") ?? ""}:${hash(`${stringAt(args, "profile_id") ?? user ?? ""}|${numberAt(args, "timestamp") ?? body}`)}`;
+    const id = stringAt(story, "pk") ?? `${stringAt(story, "story_type") ?? numberAt(story, "story_type") ?? ""}:${hash(`${idAt(args, "profile_id") ?? user ?? ""}|${numberAt(args, "timestamp") ?? body}`)}`;
     const parts = partsOf(body, 600);
     // The leading username links to its profile, as the website's row does.
     if (validUser(user) && parts[0] && parts[0].text.startsWith(user) && !parts[0].href) {
@@ -565,6 +565,7 @@ export function activityOf(json: unknown, now = Date.now()): ActivityRow[] {
       period,
       parts,
       user: validUser(user) ? user : null,
+      userId: idAt(args, "profile_id"),
       avatar: imageUrl(stringAt(args, "profile_image")),
       thumb: imageUrl(stringAt(media, "image")),
       url: validCode(code) ? `${ORIGIN}/p/${code}/` : validUser(user) ? `${ORIGIN}/${user}/` : null,
