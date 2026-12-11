@@ -15,6 +15,8 @@ const DARK_SCREENS = new Set(["media", "reels", "reel"]);
 /** The playlist filter shows from this many playlists. */
 const FILTER_FROM = 7;
 const TOAST_MS = 4000;
+/** A service whose page has not said within this long whether it is signed in offers Connect. */
+const CHECK_MS = 8000;
 
 export interface AddToPlaylistSheetProps {
   /** `auto` (default): dark over the media viewer and Reels, else the theme. */
@@ -88,17 +90,24 @@ function SheetBody({ audio }: { audio: AudioInfo }) {
   const music = useMusic();
   const state = useStore(music);
   const hacklet = useHacklet();
+  const service = state.service;
+  const account = music.account(service);
+  const unknown = audio.kind !== "original" && (!state.loaded || account === null);
+  const [late, setLate] = useState<ServiceId | null>(null);
+  useEffect(() => {
+    if (!unknown) return;
+    const timer = setTimeout(() => setLate(service), CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [unknown, service]);
   if (audio.kind === "original") {
     return <section className="music-original">
       <p>{songLine(audio)} is {audio.creator ? `${audio.creator}'s` : "the creator's"} own sound. It isn't a released song, so Spotify and YouTube Music don't have it.</p>
       <button type="button" className="music-primary" disabled aria-disabled="true">Add to playlist</button>
     </section>;
   }
-  const service = state.service;
-  const account = music.account(service);
   const flow = state.flows[service];
-  if (!state.loaded || account === null) return <ConnectSkeleton />;
-  if (!account.signedIn) return <ConnectCard service={service} onConnect={() => showService(hacklet, service)} />;
+  if (unknown) return late === service ? <ConnectCard service={service} onConnect={() => showService(hacklet, service)} /> : <ConnectSkeleton />;
+  if (!account!.signedIn) return <ConnectCard service={service} onConnect={() => showService(hacklet, service)} />;
   return <Connected service={service} flow={flow} />;
 }
 
