@@ -2,16 +2,16 @@
  * The applet's notifications while it runs, in front or kept in the background (decision-0015).
  * While they are on, this reads what Instagram's pages already have (the `badges` value of each
  * context, the `activity` rows of Home's context and the `threads` rows of Messages' context), lets
- * `detect.ts` decide, posts through `genesis.notifications` and keeps the marks (ids, hashes and
+ * `detect.ts` decide, posts through `hacklet.notifications` and keeps the marks (ids, hashes and
  * times only) in applet storage, collection `notify`, document `marks`. Framework-free: `main.tsx`
  * calls `configure` with the settings.
  *
  * Nothing here asks Instagram for anything or opens a page: without a servelet that holds
- * Instagram's session, notifications come only while Genesis runs the applet and its pages.
+ * Instagram's session, notifications come only while Hacklet runs the applet and its pages.
  */
-import type { Genesis } from "@nirvanacp/sdk";
-import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
-import type { Router } from "@nirvanacp/sdk/router";
+import type { Hacklet } from "hacklet/sdk";
+import { createScheduler, feedStore, type FeedStore } from "hacklet/sdk/data";
+import type { Router } from "hacklet/sdk/router";
 import type { ActivityRow, ThreadRow } from "../model.ts";
 import { FEEDS, type Badges, type SessionValue } from "../shared/feeds.ts";
 import type { Settings } from "../settings.ts";
@@ -59,13 +59,13 @@ export function lookingAt(router: Pick<Router, "screen" | "revealed" | "status">
 }
 
 export interface AlertsInput {
-  genesis: Genesis;
+  hacklet: Hacklet;
   router: Router;
   /** The account Instagram shows; persisted. */
   session: FeedStore<never, SessionValue>;
 }
 
-export function createAlerts({ genesis, router, session }: AlertsInput) {
+export function createAlerts({ hacklet, router, session }: AlertsInput) {
   let prefs: Prefs = PREFS_OFF;
   let run: { stop(): void; prefs(next: Prefs): void } | null = null;
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
@@ -79,29 +79,29 @@ export function createAlerts({ genesis, router, session }: AlertsInput) {
     // Stores of their own, opened only while notifications are on; ids apart from the screens'.
     const badges = CONTEXTS.map(context => ({
       context,
-      store: feedStore<never, Badges>(genesis.context(context), FEEDS.badges, { id: "alerts.badges", scheduler }),
+      store: feedStore<never, Badges>(hacklet.context(context), FEEDS.badges, { id: "alerts.badges", scheduler }),
       seen: null as Badges | null,
     }));
-    const activity = feedStore<ActivityRow, never>(genesis.context("primary"), FEEDS.activity, { id: "alerts.activity", scheduler });
-    const threads = feedStore<ThreadRow, never>(genesis.context("direct"), FEEDS.threads, { id: "alerts.threads", scheduler });
+    const activity = feedStore<ActivityRow, never>(hacklet.context("primary"), FEEDS.activity, { id: "alerts.activity", scheduler });
+    const threads = feedStore<ThreadRow, never>(hacklet.context("direct"), FEEDS.threads, { id: "alerts.threads", scheduler });
     let seenActivity: readonly ActivityRow[] | null = null;
     let seenThreads: readonly ThreadRow[] | null = null;
 
-    const write = (value: unknown) => putDocument(genesis.storage, COLLECTION, KEY, value);
+    const write = (value: unknown) => putDocument(hacklet.storage, COLLECTION, KEY, value);
     const save = () => {
       if (saveTimer || !detector) return;
       saveTimer = setTimeout(() => {
         saveTimer = null;
         if (!detector) return;
         const { marks, changed } = detector.marks();
-        if (changed) write(marks).catch(() => genesis.debug("notify.save", { ok: false }));
+        if (changed) write(marks).catch(() => hacklet.debug("notify.save", { ok: false }));
       }, SAVE_MS);
     };
 
     const flush = () => {
       if (!detector || stopped) return;
       for (const alert of detector.take(Date.now())) {
-        genesis.notifications.post(alert).catch(error => genesis.debug("notify.post", { ok: false, code: (error as { code?: string })?.code ?? null }));
+        hacklet.notifications.post(alert).catch(error => hacklet.debug("notify.post", { ok: false, code: (error as { code?: string })?.code ?? null }));
       }
       if (timer) { clearTimeout(timer); timer = null; }
       const next = detector.nextAt();
@@ -146,7 +146,7 @@ export function createAlerts({ genesis, router, session }: AlertsInput) {
     const onVisibility = () => observe();
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
 
-    genesis.storage.get(COLLECTION, KEY)
+    hacklet.storage.get(COLLECTION, KEY)
       .then(({ document: stored }) => stored?.value, () => undefined)
       .then(value => {
         if (stopped) return;

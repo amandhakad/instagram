@@ -10,7 +10,7 @@
  * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
  * profile answer gives that id; the page's DOM names it only until an answer does.
  */
-import type { FeedHandle, NetResponse, PageRuntime } from "@nirvanacp/sdk/page";
+import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
 import {
   accountOf, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,

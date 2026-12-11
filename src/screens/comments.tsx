@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { useRouterActions, VirtualList } from "@nirvanacp/sdk/react";
+import { useRouterActions, VirtualList } from "hacklet/sdk/react";
 import { profileUrl, type CommentView } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { Avatar, Icon, InlineError, LoadError, Notice, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";

@@ -4,25 +4,25 @@ Problem ID: instagram-applet · Problem: Instagram applet with PRD feature parit
 
 ## Identity
 
-Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026-11-13T14:17:46+05:30. Template `react`: the UI is React, through `mount` and the hooks of `@nirvanacp/sdk/react`.
+Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026-11-13T14:17:46+05:30. Template `react`: the UI is React, through `mount` and the hooks of `hacklet/sdk/react`.
 
 | Version | Value |
 | --- | --- |
 | Manifest schema | 6 |
 | Bundle format | 3 |
-| Protocol | 2 (a bundle built before it shows "Needs update" until rebuilt) |
+| Protocol | 3 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Genesis `f3f32cce9f2f` |
-| SDK and tools | 0.4.0 (not on npm yet: built against the local Let with `link-framework.mjs`) |
-| Kit | 0.4.0 (see `let/kit.json`) |
+| Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Hacklet `f3f32cce9f2f` |
+| SDK and tools | `hacklet` 0.0.1 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
+| Kit | 0.0.1 (see `hacklet/kit.json`) |
 
 ## Product scope
 
 ### Request
 
-The user asked for an Instagram applet built from the PRD "Photo and Video Social App (Instagram Feature Parity)" and its 55-screen wireframe set, both local and untracked at the Genesis checkout root. It must be built in full, tested on an emulator (never the connected phone), and signed in with the operator's instagram.com test account.
+The user asked for an Instagram applet built from the PRD "Photo and Video Social App (Instagram Feature Parity)" and its 55-screen wireframe set, both local and untracked at the Hacklet checkout root. It must be built in full, tested on an emulator (never the connected phone), and signed in with the operator's instagram.com test account.
 
-The user chose **website-backed scope** (decision-0002). The applet draws custom screens for everything the instagram.com mobile website shows and acts through the website's own controls. Flows the website owns, or that Genesis forbids an applet to rebuild, show the website in the same session: sign-in, sign-up, password, camera and upload, editors, Live, calls and settings changes. PRD features that instagram.com does not offer are listed as **not possible** and are not mocked.
+The user chose **website-backed scope** (decision-0002). The applet draws custom screens for everything the instagram.com mobile website shows and acts through the website's own controls. Flows the website owns, or that Hacklet forbids an applet to rebuild, show the website in the same session: sign-in, sign-up, password, camera and upload, editors, Live, calls and settings changes. PRD features that instagram.com does not offer are listed as **not possible** and are not mocked.
 
 ### Design reference
 
@@ -33,7 +33,7 @@ The wireframes are the visual reference.
 - Radii: buttons 8, cards and inputs 12, sheets 16, chips full.
 - Navigation: five bottom tabs: Home, Reels, Messages (center, unread badge), Search, Profile (avatar). Create "+" sits at the top left. The heart at the top right of Home opens Notifications, and the wordmark opens the feed switcher.
 
-Genesis adaptations:
+Hacklet adaptations:
 
 - The shell's menu button owns the top-right 44 dp corner. Top-right icons sit to its left.
 - The wireframes' back arrows call the router's Back.
@@ -83,7 +83,7 @@ Status is implementation status. Evidence is in **Verification**.
 
 ### Data authority
 
-Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Genesis keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch, its settings (notifications on or off and by kind) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
+Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Hacklet keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch, its settings (notifications on or off and by kind) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
 
 ### Open questions
 
@@ -91,7 +91,7 @@ None. Write actions during verification are allowed (decision-0005).
 
 ## Plan
 
-Phases 0–9 are done on branch `feat/instagram-applet` of the applets repository; the dark story viewer and Reels feed of phases 5 and 6 became website pages (decision-0006). Remaining work is the **Not built** column above. Version 0.1.0 is published for the first pull request; raise the patch version and run `genesis-applet publish` again before each later pull request that changes the applet.
+Phases 0–9 are done on branch `feat/instagram-applet` of the applets repository; the dark story viewer and Reels feed of phases 5 and 6 became website pages (decision-0006). Remaining work is the **Not built** column above. Version 0.1.0 is published for the first pull request; raise the patch version and run `hacklet applet publish` again before each later pull request that changes the applet.
 
 ## Contexts
 
@@ -125,7 +125,7 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 
 ## Website inspection
 
-Phase 1 read the instagram.com mobile website in the Genesis WebView on `emulator-5554`, signed in with the test account. Hooks the page module relies on:
+Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulator-5554`, signed in with the test account. Hooks the page module relies on:
 
 | Page | URL | Stable hooks |
 | --- | --- | --- |
@@ -185,7 +185,7 @@ Response shapes not yet confirmed on a signed-in device: the timeline connection
 
 ## Data
 
-`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Genesis's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
+`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Hacklet's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
 
 The page module publishes a list only when a row, the order or `complete` changed, and a DOM value only when it changed. It reads the DOM at once while a list the page shows is empty (for 10 s after a page starts), every 400 ms otherwise, and every 2 s once Instagram's answers fill every list on the page; the navigation badges are read only when the navigation bar changed. Home's first posts and tray come from the timeline Instagram embeds in the document's JSON scripts when present. Videos that start in the hidden page with no touch of the person's in the last 8 s are muted and paused, except on Reels and stories.
 
@@ -195,9 +195,9 @@ A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long li
 
 ## Notifications
 
-Settings (the menu button on the own profile, an overlay screen) has a Notifications switch and one per kind: messages, likes, comments, new followers, mentions and tags. The switch calls `genesis.notifications.enable()` in its tap; it is off by default and disabled where `limits.userActions` is missing. Settings are kept in applet storage (`settings`/`app`).
+Settings (the menu button on the own profile, an overlay screen) has a Notifications switch and one per kind: messages, likes, comments, new followers, mentions and tags. The switch calls `hacklet.notifications.enable()` in its tap; it is off by default and disabled where `limits.userActions` is missing. Settings are kept in applet storage (`settings`/`app`).
 
-While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in each context, `activity` in Home's and `threads` in Messages', and `src/alerts/detect.ts` decides (decision-0015). Nothing is requested or opened for them: they come only from what Instagram's pages load anyway, while Genesis runs the applet. Rules: each source's first fresh copy in a run is its baseline (no backlog at a first run, a cold start or turning them on); a row is new past the newest activity time seen or, without a time, above the first row seen, and not among the ids seen; a count notifies by its rise, per context and source, and only the largest rise of a channel counts; the account's own activity and inbox rows whose preview is the account's own ("You: …") never notify; a changed inbox row notifies on its own only when Instagram marks it unread, a row without the mark only names the message a rise of the Direct count announces, and a row marked read never notifies; nothing notifies, and what waited is dropped, while the Notifications or Messages screen (or Instagram's own page of it) is in view; per channel, one notification a minute and 12 an hour, a burst as one summary that replaces the last; another account starts from empty marks. A notification opens the activity's post or profile, Notifications, or the inbox. Marks are kept in `notify`/`marks`, written at most every 3 s.
+While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in each context, `activity` in Home's and `threads` in Messages', and `src/alerts/detect.ts` decides (decision-0015). Nothing is requested or opened for them: they come only from what Instagram's pages load anyway, while Hacklet runs the applet. Rules: each source's first fresh copy in a run is its baseline (no backlog at a first run, a cold start or turning them on); a row is new past the newest activity time seen or, without a time, above the first row seen, and not among the ids seen; a count notifies by its rise, per context and source, and only the largest rise of a channel counts; the account's own activity and inbox rows whose preview is the account's own ("You: …") never notify; a changed inbox row notifies on its own only when Instagram marks it unread, a row without the mark only names the message a rise of the Direct count announces, and a row marked read never notifies; nothing notifies, and what waited is dropped, while the Notifications or Messages screen (or Instagram's own page of it) is in view; per channel, one notification a minute and 12 an hour, a burst as one summary that replaces the last; another account starts from empty marks. A notification opens the activity's post or profile, Notifications, or the inbox. Marks are kept in `notify`/`marks`, written at most every 3 s.
 
 ## Verification
 
@@ -208,13 +208,13 @@ Review fixes, 2026-12-10: `check` (no warnings), `typecheck`, `test` (41 tests) 
 
 Native feel, 2026-12-10 (decision-0014): `check` (no warnings), `typecheck`, `test` and `build` pass. Not checked on a device. To check, signed in, on the emulator: a CDN video plays in the WebView without a referrer, inline and in the viewer; the viewer grows from the tapped media; with `instagram.dryRun` set to `1`, `act` reports on the feed, a post, a profile and a followers list; a cold start shows the persisted Home; pull to refresh; load more fires near the end of Home, grids, comments and people; switching accounts clears every screen; and the response shapes listed under Page module.
 
-Runtime speed upgrade, 2026-11-18 (decision-0012): rebuilt for Genesis's protocol 2, where Genesis keeps each watch's last value and shows it at once as stale. `delivered` and the feed's failed check read the watch's data state (`watchStatus`). Home's `feed` and `stories` and the shell's `me` watches are kept on the phone for the next start; the inbox and chats are never kept. When Instagram shows no account and the applet last saw one, the applet forgets the kept pages. No list uses `VirtualList`. `check`, `typecheck` and `build` pass with no warnings. Not checked on a device. To check, signed in: a cold start shows the last feed and the Profile tab's picture at once, and kept pictures whose links have expired are replaced once the feed reads again; Back from a post or profile to Home lands at the same post; Show more; sign out, restart, and no earlier feed shows; Messages always loads fresh.
+Runtime speed upgrade, 2026-11-18 (decision-0012): rebuilt for Hacklet's protocol 2, where the app keeps each watch's last value and shows it at once as stale. `delivered` and the feed's failed check read the watch's data state (`watchStatus`). Home's `feed` and `stories` and the shell's `me` watches are kept on the phone for the next start; the inbox and chats are never kept. When Instagram shows no account and the applet last saw one, the applet forgets the kept pages. No list uses `VirtualList`. `check`, `typecheck` and `build` pass with no warnings. Not checked on a device. To check, signed in: a cold start shows the last feed and the Profile tab's picture at once, and kept pictures whose links have expired are replaced once the feed reads again; Back from a post or profile to Home lands at the same post; Show more; sign out, restart, and no earlier feed shows; Messages always loads fresh.
 
 UX polish, 2026-11-15: skeletons fade in and shimmer. On the Samsung SM-M307F, signed out, the feed skeleton showed and then Instagram's login page. Signed-in screens were not rechecked, because sign-in stopped at Instagram's device-approval challenge.
 
 Review fixes, 2026-11-14. Evidence kind: static only. `check` (no warnings, and no read of Instagram's script objects), `typecheck` and `build` pass. No device was used, so the changes are implemented, not device-verified: inbox keys from the title and picture, Send and Post after an unknown outcome, the message box holding text, "+" from Following, Profile after sign-out, and the Show more texts.
 
-Device: AVD `Genesis_Verify_API_37_1`, serial `emulator-5554`, Genesis debug build, applet installed as a development build (latest revision 14), signed in with the operator's test account. Checked on the device by tapping the applet and reading the WebViews over the DevTools socket, 2026-11-13:
+Device: AVD `Hacklet_Verify_API_37_1`, serial `emulator-5554`, Hacklet debug build, applet installed as a development build (latest revision 14), signed in with the operator's test account. Checked on the device by tapping the applet and reading the WebViews over the DevTools socket, 2026-11-13:
 
 - Home feed, carousel, video poster, like, save, double-tap like, comments screen, posting a comment, load more (3 to 6 posts), Following feed, empty Favorites notice.
 - Story ring opens the website viewer; Done returns Home. Reels tab opens the player; Done returns to the previous screen (Notifications) or Home.

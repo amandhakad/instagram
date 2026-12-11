@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { useStore } from "@nirvanacp/sdk/react";
+import { useStore } from "hacklet/sdk/react";
 import { EMPTY_STORE, type AppData, type FeedSnapshot } from "../data/index.ts";
 
 export const DataContext = createContext<AppData | null>(null);

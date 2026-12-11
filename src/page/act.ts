@@ -12,7 +12,7 @@
  * `dryRun: true` reports what it would click and the state it shows, and clicks nothing. Reports
  * hold codes, ids, counts and states, never page text.
  */
-import type { CommandSteps } from "@nirvanacp/sdk/page";
+import type { CommandSteps } from "hacklet/sdk/page";
 import { postRef, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
 import { expect, resultOf } from "./mutations.ts";
@@ -41,7 +41,7 @@ export interface ActReport {
 /** How long a write waits for Instagram's answer; past it the outcome is unknown. */
 export const WRITE_MS = 8000;
 const CONFIRM_MS = 6000;
-const MARK = "data-genesis-act";
+const MARK = "data-hacklet-act";
 /** The icon labels of a post's controls, while off and while on. */
 const ICONS = { like: { off: "Like", on: "Unlike" }, save: { off: "Save", on: "Remove" } } as const;
 const BUTTONS = "button, [role=button]";

@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from "react";
-import { VirtualList } from "@nirvanacp/sdk/react";
+import { VirtualList } from "hacklet/sdk/react";
 import { profileUrl, type PersonRow } from "../model";
 import { profileKey } from "../shared/feeds";
 import { tap } from "../ui/press";
