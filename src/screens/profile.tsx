@@ -1,4 +1,4 @@
-import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";

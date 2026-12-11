@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useCommand, usePending, useRouterActions, VirtualList } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, type PostView, type StoryRing } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked, PostCard } from "../components/post";

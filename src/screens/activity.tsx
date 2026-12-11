@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from "react";
-import { VirtualList } from "@nirvanacp/sdk/react";
+import { VirtualList } from "hacklet/sdk/react";
 import type { ActivityRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { FollowButton } from "../components/people";

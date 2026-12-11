@@ -9,9 +9,9 @@
  * Nothing here asks Instagram for anything or opens a page: without a servelet that holds
  * Instagram's session, notifications come only while Hacklet runs the applet and its pages.
  */
-import type { Hacklet } from "@nirvanacp/sdk";
-import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
-import type { Router } from "@nirvanacp/sdk/router";
+import type { Hacklet } from "hacklet/sdk";
+import { createScheduler, feedStore, type FeedStore } from "hacklet/sdk/data";
+import type { Router } from "hacklet/sdk/router";
 import type { ActivityRow, ThreadRow } from "../model.ts";
 import { FEEDS, type Badges, type SessionValue } from "../shared/feeds.ts";
 import type { Settings } from "../settings.ts";

@@ -1,7 +1,7 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { HackletProvider } from "@nirvanacp/sdk/react";
-import type { Hacklet } from "@nirvanacp/sdk";
+import { HackletProvider } from "hacklet/sdk/react";
+import type { Hacklet } from "hacklet/sdk";
 import { App } from "../app";
 import { DataContext } from "../ui/data";
 import type { Renderer } from "./renderer";

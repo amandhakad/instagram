@@ -4,17 +4,17 @@ Problem ID: instagram-applet · Problem: Instagram applet with PRD feature parit
 
 ## Identity
 
-Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026-11-13T14:17:46+05:30. Template `react`: the UI is React, through `mount` and the hooks of `@nirvanacp/sdk/react`.
+Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026-11-13T14:17:46+05:30. Template `react`: the UI is React, through `mount` and the hooks of `hacklet/sdk/react`.
 
 | Version | Value |
 | --- | --- |
 | Manifest schema | 6 |
 | Bundle format | 3 |
-| Protocol | 2 (a bundle built before it shows "Needs update" until rebuilt) |
+| Protocol | 3 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
 | Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Hacklet `f3f32cce9f2f` |
-| SDK and tools | 0.4.0 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
-| Kit | 0.4.0 (see `let/kit.json`) |
+| SDK and tools | `hacklet` 0.0.1 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
+| Kit | 0.0.1 (see `hacklet/kit.json`) |
 
 ## Product scope
 
@@ -208,7 +208,7 @@ Review fixes, 2026-12-10: `check` (no warnings), `typecheck`, `test` (41 tests) 
 
 Native feel, 2026-12-10 (decision-0014): `check` (no warnings), `typecheck`, `test` and `build` pass. Not checked on a device. To check, signed in, on the emulator: a CDN video plays in the WebView without a referrer, inline and in the viewer; the viewer grows from the tapped media; with `instagram.dryRun` set to `1`, `act` reports on the feed, a post, a profile and a followers list; a cold start shows the persisted Home; pull to refresh; load more fires near the end of Home, grids, comments and people; switching accounts clears every screen; and the response shapes listed under Page module.
 
-Runtime speed upgrade, 2026-11-18 (decision-0012): rebuilt for Hacklet's protocol 2, where Hacklet keeps each watch's last value and shows it at once as stale. `delivered` and the feed's failed check read the watch's data state (`watchStatus`). Home's `feed` and `stories` and the shell's `me` watches are kept on the phone for the next start; the inbox and chats are never kept. When Instagram shows no account and the applet last saw one, the applet forgets the kept pages. No list uses `VirtualList`. `check`, `typecheck` and `build` pass with no warnings. Not checked on a device. To check, signed in: a cold start shows the last feed and the Profile tab's picture at once, and kept pictures whose links have expired are replaced once the feed reads again; Back from a post or profile to Home lands at the same post; Show more; sign out, restart, and no earlier feed shows; Messages always loads fresh.
+Runtime speed upgrade, 2026-11-18 (decision-0012): rebuilt for Hacklet's protocol 2, where the app keeps each watch's last value and shows it at once as stale. `delivered` and the feed's failed check read the watch's data state (`watchStatus`). Home's `feed` and `stories` and the shell's `me` watches are kept on the phone for the next start; the inbox and chats are never kept. When Instagram shows no account and the applet last saw one, the applet forgets the kept pages. No list uses `VirtualList`. `check`, `typecheck` and `build` pass with no warnings. Not checked on a device. To check, signed in: a cold start shows the last feed and the Profile tab's picture at once, and kept pictures whose links have expired are replaced once the feed reads again; Back from a post or profile to Home lands at the same post; Show more; sign out, restart, and no earlier feed shows; Messages always loads fresh.
 
 UX polish, 2026-11-15: skeletons fade in and shimmer. On the Samsung SM-M307F, signed out, the feed skeleton showed and then Instagram's login page. Signed-in screens were not rechecked, because sign-in stopped at Instagram's device-approval challenge.
 

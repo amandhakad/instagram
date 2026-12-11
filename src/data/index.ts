@@ -1,12 +1,12 @@
-import type { Hacklet } from "@nirvanacp/sdk";
-import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "@nirvanacp/sdk/data";
+import type { Hacklet } from "hacklet/sdk";
+import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, profileKey, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
 import { createSettings, type SettingsStore } from "../settings.ts";
 
-export type { FeedSnapshot } from "@nirvanacp/sdk/data";
+export type { FeedSnapshot } from "hacklet/sdk/data";
 
 /** The website contexts: Home and profiles, Search and Explore, and Messages. */
 export const CONTEXTS = ["primary", "explore", "direct"] as const;

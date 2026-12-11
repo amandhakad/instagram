@@ -1,5 +1,5 @@
-import { connect } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
+import { connect } from "hacklet/sdk";
+import { createRouter } from "hacklet/sdk/router";
 import { createAlerts, prefsOf } from "./alerts/watch";
 import { createAppData } from "./data/index";
 import { decide } from "./data/presentation";

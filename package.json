@@ -13,12 +13,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nirvanacp/sdk": "0.4.0",
+    "hacklet": "0.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@nirvanacp/applet-tools": "0.4.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "linkedom": "0.18.15"

@@ -13,7 +13,7 @@ npm run build
 npx hacklet applet dev install . --device <serial>
 ```
 
-Hacklet setup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md). Until the Hacklet packages are on npm, install them from a Hacklet checkout instead of the registry: in a workspace, `node ../let/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
+Hacklet setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md). Until the `hacklet` package is on npm, install it from a Hacklet checkout instead of the registry: in a workspace, `node let/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
 
 ## Known limits
 

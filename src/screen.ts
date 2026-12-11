@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useHacklet, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "@nirvanacp/sdk/react";
+import { useHacklet, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "hacklet/sdk/react";
 import type { FeedSnapshot } from "./data/index.ts";
 import { ROUTES } from "./routes";
 import { pageKeys, type FeedName } from "./shared/feeds.ts";

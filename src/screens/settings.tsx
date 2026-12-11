@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
-import { HackletError } from "@nirvanacp/sdk";
-import { ScrollMemory, useHacklet, useStore } from "@nirvanacp/sdk/react";
+import { HackletError } from "hacklet/sdk";
+import { ScrollMemory, useHacklet, useStore } from "hacklet/sdk/react";
 import { InlineError, TopBar } from "../components/ui";
 import { useData } from "../ui/data";
 import type { Settings } from "../settings";

@@ -13,8 +13,8 @@
  * the applet's storage, every write runs as a dry run: the page module reports what it would click
  * and clicks nothing.
  */
-import type { Hacklet } from "@nirvanacp/sdk";
-import type { Store } from "@nirvanacp/sdk/data";
+import type { Hacklet } from "hacklet/sdk";
+import type { Store } from "hacklet/sdk/data";
 import type { Mutation } from "../shared/feeds.ts";
 import type { ActReport, RevealReport } from "../page/act.ts";
 import type { SendReport } from "../adapter/pages.ts";

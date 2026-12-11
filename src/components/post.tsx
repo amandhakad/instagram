@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouterActions, useScreenActive, type PendingInput } from "@nirvanacp/sdk/react";
+import { useRouterActions, useScreenActive, type PendingInput } from "hacklet/sdk/react";
 import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
 import { useData } from "../ui/data";
 import { tap } from "../ui/press";

@@ -1,5 +1,5 @@
-import type { Hacklet } from "@nirvanacp/sdk";
-import type { Router } from "@nirvanacp/sdk/router";
+import type { Hacklet } from "hacklet/sdk";
+import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "../data/index.ts";
 
 /**

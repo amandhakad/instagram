@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentType } from "react";
-import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "@nirvanacp/sdk/react";
+import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "hacklet/sdk/react";
 import { ORIGIN } from "./model";
 import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";

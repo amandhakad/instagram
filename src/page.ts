@@ -1,4 +1,4 @@
-import { definePageModule, feed, value } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, value } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,

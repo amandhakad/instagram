@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from "react";
-import { VirtualList } from "@nirvanacp/sdk/react";
+import { VirtualList } from "hacklet/sdk/react";
 import type { GridItem } from "../model";
 import { tap } from "../ui/press";
 import { Icon, useOpenUrl } from "./ui";

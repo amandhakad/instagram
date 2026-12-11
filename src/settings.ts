@@ -2,9 +2,9 @@
  * The applet's settings: one document `app` in the `settings` collection of applet storage, held
  * in a store without a UI framework, so the notifications and the Settings screen read the same.
  */
-import type { Hacklet } from "@nirvanacp/sdk";
+import type { Hacklet } from "hacklet/sdk";
 import { putDocument } from "./alerts/put.ts";
-import type { Store } from "@nirvanacp/sdk/data";
+import type { Store } from "hacklet/sdk/data";
 
 export interface Settings {
   /** Notifications are on: turned on from Settings, where Hacklet said they are allowed (decision-0015). */

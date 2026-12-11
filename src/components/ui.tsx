@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { ScrollMemory, useRouterActions } from "@nirvanacp/sdk/react";
+import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
-import type { ErrorBody } from "@nirvanacp/sdk";
+import type { ErrorBody } from "hacklet/sdk";
 import { ORIGIN, type TextPart } from "../model";
 
 const ICONS = {

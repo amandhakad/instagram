@@ -12,7 +12,7 @@
  * `dryRun: true` reports what it would click and the state it shows, and clicks nothing. Reports
  * hold codes, ids, counts and states, never page text.
  */
-import type { CommandSteps } from "@nirvanacp/sdk/page";
+import type { CommandSteps } from "hacklet/sdk/page";
 import { postRef, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
 import { expect, resultOf } from "./mutations.ts";

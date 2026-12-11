@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useRouterActions, useScreen, useScreenActive } from "@nirvanacp/sdk/react";
+import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { videoUrl, type MediaItem } from "../model";
 import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";

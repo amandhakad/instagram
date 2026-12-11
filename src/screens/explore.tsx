@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommand, useRouterActions } from "@nirvanacp/sdk/react";
+import { useCommand, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, tagUrl, type GridItem } from "../model";
 import { FEEDS, normQuery, type SearchValue } from "../shared/feeds";
 import { Grid } from "../components/grid";
