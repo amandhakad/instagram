@@ -6,6 +6,14 @@ import {
 import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
+import { ORIGIN } from "./model.ts";
+
+/**
+ * A reader with evidence on instagram.com only: the music contexts (decision-0017) run this module
+ * too, and their pages match Instagram's routes by path, so there they tell the router nothing.
+ */
+const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null =>
+  doc.location?.origin === ORIGIN ? read(doc) : null;
 
 /**
  * The page module. `start` (`src/page/start.ts`) publishes the feeds from Instagram's own API and
@@ -33,18 +41,18 @@ export default definePageModule({
     [FEEDS.session]: feed({ shape: "value", persist: true }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     [FEEDS.badges]: feed({ shape: "value" }),
-    "ready.feed": value(feedReady),
-    "ready.post": value(postReady),
-    "ready.comments": value(commentsReady),
-    "ready.profile": value(profileReady),
-    "ready.follows": value(followsReady),
-    "ready.explore": value(exploreReady),
-    "ready.search": value(searchReady),
-    "ready.keyword": value(keywordReady),
-    "ready.activity": value(activityReady),
-    "ready.inbox": value(inboxReady),
-    "ready.thread": value(threadReady),
-    account: value(accountEvidence),
+    "ready.feed": value(onInstagram(feedReady)),
+    "ready.post": value(onInstagram(postReady)),
+    "ready.comments": value(onInstagram(commentsReady)),
+    "ready.profile": value(onInstagram(profileReady)),
+    "ready.follows": value(onInstagram(followsReady)),
+    "ready.explore": value(onInstagram(exploreReady)),
+    "ready.search": value(onInstagram(searchReady)),
+    "ready.keyword": value(onInstagram(keywordReady)),
+    "ready.activity": value(onInstagram(activityReady)),
+    "ready.inbox": value(onInstagram(inboxReady)),
+    "ready.thread": value(onInstagram(threadReady)),
+    account: value(onInstagram(accountEvidence)),
     query,
     title,
   },

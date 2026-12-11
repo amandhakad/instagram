@@ -3,7 +3,14 @@
   "id": "instagram",
   "name": "Instagram",
   "origins": [
-    "https://www.instagram.com"
+    "https://www.instagram.com",
+    "https://open.spotify.com",
+    "https://accounts.spotify.com",
+    "https://music.youtube.com",
+    "https://www.youtube.com",
+    "https://accounts.google.com",
+    "https://accounts.youtube.com",
+    "https://consent.youtube.com"
   ],
   "foreground": {
     "kind": "web",
@@ -21,6 +28,16 @@
     {
       "id": "direct",
       "startUrl": "https://www.instagram.com/direct/inbox/"
+    },
+    {
+      "id": "spotify",
+      "startUrl": "https://open.spotify.com/",
+      "start": "lazy"
+    },
+    {
+      "id": "ytmusic",
+      "startUrl": "https://music.youtube.com/",
+      "start": "lazy"
     }
   ],
   "capabilities": {
