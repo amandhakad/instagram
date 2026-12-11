@@ -21,6 +21,7 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
+  noReferrer();
   const hacklet = await connect();
   const router = createRouter(hacklet, {
     routes: ROUTES,
@@ -58,6 +59,17 @@ async function start() {
     data.close();
     router.destroy();
   });
+}
+
+/**
+ * Instagram's CDN refuses a video asked for with another site's referrer, and a `<video>` has no
+ * `referrerPolicy` of its own: the document sends no referrer, as the pictures already did.
+ */
+function noReferrer() {
+  const meta = document.createElement("meta");
+  meta.name = "referrer";
+  meta.content = "no-referrer";
+  document.head.prepend(meta);
 }
 
 void start();

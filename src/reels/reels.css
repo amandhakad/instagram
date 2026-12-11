@@ -45,7 +45,7 @@
 
 /* The header: hidden while paging forward, back when paging back. */
 .rl-header { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 4px;
-  padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left));
+  padding: env(safe-area-inset-top) calc(var(--menu) + 10px + env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left));
   min-height: 52px; transition: transform .22s cubic-bezier(.2, .9, .1, 1), opacity .22s; pointer-events: none; }
 .rl-header > * { pointer-events: auto; }
 .rl-header.hidden { transform: translate3d(0, -100%, 0); opacity: 0; }
