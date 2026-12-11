@@ -12,7 +12,7 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Bundle format | 3 |
 | Protocol | 3 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| Applet version | 0.2.0 (alpha); `published/` still holds 0.1.2, built with Hacklet `f3f32cce9f2f` |
+| Applet version | 0.3.0 (alpha); `published/` holds 0.3.0, built with hacklet 0.0.2 |
 | SDK and tools | `hacklet` 0.0.1 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
 | Kit | 0.0.1 (see `hacklet/kit.json`) |
 
