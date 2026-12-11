@@ -386,13 +386,30 @@ const PERIODS = /^(New|Today|Yesterday|This week|This month|Last 7 days|Last 30 
 /** An activity row: the pressable container around its time. */
 export const activityRow = (time: Element) => time.closest("[data-pressable-container]") ?? rowOf(time, "abbr", null);
 
+/** A row's trailing time, as the website writes it without an `abbr`: "2w", "Dec 04", "Nov 30, 2025". */
+const TRAILING_TIME = /\s*\b(\d+[smhdw]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?)\s*$/;
+
+/**
+ * Each activity row's anchor: its time (`abbr[aria-label]`) or, where the website writes the time
+ * as plain text, the row's text. Rows under "Suggested for you" are suggestions, not activity.
+ */
+export function activityAnchors(doc: Document): Element[] {
+  const times = [...doc.querySelectorAll("abbr[aria-label]")];
+  if (times.length) return times;
+  const suggested = [...doc.querySelectorAll("span[dir=auto], h2, h3, h4")].find(heading => /^Suggested for you$/i.test(clean(heading.textContent, 30)));
+  return [...doc.querySelectorAll("[data-pressable-container]")]
+    .filter(row => !row.parentElement?.closest("[data-pressable-container]") && !(suggested && before(suggested, row)))
+    .map(row => row.querySelector("span[dir=auto]"))
+    .filter((text): text is Element => text !== null && TRAILING_TIME.test(clean(text.textContent, 600)));
+}
+
 function activityBase(time: Element): string {
   const row = activityRow(time);
   return `a${hash(clean(row.textContent?.replace(/\d+[smhdw]\b/g, ""), 400) + (row.querySelector("img")?.getAttribute("alt") ?? ""))}`;
 }
 
 /** An activity row's key: a hash of its text, with a place for rows that read the same ("alice liked your post."). */
-export const activityKey = (time: Element) => placed(time, time.ownerDocument.querySelectorAll("abbr[aria-label]"), activityBase);
+export const activityKey = (time: Element) => placed(time, activityAnchors(time.ownerDocument), activityBase);
 
 export function readActivity(time: Element): ActivityRow | null {
   const row = activityRow(time);
@@ -406,6 +423,13 @@ export function readActivity(time: Element): ActivityRow | null {
   }
   const textRoot = time.closest("span[dir=auto]");
   const parts = textParts(textRoot, 600, "abbr, button, svg, [role=button]");
+  // A time written as plain text ends the row's text: it moves to `time`.
+  const plain = time.tagName === "ABBR" ? null : TRAILING_TIME.exec(clean(textRoot?.textContent, 600))?.[1] ?? null;
+  const last = parts[parts.length - 1];
+  if (plain && last && !last.href) {
+    const rest = last.text.replace(TRAILING_TIME, "");
+    if (rest) parts[parts.length - 1] = { ...last, text: rest }; else parts.pop();
+  }
   const profile = [...row.querySelectorAll("a[href]")].map(link => userOf(link.getAttribute("href"))).find(Boolean) ?? null;
   const target = [...row.querySelectorAll("a[href]")].map(link => postRef(link.getAttribute("href"))).find(Boolean);
   const images = [...row.querySelectorAll("img")];
@@ -418,7 +442,7 @@ export function readActivity(time: Element): ActivityRow | null {
     avatar: imageUrl(images[0]?.getAttribute("src")),
     thumb: imageUrl(thumb?.getAttribute("src")),
     url: target ? `${ORIGIN}/${target.kind === "reel" ? "reel" : "p"}/${target.code}/` : profile ? `${ORIGIN}/${profile}/` : null,
-    time: clean(time.textContent, 20) || null,
+    time: plain ?? (clean(time.textContent, 20) || null),
     button: [...row.querySelectorAll("button, [role=button]")].map(element => clean(element.textContent, 30))
       .find(text => /^(Follow|Following|Follow Back|Requested|Message)$/.test(text)) ?? null,
   };

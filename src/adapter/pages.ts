@@ -1,7 +1,7 @@
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  accountOf, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, postKey, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKey,
 } from "./read.ts";
@@ -72,7 +72,7 @@ export const keywordReady = (doc: Document) =>
 
 /** Notifications, once a row or the empty text shows. */
 export const activityReady = (doc: Document) =>
-  check(doc) && (doc.querySelector("abbr[aria-label]") !== null || /Activity on your posts|No notifications/i.test(doc.body?.textContent ?? "")
+  check(doc) && (activityAnchors(doc).length > 0 || /Activity on your posts|No notifications/i.test(doc.body?.textContent ?? "")
     || doc.querySelector("h4") !== null);
 
 /** The inbox, once it shows a chat or Instagram's empty text. */

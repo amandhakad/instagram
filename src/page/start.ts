@@ -13,7 +13,7 @@
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
 import {
-  accountOf, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
+  accountOf, activityAnchors, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
   readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
   storyKey, THREAD, threadKey,
 } from "../adapter/read.ts";
@@ -547,7 +547,7 @@ export function startPage(page: PageRuntime) {
       }
     }
     if (/^\/notifications\/?$/.test(path)) {
-      domList(FEEDS.activity, undefined, () => doc.querySelectorAll("abbr[aria-label]"), readActivity, activityKey, false);
+      domList(FEEDS.activity, undefined, () => activityAnchors(doc), readActivity, activityKey, false);
     }
     if (/^\/direct\/inbox\/?$/.test(path)) {
       domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
