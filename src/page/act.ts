@@ -86,12 +86,29 @@ export function followControls(doc: Document, user: string): Element[] {
   const onProfile = pathOf(doc).split("/")[1]?.toLowerCase() === lower;
   const isFollow = (button: Element) => FOLLOW.test(buttonLabel(button)) || FOLLOWING.test(buttonLabel(button));
   if (onProfile) {
-    const header = [...doc.querySelectorAll("main header")].flatMap(scope => [...scope.querySelectorAll(BUTTONS)]).filter(isFollow);
-    if (header.length) return header;
+    const header = [...doc.querySelectorAll("main header")].flatMap(scope => [...scope.querySelectorAll(BUTTONS)])
+      .filter(button => isFollow(button) && !button.querySelector(BUTTONS));
+    const owned = header.filter(button => ownsButton(button, lower));
+    if (header.length) return owned.length ? owned : header;
   }
   const rows = [...doc.querySelectorAll(`img[alt="${user}'s profile picture"]`)].map(avatar => personRow(avatar).closest("[data-pressable-container]") ?? personRow(avatar));
   return [...new Set(rows)].flatMap(row => [...row.querySelectorAll(BUTTONS)].filter(isFollow))
     .filter(button => !button.querySelector(BUTTONS));
+}
+
+const PICTURE = /^(.+)'s profile picture$/;
+
+/**
+ * Whether `button` belongs to `user` (lower case): the nearest ancestor that holds a profile
+ * picture holds theirs. After a follow, Instagram shows suggested accounts with their own Follow
+ * buttons beside the header's; each sits with its account's picture.
+ */
+function ownsButton(button: Element, user: string): boolean {
+  for (let node = button.parentElement; node; node = node.parentElement) {
+    const owners = [...node.querySelectorAll("img[alt]")].map(img => PICTURE.exec(img.getAttribute("alt") ?? "")?.[1]?.toLowerCase()).filter(Boolean);
+    if (owners.length) return owners.includes(user);
+  }
+  return true;
 }
 
 const followState = (button: Element | null): ActReport["state"] =>

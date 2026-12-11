@@ -179,6 +179,9 @@ svg.filled { fill: currentColor; }
 .followed-by { display: block; margin-top: 6px; font-size: 13px; }
 .profile-actions { display: flex; gap: 6px; margin-top: 12px; }
 .profile-actions > button { flex: 1; }
+/* A write's error or dry-run note takes its own line below the buttons. */
+.profile-actions { flex-wrap: wrap; }
+.profile-actions > p { flex-basis: 100%; order: 1; margin: 0; }
 
 /* Rows: notifications, people, chats, comments. */
 .rows { list-style: none; margin: 0; padding: 0; }
