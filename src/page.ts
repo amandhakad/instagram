@@ -7,6 +7,8 @@ import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page
 import { startPage } from "./page/start.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
+import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
+import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
 
 /**
  * A reader with evidence on instagram.com only: the music contexts (decision-0017) run this module
@@ -55,6 +57,12 @@ export default definePageModule({
     account: value(onInstagram(accountEvidence)),
     query,
     title,
+    // The music services' pages (decision-0017, `src/page/music/`).
+    [MUSIC_FEEDS.account]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.tracks]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.track]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.playlists]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.writes]: feed({ max: MUSIC_WRITES_MAX }),
   },
   commands: {
     act: ({ document }, args) => act(document, args),
@@ -71,6 +79,15 @@ export default definePageModule({
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
+    "music.openAdd": musicCommand("openAdd"),
+    "music.add": musicCommand("add"),
+    "music.like": musicCommand("like"),
+    "music.result": musicCommand("result"),
+    "music.close": musicCommand("close"),
   },
-  start: startPage,
+  // Instagram's own `start` on instagram.com, the music module on a service's page, nothing on a sign-in page.
+  start: page => {
+    if (page.location.origin === ORIGIN) startPage(page);
+    else if (isMusicPage(page.location.href)) startMusic(page);
+  },
 });
