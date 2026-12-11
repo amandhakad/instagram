@@ -1,7 +1,7 @@
 # The check installs the repository's tools with npm ci from its committed package-lock.json,
 # rebuilds every applet with the tools and Node versions its release record names, and fails
 # unless the rebuild equals the committed published/ build.
-name: Genesis check
+name: Hacklet check
 
 on:
   pull_request:

@@ -1,26 +1,26 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { GenesisProvider } from "@nirvanacp/sdk/react";
-import type { Genesis } from "@nirvanacp/sdk";
+import { HackletProvider } from "@nirvanacp/sdk/react";
+import type { Hacklet } from "@nirvanacp/sdk";
 import { App } from "../app";
 import { DataContext } from "../ui/data";
 import type { Renderer } from "./renderer";
 
-/** Tells Genesis the applet drew its first frame, so it can show it. */
-function Ready({ genesis, children }: { genesis: Genesis; children: ReactNode }) {
+/** Tells Hacklet the applet drew its first frame, so it can show it. */
+function Ready({ hacklet, children }: { hacklet: Hacklet; children: ReactNode }) {
   useLayoutEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
-  }, [genesis]);
+    requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready()));
+  }, [hacklet]);
   return children;
 }
 
 /** The React renderer: the screens read the data layer through `DataContext` and the router through the SDK's provider. */
-export const renderReact: Renderer = (container, { genesis, router, data }) => {
+export const renderReact: Renderer = (container, { hacklet, router, data }) => {
   const root = createRoot(container);
-  root.render(<GenesisProvider genesis={genesis} router={router}>
+  root.render(<HackletProvider hacklet={hacklet} router={router}>
     <DataContext.Provider value={data}>
-      <Ready genesis={genesis}><App /></Ready>
+      <Ready hacklet={hacklet}><App /></Ready>
     </DataContext.Provider>
-  </GenesisProvider>);
+  </HackletProvider>);
   return () => root.unmount();
 };

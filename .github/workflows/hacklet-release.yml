@@ -3,7 +3,7 @@
 # tools and Node versions its release record names, compares it with the committed build, creates
 # the tag on the pushed commit and publishes a GitHub Release with the bundle, its release record
 # and build provenance attestations. A push that raises no version releases nothing.
-name: Genesis release
+name: Hacklet release
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 # One release at a time; a later run waits for the running one instead of cancelling it.
 concurrency:
-  group: genesis-release
+  group: hacklet-release
   cancel-in-progress: false
 
 jobs:

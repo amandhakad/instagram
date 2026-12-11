@@ -7,8 +7,8 @@
     "node": "24.15.0"
   },
   "scripts": {
-    "check": "genesis-applet check .",
-    "build": "genesis-applet build .",
+    "check": "hacklet applet check .",
+    "build": "hacklet applet build .",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },

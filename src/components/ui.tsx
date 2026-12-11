@@ -41,7 +41,7 @@ export function useOpenUrl() {
     try {
       navigate({ url });
     } catch (error) {
-      console.error("Genesis could not open", url, error);
+      console.error("Hacklet could not open", url, error);
     }
   }, [navigate]);
 }
@@ -108,7 +108,7 @@ export function LoadError({ error }: { error: ErrorBody | null }) {
   </Notice>;
 }
 
-/** Sign-in happens on Instagram's own page. Genesis opens it by itself for pages that need the account. */
+/** Sign-in happens on Instagram's own page. Hacklet opens it by itself for pages that need the account. */
 export function SignInPrompt({ reason }: { reason: string }) {
   const { navigate } = useRouterActions();
   return <Notice title="Sign in to Instagram">
@@ -129,7 +129,7 @@ export function ModeTabs({ label, options, active, icons }: {
   </nav>;
 }
 
-/** A screen's top bar with Back and a title. The top-right corner stays clear for the Genesis menu. */
+/** A screen's top bar with Back and a title. The top-right corner stays clear for the Hacklet menu. */
 export function TopBar({ title, children }: { title: ReactNode; children?: ReactNode }) {
   const { back } = useRouterActions();
   return <header className="top-bar">

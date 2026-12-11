@@ -35,7 +35,7 @@ test("a dry run proves the post and clicks nothing", () => {
   assert.equal(report.status, "would-click");
   assert.equal(report.proven, 1);
   assert.equal(report.state, "off");
-  assert.equal(doc.querySelector("[data-genesis-act]"), null);
+  assert.equal(doc.querySelector("[data-hacklet-act]"), null);
 });
 
 test("a post already in the wanted state is satisfied", () => {
@@ -56,13 +56,13 @@ test("a write marks the one control and waits for Instagram's answer", () => {
   const doc = page(article("ABCDE12345"));
   const steps = act(doc, { action: "like", code: "ABCDE12345", on: true, id: "310" });
   assert.equal(steps.steps.length, 1);
-  const marked = doc.querySelectorAll("[data-genesis-act]");
+  const marked = doc.querySelectorAll("[data-hacklet-act]");
   assert.equal(marked.length, 1);
   assert.equal(marked[0].querySelector("svg").getAttribute("aria-label"), "Like");
   assert.equal(steps.until(doc), false);
   answer({ action: "like", on: true, id: "310", ok: true, status: 200, at: Date.now() });
   assert.equal(steps.until(doc), true);
-  assert.equal(doc.querySelector("[data-genesis-act]"), null);
+  assert.equal(doc.querySelector("[data-hacklet-act]"), null);
 });
 
 test("follow finds the profile header's button; unfollow confirms only when a dialog asks", () => {
@@ -123,10 +123,10 @@ test("a comment never lands in the box of the post shown before", () => {
   assert.equal(ok.matched, "article");
   resetExpected();
   const steps = comment(both, { code: "ABCDE12345", text: "Nice" });
-  const marked = both.querySelectorAll("[data-genesis-act]");
+  const marked = both.querySelectorAll("[data-hacklet-act]");
   assert.equal(marked.length, 1);
   assert.equal(marked[0].closest("article").querySelector('a[href^="/p/"]').getAttribute("href"), "/p/ABCDE12345/");
-  assert.match(steps.steps[0].target.css, /data-genesis-act/);
+  assert.match(steps.steps[0].target.css, /data-hacklet-act/);
 });
 
 test("an answer without an id confirms no write", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentType } from "react";
-import { ScreenStack, useGenesis, useHold, useRouter, useRouterActions, useStore } from "@nirvanacp/sdk/react";
+import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "@nirvanacp/sdk/react";
 import { ORIGIN } from "./model";
 import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";
@@ -52,8 +52,8 @@ export function App() {
   const data = useData();
   // Back from the background, the feed may be old. `useAppResume` would also reload on Done, which
   // cancels Done's own step back, so only the app's resume reloads.
-  const genesis = useGenesis();
-  useEffect(() => genesis.onResume(() => reload("primary")), [genesis, reload]);
+  const hacklet = useHacklet();
+  useEffect(() => hacklet.onResume(() => reload("primary")), [hacklet, reload]);
   // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
   const running = useStore(data.actions.running);
   useHold(running === CONTEXTS[0], { context: CONTEXTS[0], level: "running" });

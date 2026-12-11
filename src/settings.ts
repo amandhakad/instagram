@@ -2,12 +2,12 @@
  * The applet's settings: one document `app` in the `settings` collection of applet storage, held
  * in a store without a UI framework, so the notifications and the Settings screen read the same.
  */
-import type { Genesis } from "@nirvanacp/sdk";
+import type { Hacklet } from "@nirvanacp/sdk";
 import { putDocument } from "./alerts/put.ts";
 import type { Store } from "@nirvanacp/sdk/data";
 
 export interface Settings {
-  /** Notifications are on: turned on from Settings, where Genesis said they are allowed (decision-0015). */
+  /** Notifications are on: turned on from Settings, where Hacklet said they are allowed (decision-0015). */
   notify: boolean;
   /** The kinds that notify. */
   notifyMessages: boolean;
@@ -46,7 +46,7 @@ export interface SettingsStore extends Store<SettingsState> {
   save(change: Partial<Settings>): Promise<void>;
 }
 
-export function createSettings(genesis: Pick<Genesis, "storage" | "debug">): SettingsStore {
+export function createSettings(hacklet: Pick<Hacklet, "storage" | "debug">): SettingsStore {
   let state: SettingsState = { settings: DEFAULT_SETTINGS, loaded: false };
   const listeners = new Set<() => void>();
   const set = (next: SettingsState) => {
@@ -55,7 +55,7 @@ export function createSettings(genesis: Pick<Genesis, "storage" | "debug">): Set
   };
   /** Changes made before the stored document was read, applied over it. */
   let early: Partial<Settings> = {};
-  genesis.storage.get(COLLECTION, KEY)
+  hacklet.storage.get(COLLECTION, KEY)
     .then(({ document }) => document?.value, () => undefined)
     .then(value => set({ settings: { ...settingsOf(value), ...early }, loaded: true }));
 
@@ -67,8 +67,8 @@ export function createSettings(genesis: Pick<Genesis, "storage" | "debug">): Set
       if (!state.loaded) early = { ...early, ...change };
       set({ ...state, settings: { ...state.settings, ...change } });
       const value = state.settings;
-      queue = queue.then(() => putDocument(genesis.storage, COLLECTION, KEY, value))
-        .then(() => undefined, () => { genesis.debug("settings.save", { ok: false }); });
+      queue = queue.then(() => putDocument(hacklet.storage, COLLECTION, KEY, value))
+        .then(() => undefined, () => { hacklet.debug("settings.save", { ok: false }); });
       return queue;
     },
   };

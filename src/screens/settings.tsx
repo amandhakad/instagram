@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
-import { GenesisError } from "@nirvanacp/sdk";
-import { ScrollMemory, useGenesis, useStore } from "@nirvanacp/sdk/react";
+import { HackletError } from "@nirvanacp/sdk";
+import { ScrollMemory, useHacklet, useStore } from "@nirvanacp/sdk/react";
 import { InlineError, TopBar } from "../components/ui";
 import { useData } from "../ui/data";
 import type { Settings } from "../settings";
@@ -24,16 +24,16 @@ function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: s
 
 /**
  * Settings, an overlay screen opened from the account's own profile. Notifications (decision-0015):
- * the switch turns them on through Genesis straight from its tap, which asks Android when needed;
+ * the switch turns them on through Hacklet straight from its tap, which asks Android when needed;
  * each kind has its own switch. Everything here is kept in applet storage on the phone.
  */
 export function SettingsScreen() {
-  const genesis = useGenesis();
+  const hacklet = useHacklet();
   const store = useData().settings;
   const { settings, loaded } = useStore(store);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const can = genesis.limits.userActions === true;
+  const can = hacklet.limits.userActions === true;
 
   const save = (change: Partial<Settings>) => {
     setError(null);
@@ -44,12 +44,12 @@ export function SettingsScreen() {
     if (!can || asking) return;
     setError(null);
     setAsking(true);
-    // Called in the tap itself: Genesis refuses it later (USER_ACTION_REQUIRED).
-    genesis.notifications.enable()
+    // Called in the tap itself: Hacklet refuses it later (USER_ACTION_REQUIRED).
+    hacklet.notifications.enable()
       .then(enabled => {
         save({ notify: enabled });
         if (!enabled) setError("Android didn't allow notifications. Allow them in Applet info.");
-      }, failure => setError(failure instanceof GenesisError && failure.code === "USER_ACTION_REQUIRED"
+      }, failure => setError(failure instanceof HackletError && failure.code === "USER_ACTION_REQUIRED"
         ? "Tap the switch again to turn notifications on." : "Couldn't turn notifications on."))
       .finally(() => setAsking(false));
   };

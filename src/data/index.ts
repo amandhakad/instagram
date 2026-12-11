@@ -1,4 +1,4 @@
-import type { Genesis } from "@nirvanacp/sdk";
+import type { Hacklet } from "@nirvanacp/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "@nirvanacp/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, profileKey, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
@@ -118,14 +118,14 @@ const FULL_STORE: FeedStore<never, never> = {
   get watch(): never { throw new Error("No watch: too many screens are open"); },
 };
 
-export function createAppData(genesis: Genesis): AppData {
+export function createAppData(hacklet: Hacklet): AppData {
   const scheduler = createScheduler();
-  // Each store holds one of its context's watches; past `watchesMax` Genesis refuses new ones.
-  const openMax = Math.max(1, genesis.limits.watchesMax - FIXED_WATCHES);
+  // Each store holds one of its context's watches; past `watchesMax` Hacklet refuses new ones.
+  const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
-  const actions = createActions(genesis);
-  const settings = createSettings(genesis);
+  const actions = createActions(hacklet);
+  const settings = createSettings(hacklet);
   const learning = new Map<string, () => void>();
   /** Accounts whose profile answer said public, by profile key; memory only. */
   const publicUsers = new Set<string>();
@@ -161,7 +161,7 @@ export function createAppData(genesis: Genesis): AppData {
     open.clear();
   };
 
-  const session = feedStore<never, SessionValue>(genesis.context("primary"), FEEDS.session, { persist: true, scheduler });
+  const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { persist: true, scheduler });
   const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
   let account = nameOf(session.getSnapshot().value);
   const isPublic = (user: string) => (typeof account === "string" && account === user) || publicUsers.has(user);
@@ -178,9 +178,9 @@ export function createAppData(genesis: Genesis): AppData {
     known.clear();
     actions.clear();
     publicUsers.clear();
-    // Drops the copies Genesis and the watches kept of the last account's pages, the persisted ones
+    // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
-    for (const id of CONTEXTS) genesis.context(id).forget({ keepInputs: false });
+    for (const id of CONTEXTS) hacklet.context(id).forget({ keepInputs: false });
     epoch += 1;
     for (const listener of epochListeners) listener();
   });
@@ -195,7 +195,7 @@ export function createAppData(genesis: Genesis): AppData {
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(genesis.context(context), name, { key, id, persist: persisted(context, name, key, isPublic), scheduler }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, persist: persisted(context, name, key, isPublic), scheduler }));
         learn(id, name, store);
       }
       stores.set(id, store);

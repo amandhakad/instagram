@@ -13,7 +13,7 @@
  * the applet's storage, every write runs as a dry run: the page module reports what it would click
  * and clicks nothing.
  */
-import type { Genesis } from "@nirvanacp/sdk";
+import type { Hacklet } from "@nirvanacp/sdk";
 import type { Store } from "@nirvanacp/sdk/data";
 import type { Mutation } from "../shared/feeds.ts";
 import type { ActReport, RevealReport } from "../page/act.ts";
@@ -103,7 +103,7 @@ function signal<T>(initial: T) {
   };
 }
 
-export function createActions(genesis: Genesis): Actions {
+export function createActions(hacklet: Hacklet): Actions {
   const overlay = new Map<string, Shown>();
   const version = signal(0);
   const running = signal<string | null>(null);
@@ -115,7 +115,7 @@ export function createActions(genesis: Genesis): Actions {
   /** The answer to the write just started in `context`, or `otherwise` when none came. */
   async function confirmed(context: string, otherwise: Outcome): Promise<Outcome> {
     try {
-      const result = await genesis.context(context).invoke<{ mutation: Mutation | null }>("actResult", {}, { deadlineMs: 3000 });
+      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null }>("actResult", {}, { deadlineMs: 3000 });
       const mutation = result.value?.mutation;
       if (mutation) return mutation.ok ? "ok" : "failed";
     } catch { /* below */ }
@@ -130,7 +130,7 @@ export function createActions(genesis: Genesis): Actions {
     for (let tries = 0; tries < REVEAL_TRIES; tries++) {
       let result;
       try {
-        result = await genesis.context(context).invoke<RevealReport>("reveal", { code }, { deadlineMs: 4000 });
+        result = await hacklet.context(context).invoke<RevealReport>("reveal", { code }, { deadlineMs: 4000 });
       } catch { return false; }
       const value = result.value;
       // A report: shown already, or the page cannot place the post.
@@ -144,7 +144,7 @@ export function createActions(genesis: Genesis): Actions {
   /** Clicks the Unfollow dialog's button when one asks; the outcome is read after (`confirmed`). */
   async function confirmUnfollow(context: string): Promise<void> {
     try {
-      await genesis.context(context).invoke("confirmUnfollow", {}, { deadlineMs: 14_000 });
+      await hacklet.context(context).invoke("confirmUnfollow", {}, { deadlineMs: 14_000 });
     } catch { /* the answer, or its absence, decides */ }
   }
 
@@ -153,15 +153,15 @@ export function createActions(genesis: Genesis): Actions {
     const dryRun = dryRunAll();
     let result;
     try {
-      result = await genesis.context(context).invoke<ActReport>(command, { ...args, dryRun }, { deadlineMs });
+      result = await hacklet.context(context).invoke<ActReport>(command, { ...args, dryRun }, { deadlineMs });
     } catch (error) {
-      genesis.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+      hacklet.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
       return "failed";
     }
     const value = result.value;
     if (result.outcome === "observed") {
       if (isReport(value)) {
-        genesis.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
+        hacklet.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
         if (value.status === "satisfied") return "satisfied";
         if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
         // A post the site took off its page: scroll it back, then try once more.
@@ -194,7 +194,7 @@ export function createActions(genesis: Genesis): Actions {
         let outcome: Outcome;
         try { outcome = await job.run(); } catch { outcome = "failed"; }
         queue.shift();
-        if (outcome === "failed" || outcome === "unknown") genesis.debug("act.write", { key: job.key.split(":")[0], outcome });
+        if (outcome === "failed" || outcome === "unknown") hacklet.debug("act.write", { key: job.key.split(":")[0], outcome });
         job.done(outcome);
       }
     } finally {
@@ -255,16 +255,16 @@ export function createActions(genesis: Genesis): Actions {
           const dryRun = dryRunAll();
           let result;
           try {
-            result = await genesis.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun }, { deadlineMs: SEND_DEADLINE_MS });
+            result = await hacklet.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun }, { deadlineMs: SEND_DEADLINE_MS });
           } catch (error) {
-            genesis.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+            hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
             resolve({ outcome: "failed" });
             return "failed";
           }
           const value = result.value;
           let outcome: Outcome;
           if (result.outcome === "observed" && isSendReport(value)) {
-            genesis.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
+            hacklet.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
             outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
           } else if (result.outcome === "observed") outcome = "ok";
           else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
