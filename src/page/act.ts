@@ -229,19 +229,23 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   const boxes = found.boxes;
   if (boxes.length !== 1) return report({ ...base, status: boxes.length ? "ambiguous" : "no-control", proven: 1, controls: boxes.length, matched: found.matched, reason: "needs one comment box" });
   if (clean(boxes[0]!.value, 2200)) return report({ ...base, status: "busy", proven: 1, controls: 1, matched: found.matched, reason: "the comment box holds text" });
-  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'form button "Post"'] });
+  // The mark goes on the box's section: Instagram draws the box again once it holds text, and the
+  // comments page puts its Post button beside the form, not in it.
+  const holder = boxes[0]!.closest("section") ?? boxes[0]!.closest("form");
+  if (!holder) return report({ ...base, status: "no-control", proven: 1, controls: 1, matched: found.matched, reason: "the comment box has no section or form" });
+  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'section button "Post"'] });
   if (dryRun) return out;
   clearMark(doc);
   const token = `act.${++tokens}`;
-  boxes[0]!.setAttribute(MARK, token);
+  holder.setAttribute(MARK, token);
   setTimeout(() => clearMark(doc, token), 15_000);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: "comment", on: true, id });
-  const box = `[${MARK}="${token}"]`;
+  const scope = `[${MARK}="${token}"]`;
   return {
     steps: [
-      { op: "fill", target: { css: box, strict: true }, value: text },
-      { op: "click", target: { css: `form:has(${box}) :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
+      { op: "fill", target: { css: `${scope} ${BOX}`, strict: true }, value: text },
+      { op: "click", target: { css: `${scope} :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
     ],
     until: () => resultOf(token) !== null,
     deadlineMs: 15_000,
