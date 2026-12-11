@@ -54,9 +54,11 @@ export const signInUrl = (url: string) => (url.startsWith(`${ORIGIN}/`) ? "/acco
 
 /**
  * Screens of the applet's own, opened over the context's page: the full-screen media viewer, which
- * grows from the tapped picture and plays a video from Instagram's answer, and the applet's Settings.
+ * grows from the tapped picture and plays a video from Instagram's answer, the story viewer
+ * (decision-0020), which plays over Instagram's own while that one counts the view, and the
+ * applet's Settings.
  */
-export const OVERLAY_SCREENS = ["media", "settings"];
+export const OVERLAY_SCREENS = ["media", "story", "settings"];
 
 /** The tab bar's tabs. */
 export type TabId = "home" | "reels" | "messages" | "search" | "profile";

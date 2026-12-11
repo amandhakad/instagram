@@ -11,7 +11,7 @@ import { audioOf } from "./audio.ts";
 import {
   ORIGIN, imageUrl, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
-  type StoryRing, type TagRow, type TextPart,
+  type StoryItem, type StoryReel, type StoryRing, type TagRow, type TextPart,
 } from "../model.ts";
 
 type Json = Record<string, unknown>;
@@ -409,6 +409,70 @@ export function storiesOf(json: unknown, me: string | null, meId: string | null 
     });
   }
   return rings;
+}
+
+/** Items a reel keeps: Instagram allows 100 stories a day; the byte cap trims further. */
+const STORY_ITEMS_MAX = 60;
+
+/** One story item of an answer, or null. */
+export function storyItemOf(media: unknown): StoryItem | null {
+  const id = idAt(media, "pk", "id")?.replace(/_.*$/, "") ?? null;
+  const slide = slideOf(media);
+  if (!id || !/^\d{1,30}$/.test(id) || !slide) return null;
+  return {
+    id,
+    kind: slide.kind,
+    src: slide.src,
+    video: slide.video,
+    width: slide.width,
+    height: slide.height,
+    taken: numberAt(media, "taken_at"),
+    duration: numberAt(media, "video_duration"),
+    alt: slide.alt,
+  };
+}
+
+/** A reel (a user's story or a highlight) with items, or null: tray rows without items are rings only. */
+export function reelOf(raw: unknown): StoryReel | null {
+  const owner = objectAt(raw, "user") ?? objectAt(raw, "owner");
+  const user = stringAt(owner, "username");
+  if (!validUser(user)) return null;
+  const items = arrayAt(raw, "items").map(storyItemOf).filter((item): item is StoryItem => item !== null).slice(0, STORY_ITEMS_MAX);
+  if (!items.length) return null;
+  const id = stringAt(raw, "id") ?? "";
+  const highlight = /^highlight:(\d{1,30})$/.exec(id);
+  return {
+    key: highlight ? `highlight:${highlight[1]}` : user.toLowerCase(),
+    user,
+    avatar: imageUrl(stringAt(owner, "profile_pic_url")),
+    title: highlight ? text(stringAt(raw, "title"), 60) || null : null,
+    seen: numberAt(raw, "seen"),
+    items,
+  };
+}
+
+/**
+ * The reels with items in an answer, wherever they sit: the tray's first rows, `reels_media` (a
+ * list, or `reels` as a map), and GraphQL connections of reels. Read from the shape, not the
+ * envelope's name, which Instagram changes.
+ */
+export function reelsOf(json: unknown): StoryReel[] {
+  const found = new Map<string, StoryReel>();
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 7 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const entry of value) visit(entry, depth + 1);
+      return;
+    }
+    if (Array.isArray((value as Json).items) && (objectAt(value, "user") ?? objectAt(value, "owner"))) {
+      const reel = reelOf(value);
+      if (reel && !found.has(reel.key)) found.set(reel.key, reel);
+      return;
+    }
+    for (const entry of Object.values(value as Json)) visit(entry, depth + 1);
+  };
+  visit(json, 0);
+  return [...found.values()];
 }
 
 // ---- Comments ---------------------------------------------------------------------------------

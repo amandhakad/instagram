@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useCommand, usePending, useRouterActions, VirtualList } from "hacklet/sdk/react";
-import { ORIGIN, type PostView, type StoryRing } from "../model";
+import { useCallback, useEffect, useMemo } from "react";
+import { useCommand, useRouterActions, VirtualList } from "hacklet/sdk/react";
+import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS } from "../shared/feeds";
-import { invoked, PostCard } from "../components/post";
+import { PostCard } from "../components/post";
 import { LoadMore } from "../components/more";
 import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, PageScroller, SignInPrompt, Skeleton } from "../components/ui";
 import { useFeed, useList } from "../ui/data";
 import { tap } from "../ui/press";
-import { openRing } from "../ui/stories.ts";
+import { useOpenStory } from "../stories/open.ts";
+import { TraySkeleton } from "../motion/skeletons";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
+
+/** A tray ring's picture: 85 dp with its ring, as on Instagram. */
+const TRAY_AVATAR = 81;
 
 const VARIANTS = [
   { id: "", label: "For you" },
@@ -84,7 +88,7 @@ export function HomeScreen() {
         <Icon name="heart" />
       </button>
     </header>
-    {here && !signedOut && stories.items.length > 0 && <StoryTray stories={stories.items} context={context} />}
+    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : stories.status === "loading" && view === "loading" ? <TraySkeleton /> : null)}
     {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
       ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
     }))} />}
@@ -93,27 +97,17 @@ export function HomeScreen() {
 }
 
 /**
- * The stories tray. A story plays in Instagram's own viewer (decision-0006): the ring on the page
- * is clicked when the page still shows it, and the story's own page opens when it does not (the
- * tray lists every ring, the page holds the first few).
+ * The stories tray. A story plays in the native viewer (decision-0020), grown from its ring; the
+ * page behind shows the same story in Instagram's own viewer, which counts the view.
  */
-function StoryTray({ stories, context }: { stories: readonly StoryRing[]; context: string }) {
-  const { navigate, viewWebsite } = useRouterActions();
-  const openStory = useCommand<{ user: string }>("openStory", context);
-  const pending = usePending(undefined, context).map(input => invoked<{ user: string }>(input, "openStory")?.user).find(Boolean);
-  const [failed, setFailed] = useState(false);
-  const open = async (user: string) => {
-    setFailed(false);
-    if (!await openRing({ openStory, navigate, viewWebsite }, user, context)) setFailed(true);
-  };
-  return <>
-    <nav className="stories" aria-label="Stories">
-      {stories.map(story => <button type="button" key={story.user} className="story" disabled={pending !== undefined} aria-label={story.label}
-        onClick={() => void open(story.user)}>
-        <Avatar src={story.avatar} size={62} ring seen={story.seen} name={story.user} />
-        <span className="story-name">{story.own ? "Your story" : story.user}</span>
-      </button>)}
-    </nav>
-    {failed && <InlineError>Couldn't open this story.</InlineError>}
-  </>;
+function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
+  const openStory = useOpenStory();
+  const order = useMemo(() => stories.map(story => reelKey(story.user)), [stories]);
+  return <nav className="stories" aria-label="Stories">
+    {stories.map(story => <button type="button" key={story.user} className="story" aria-label={story.label}
+      data-viewer-source={`story:${reelKey(story.user)}`} {...tap(() => openStory({ user: story.user }, order))}>
+      <Avatar src={story.avatar} size={TRAY_AVATAR} ring seen={story.seen} name={story.user} />
+      <span className="story-name">{story.own ? "Your story" : story.user}</span>
+    </button>)}
+  </nav>;
 }

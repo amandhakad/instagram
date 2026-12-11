@@ -18,12 +18,12 @@ import {
   storyKey, THREAD, threadKey,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, REELS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
@@ -222,7 +222,8 @@ export function startPage(page: PageRuntime) {
       const items = (Array.isArray((json as { feed_items?: unknown[] }).feed_items) ? (json as { feed_items: unknown[] }).feed_items : nodesOf(json));
       return void posts(items, FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), cursorIn(params), hasMore(json) === false ? true : undefined);
     }
-    if (path === "/feed/reels_tray/") return void stories(json);
+    if (path === "/feed/reels_tray/") return void (stories(json), reels(json));
+    if (path.startsWith("/feed/reels_media") || /^\/highlights\/[^/]+\/highlights_tray\/$/.test(path) || path.startsWith("/feed/user/") && path.endsWith("/story/")) return void reels(json);
     if ((match = /^\/media\/(\d+)\/info\/$/.exec(path))) return single(nodesOf(json));
     if ((match = /^\/media\/(\d+)\/comments\/$/.exec(path))) return comments(json, match[1], params);
     if (path === "/users/web_profile_info/") return void profile(json);
@@ -282,6 +283,10 @@ export function startPage(page: PageRuntime) {
       } else if (name === "xdt_api__v1__feed__reels_tray") {
         used = true;
         stories(root);
+        reels(root);
+      } else if (/reels_media|highlight|__story/.test(name)) {
+        used = true;
+        reels(root);
       } else if (/^xdt_api__v1__media__shortcode__web_info$|^xdt_api__v1__media__.*__info$/.test(name)) {
         used = true;
         single(nodesOf(root));
@@ -331,6 +336,11 @@ export function startPage(page: PageRuntime) {
     if (!rings.length) return;
     storiesAnswer = json;
     merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
+  }
+  /** Stories with their items, for the native viewer (decision-0020). */
+  function reels(json: unknown) {
+    const found = reelsOf(json);
+    if (found.length) merge(FEEDS.reels, undefined, found.map(reel => ({ key: reel.key, value: reel })), { way: "top", max: REELS_MAX });
   }
   function comments(json: unknown, mediaId: string | null, params?: URLSearchParams) {
     const found = commentsOf(json);
@@ -562,6 +572,13 @@ export function startPage(page: PageRuntime) {
   const seed = (doc: Document) => {
     if (seeded === doc) return;
     seeded = doc;
+    if (doc.location.pathname.startsWith("/stories/")) {
+      // A story's own page carries its reel in the document (decision-0020).
+      const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+      const json = embeddedAnswer(texts, ["xdt_api__v1__feed__reels_media", "xdt_api__v1__feed__reels_media__connection"]);
+      if (json) reels(json);
+      return;
+    }
     if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
     const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
     const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);

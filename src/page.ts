@@ -5,7 +5,8 @@ import {
 } from "./adapter/pages.ts";
 import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
-import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
+import { storyLike, storyPause, storyReply, storyView } from "./stories/page.ts";
+import { FEEDS, MUTATIONS_MAX, POSTS_MAX, REELS_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
@@ -30,6 +31,7 @@ export default definePageModule({
   readers: {
     [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX, persist: true }),
     [FEEDS.stories]: feed({ persist: true }),
+    [FEEDS.reels]: feed({ max: REELS_MAX }),
     [FEEDS.post]: feed({ shape: "value", keyed: true }),
     [FEEDS.comments]: feed({ keyed: true }),
     [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
@@ -74,6 +76,11 @@ export default definePageModule({
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
+    // The native story viewer's website side (decision-0020, `src/stories/page.ts`).
+    storyView: ({ document }) => storyView(document),
+    storyPause: ({ document }, args) => storyPause(document, args),
+    storyLike: ({ document }, args) => storyLike(document, args),
+    storyReply: ({ document }, args) => storyReply(document, args),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),
     search: ({ document }, args) => search(document, args),

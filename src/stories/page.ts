@@ -1,0 +1,86 @@
+import type { CommandSteps } from "hacklet/sdk/page";
+
+/**
+ * The page module's side of the native story viewer (decision-0020). The viewer draws the stories
+ * from Instagram's own answers; the website's viewer behind it shows the same item, so Instagram
+ * marks it seen, and its controls carry the likes and replies. Every command here proves that the
+ * website shows the item the person acted on, and fails closed otherwise.
+ */
+
+type Result = CommandSteps | { satisfied: true };
+
+const STORY_PATH = /^\/stories\/([A-Za-z0-9._]{1,30})\/(\d{1,30})\/?$/;
+const GATE = 'div[role="button"], button';
+const PAUSE = 'svg[aria-label="Pause"]';
+const PLAY = 'svg[aria-label="Play"]';
+const LIKE = 'svg[aria-label="Like"]';
+const UNLIKE = 'svg[aria-label="Unlike"]';
+const REPLY = 'textarea[placeholder^="Reply to"], textarea[placeholder^="Send message"]';
+
+const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+
+/** The story item the website's viewer shows, from its URL: `{ user, item }`, or null. */
+export function storyHere(doc: Document): { user: string; item: string } | null {
+  const found = STORY_PATH.exec(doc.location.pathname);
+  return found ? { user: found[1]!, item: found[2]! } : null;
+}
+
+function itemArg(args: Record<string, unknown> | undefined): string {
+  const item = args?.item;
+  if (typeof item !== "string" || !/^\d{1,30}$/.test(item)) throw new Error("Not a story item");
+  return item;
+}
+
+/** The website shows `item`, or the command fails: a write never lands on another story. */
+function proveItem(doc: Document, item: string) {
+  if (storyHere(doc)?.item !== item) throw new Error("The website shows another story");
+}
+
+/**
+ * A story's own page asks for a tap on "View story" before it plays (and before Instagram counts
+ * the view); this taps it. Satisfied when the page shows no such button.
+ */
+export function storyView(doc: Document): Result {
+  const gate = [...doc.querySelectorAll(GATE)].find(element => clean(element.textContent) === "View story");
+  if (!gate) return { satisfied: true };
+  return { steps: [{ op: "click", target: { css: GATE, text: "View story", exact: true } }], until: now => ![...now.querySelectorAll(GATE)].some(element => clean(element.textContent) === "View story"), deadlineMs: 5000 };
+}
+
+/** Pauses or resumes the website's viewer, so its own timer does not run ahead of the native one. */
+export function storyPause(doc: Document, args?: Record<string, unknown>): Result {
+  const paused = args?.paused !== false;
+  const want = paused ? PLAY : PAUSE;
+  const control = paused ? PAUSE : PLAY;
+  if (doc.querySelector(want)) return { satisfied: true };
+  if (!doc.querySelector(control)) throw new Error("The website shows no story controls");
+  return { steps: [{ op: "click", target: { css: control } }], until: now => now.querySelector(want) !== null, deadlineMs: 3000 };
+}
+
+/** Likes the story item the website shows, when it is `item`. Never unlikes. */
+export function storyLike(doc: Document, args?: Record<string, unknown>): Result {
+  const item = itemArg(args);
+  proveItem(doc, item);
+  if (doc.querySelector(UNLIKE)) return { satisfied: true };
+  if (doc.querySelectorAll(LIKE).length !== 1) throw new Error("The website shows no one Like button");
+  return { steps: [{ op: "click", target: { css: LIKE } }], until: now => storyHere(now)?.item === item && now.querySelector(UNLIKE) !== null, deadlineMs: 8000 };
+}
+
+/** Replies to the story item the website shows, when it is `item`, through its own reply box. */
+export function storyReply(doc: Document, args?: Record<string, unknown>): Result {
+  const item = itemArg(args);
+  const text = typeof args?.text === "string" ? args.text.trim() : "";
+  if (!text || text.length > 1000) throw new Error("A reply needs 1 to 1000 characters");
+  proveItem(doc, item);
+  const boxes = doc.querySelectorAll<HTMLTextAreaElement>(REPLY);
+  if (boxes.length !== 1) throw new Error("The website shows no one reply box");
+  if (clean(boxes[0]!.value) && clean(boxes[0]!.value) !== clean(text)) throw new Error("The reply box holds other text");
+  return {
+    steps: [
+      { op: "click", target: { css: REPLY } },
+      ...(clean(boxes[0]!.value) ? [] : [{ op: "type" as const, target: { css: REPLY }, text }]),
+      { op: "press", target: { css: REPLY }, key: "Enter" },
+    ],
+    until: now => clean(now.querySelector<HTMLTextAreaElement>(REPLY)?.value) === "",
+    deadlineMs: 15_000,
+  };
+}

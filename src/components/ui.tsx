@@ -5,6 +5,7 @@ import { FadeImage, TopProgress } from "../motion/loader";
 import { SkeletonView, type SkeletonKind } from "../motion/skeletons";
 import type { ErrorBody } from "hacklet/sdk";
 import { ORIGIN, type TextPart } from "../model";
+import { storyTargetOf, useOpenStory } from "../stories/open.ts";
 
 const ICONS = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -39,13 +40,17 @@ export function Icon({ name, filled = false }: { name: IconName; filled?: boolea
 /** Website links go through the route table, which picks a screen or shows Instagram's own page. */
 export function useOpenUrl() {
   const { navigate } = useRouterActions();
+  const openStory = useOpenStory();
   return useCallback((url: string) => {
     try {
+      // A story plays in the native viewer (decision-0020).
+      const story = storyTargetOf(url);
+      if (story) return openStory(story);
       navigate({ url });
     } catch (error) {
       console.error("Hacklet could not open", url, error);
     }
-  }, [navigate]);
+  }, [navigate, openStory]);
 }
 
 /** Caption and comment text with its mentions, hashtags and links. Text is never parsed as HTML. */

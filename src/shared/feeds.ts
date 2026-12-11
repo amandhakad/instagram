@@ -8,6 +8,8 @@ export const FEEDS = {
   home: "home",
   /** The story tray above Home. */
   stories: "stories",
+  /** Stories with their items (`StoryReel`), keyed by `reelKey`, for the native viewer (decision-0020). */
+  reels: "reels",
   /** One post, keyed by its shortcode. */
   post: "post",
   /** A post's comments, keyed by its shortcode. */
@@ -45,6 +47,8 @@ export type HomeKey = (typeof HOME_KEYS)[number];
 export const POSTS_MAX = 60;
 export const ROWS_MAX = 150;
 export const MUTATIONS_MAX = 20;
+/** Reels the viewer keeps: the ones around the story shown. */
+export const REELS_MAX = 16;
 
 /** The Home key of a URL's `variant`. */
 export function homeKey(variant: string | null | undefined): HomeKey {

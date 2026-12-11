@@ -17,17 +17,18 @@ import { InboxScreen, ThreadScreen } from "./screens/messages";
 import { PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
 import { SettingsScreen } from "./screens/settings";
+import { StoryScreen } from "./stories/viewer";
 import { AddToPlaylistSheet, guardMusic } from "./music/index";
 
 // Music contexts show only as websites (sign-in), never as screens.
 const SCREENS: Record<string, ComponentType> = guardMusic({
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
   post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
-  settings: SettingsScreen,
+  story: StoryScreen, settings: SettingsScreen,
 });
 
-/** The media viewer grows from the media the person tapped, over the screen it came from. */
-const PRESENTATIONS = { media: "viewer" } as const;
+/** The media and story viewers grow from what the person tapped, over the screen it came from. */
+const PRESENTATIONS = { media: "viewer", story: "viewer" } as const;
 
 
 /**
