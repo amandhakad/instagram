@@ -260,6 +260,12 @@ Decision-0021. `src/reels/session.ts` keeps the session without React: each page
 
 ## Verification
 
+Review fixes, 2026-12-11 (`.specs/review-reels-music.md`): `typecheck`, `test` (73, none added or changed), `hacklet applet check` (only the five-contexts warning, kept per decision-0017) and `hacklet applet build` pass after each group; installed on the Samsung SM-M307F, portrait.
+
+- Checked on the device: reel like, unlike, save and unsave confirmed by Instagram's answers, with no "didn't confirm" notice; a comment posted from the sheet, whose title shows the count and adds one, the rail count with it (the test comments were deleted on the website); closing the pager and pressing Back goes Home and on, never back into the pager; paging through eight reels; Follow, then Following asks "Unfollow …?" and Unfollow reaches the website; "+" in portrait opens Instagram's Post and Story menu.
+- Not checked on the device: Create in landscape (the phone could not be rotated), a reel video that fails, the end row after three failed pages, the muted autoplay fallback, the sign-in guard, the story viewer's later accounts.
+- Still open: findings 7, 19 and parts of 11, 15 and 16 (see the review); after View website from the Reels tab and Back, the reel host shows black until Back is pressed again.
+
 Device sweep, 2026-12-11: on the Samsung SM-M307F (Hacklet 0.5.0 debug build, development install), signed in, portrait and landscape. `typecheck`, `test` (73, no new tests), `hacklet applet check` (only the five-contexts warning of decision-0017) and `hacklet applet build` pass after each fix.
 
 - Checked on the device: Reels paging, tap pause, double-tap like, options, Auto scroll (now held while a sheet is open), comments sheet with a posted comment, a reply and a comment like, share sheet and Copy link, the song row's music sheet, rotation; Home scroll, double-tap like, re-tap to top, pull to refresh; the first story ring opens the native viewer and plays; own and another profile, grids, Follow and Unfollow (now confirmed in the Following sheet), the following list; Explore grid, account search, a tile opening the post screen; Notifications (now read from rows whose time is plain text); inbox, a chat and sending a message; "+" in portrait, a photo post shared on the website and then deleted there; Music Connect opens the Spotify and Google sign-in pages and Done returns to the sheet.
