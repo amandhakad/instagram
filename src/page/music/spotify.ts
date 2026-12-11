@@ -385,7 +385,9 @@ export function like(doc: Document, args: TrackArgs): MusicReport | CommandSteps
 export function result(doc: Document) {
   clearMark(doc);
   const token = lastToken("add");
-  return { token, write: token ? writes?.resultOf(token) ?? null : null };
+  const write = token ? writes?.resultOf(token) ?? null : null;
+  if (token) writes?.end(token);
+  return { token, write };
 }
 
 /** Closes an open menu or dialog without adding: "Don't add" on a duplicate, else Escape. */

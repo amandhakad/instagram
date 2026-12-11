@@ -15,6 +15,7 @@ import { ORIGIN, validCode } from "../model.ts";
 import { audioOf } from "./audio.ts";
 import { PATTERNS, collectMedia, compact, embeddedAnswer, endpointOf, graphqlRoots, mediaOfNode, nodesOf, parseBody, postOf } from "./normalize.ts";
 import { commentKey, commentRow } from "../adapter/read.ts";
+import { commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
 
 type Json = Record<string, unknown>;
@@ -248,19 +249,44 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   const on = args?.on === true;
   if (!code || !id) return { ok: false, reason: "bad args" };
   if (!new RegExp(`^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/${code}/`).test(doc.location.pathname)) return { ok: false, reason: "not-found" };
-  const rowOf = (): Element | null => {
-    for (const time of doc.querySelectorAll("main time")) if (commentKey(time) === id) return commentRow(time);
-    return null;
-  };
-  const row = rowOf();
+  const row = commentRowOf(doc, id);
   if (!row) return { ok: false, reason: "not-found" };
   const heart = row.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]');
   if (!heart) return { ok: false, reason: "no-control" };
   if ((heart.getAttribute("aria-label") === "Unlike") === on) return { satisfied: true };
   const button = heart.closest("button, [role=button]") ?? heart;
+  // The proven heart, marked once: a list that renders again cannot move the click to another row.
+  for (const old of doc.querySelectorAll(`[${LIKE_MARK}]`)) old.removeAttribute(LIKE_MARK);
+  const token = `like.${++likeTokens}`;
+  button.setAttribute(LIKE_MARK, token);
+  likeSince = Date.now();
   return {
-    steps: [{ op: "click", target: { css: cssPath(button) }, timeoutMs: 2000 }],
-    until: () => (rowOf()?.querySelector('svg[aria-label="Unlike"]') != null) === on,
-    deadlineMs: 6000,
+    steps: [{ op: "click", target: { css: `[${LIKE_MARK}="${token}"]`, strict: true }, timeoutMs: 2000 }],
+    // Instagram's answer confirms it; its heart turns before the answer, so it is only the fallback.
+    until: () => commentLikeOf(id, on, likeSince) !== null,
+    deadlineMs: 8000,
   };
+}
+
+const LIKE_MARK = "data-hacklet-like";
+let likeTokens = 0;
+let likeSince = 0;
+
+function commentRowOf(doc: Document, id: string): Element | null {
+  for (const time of doc.querySelectorAll("main time")) if (commentKey(time) === id) return commentRow(time);
+  return null;
+}
+
+/**
+ * The outcome of the last comment like: Instagram's answer when it came (`answer`), else what the
+ * page's heart shows (`shown`), which the caller takes as unconfirmed. Clears the mark.
+ */
+export function likeCommentResult(doc: Document, args: { id?: unknown; on?: unknown }) {
+  for (const old of doc.querySelectorAll(`[${LIKE_MARK}]`)) old.removeAttribute(LIKE_MARK);
+  const id = typeof args?.id === "string" && args.id.length < 80 ? args.id : null;
+  const on = args?.on === true;
+  if (!id || !likeSince) return { answer: null, shown: null };
+  const answered = commentLikeOf(id, on, likeSince);
+  const label = commentRowOf(doc, id)?.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]')?.getAttribute("aria-label");
+  return { answer: answered ? answered.ok : null, shown: label ? label === "Unlike" : null };
 }

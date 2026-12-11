@@ -5,12 +5,12 @@ import {
 } from "./adapter/pages.ts";
 import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
-import { storyLike, storyPause, storyReply, storyView } from "./stories/page.ts";
+import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
-import { goReels, likeComment, moreReels, startReels } from "./page/reels.ts";
+import { goReels, likeComment, likeCommentResult, moreReels, startReels } from "./page/reels.ts";
 import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
 
 /**
@@ -86,6 +86,7 @@ export default definePageModule({
     storyPause: ({ document }, args) => storyPause(document, args),
     storyLike: ({ document }, args) => storyLike(document, args),
     storyReply: ({ document }, args) => storyReply(document, args),
+    storyReplyResult: ({ document }) => storyReplyResult(document),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),
     search: ({ document }, args) => search(document, args),
@@ -94,6 +95,7 @@ export default definePageModule({
     "reels.more": ({ document }) => moreReels(document),
     "reels.go": ({ document }, args) => goReels(document, args),
     "comments.like": ({ document }, args) => likeComment(document, args),
+    "comments.likeResult": ({ document }, args) => likeCommentResult(document, args),
     "music.openAdd": musicCommand("openAdd"),
     "music.add": musicCommand("add"),
     "music.like": musicCommand("like"),

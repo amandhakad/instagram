@@ -750,6 +750,18 @@ export function writeOfGraphql(roots: Json): WriteAnswer | null {
 }
 
 /** Whether a write's answer says it took: a 200 whose JSON has no failure status. */
+/** A direct message the website sends: a story reply is one (UNCONFIRMED names). */
+export const isSendPath = (path: string) => /^\/direct_v2\/threads\/broadcast\/[a-z_]{1,40}\/$/.test(path);
+export const isSendRoot = (name: string) => /direct.*(send|broadcast)|reel_share|send_message|story_reply/i.test(name);
+
+/** A comment like or unlike the website sends, with the comment's id. */
+export function commentLikeOfPath(path: string): { id: string; on: boolean } | null {
+  const match = /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
+  if (!match) return null;
+  const [word, id] = match[1] === "like" || match[1] === "unlike" ? [match[1], match[2]!] : [match[2]!, match[1]!];
+  return { id, on: word === "like" };
+}
+
 export function writeOk(status: number, json: unknown): boolean {
   if (status < 200 || status >= 300) return false;
   if (!isObject(json)) return status === 200;

@@ -379,7 +379,9 @@ export function like(_doc: Document, args: TrackArgs): MusicReport {
 export function result(doc: Document) {
   clearMark(doc);
   const token = lastToken("add");
-  return { token, write: token ? writes?.resultOf(token) ?? null : null };
+  const write = token ? writes?.resultOf(token) ?? null : null;
+  if (token) writes?.end(token);
+  return { token, write };
 }
 
 /** Closes the dialog or menu without adding. */

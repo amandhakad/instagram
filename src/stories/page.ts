@@ -1,4 +1,5 @@
 import type { CommandSteps } from "hacklet/sdk/page";
+import { expectSend, sendResult, takeRoots } from "../page/mutations.ts";
 
 /**
  * The page module's side of the native story viewer (decision-0020). The viewer draws the stories
@@ -74,13 +75,29 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
   const boxes = doc.querySelectorAll<HTMLTextAreaElement>(REPLY);
   if (boxes.length !== 1) throw new Error("The website shows no one reply box");
   if (clean(boxes[0]!.value) && clean(boxes[0]!.value) !== clean(text)) throw new Error("The reply box holds other text");
+  expectSend();
   return {
     steps: [
       { op: "click", target: { css: REPLY } },
       ...(clean(boxes[0]!.value) ? [] : [{ op: "type" as const, target: { css: REPLY }, text }]),
       { op: "press", target: { css: REPLY }, key: "Enter" },
     ],
-    until: now => clean(now.querySelector<HTMLTextAreaElement>(REPLY)?.value) === "",
+    // Instagram's answer to the message, or its own "Sent" notice; the box empties before either.
+    until: now => sendResult() !== null || sentNotice(now),
     deadlineMs: 15_000,
   };
+}
+
+/** The website's "Sent" notice after a reply. */
+const sentNotice = (doc: Document) => [...doc.querySelectorAll('[role="alert"], [role="status"], div[aria-live] span, span')]
+  .some(element => element.children.length === 0 && clean(element.textContent) === "Sent");
+
+/**
+ * The outcome of the last reply: `sent` when Instagram answered it or showed "Sent", `refused` when
+ * it answered with a failure, else `unknown`. `roots` are answer names no reader knew, for the log.
+ */
+export function storyReplyResult(doc: Document): { outcome: "sent" | "refused" | "unknown"; roots: string[] } {
+  const answer = sendResult();
+  const outcome = answer ? (answer.ok ? "sent" : "refused") : sentNotice(doc) ? "sent" : "unknown";
+  return { outcome, roots: takeRoots() };
 }

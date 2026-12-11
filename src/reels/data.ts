@@ -80,7 +80,8 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
 
 // ---- Writes ---------------------------------------------------------------------------------
 
-type Phase = "pending" | "done" | "failed";
+/** `unknown`: clicked, but Instagram's answer did not come; it shows as asked and is not taken. */
+type Phase = "pending" | "done" | "unknown" | "failed";
 const writes = new Map<string, { on: boolean; phase: Phase }>();
 const writeListeners = new Set<() => void>();
 const putWrite = (key: string, entry: { on: boolean; phase: Phase }) => {
@@ -101,7 +102,8 @@ export function shownWrite(action: WriteAction, target: string, value: boolean):
 /**
  * A like, save or follow from the pager. It shows at once; the page goes to the reel (where
  * Instagram's own control proves it), the data layer's write clicks it, and a failure rolls back
- * with a notice. A taken write stays for the session, over the feed's older copy.
+ * with a notice. A write Instagram confirmed stays for the session, over the feed's older copy;
+ * one whose answer did not come shows as asked with a quiet notice and is never taken.
  */
 export function writeReel(actions: Actions, input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
   const { action, target, on, code, context } = input;
@@ -114,6 +116,10 @@ export function writeReel(actions: Actions, input: { action: WriteAction; target
       if (outcome === "failed" || outcome === "dry-run") {
         putWrite(key, { on, phase: "failed" });
         say(outcome === "dry-run" ? "Dry run: nothing was changed." : `Couldn't ${VERBS[action][on ? 0 : 1]}. Try again.`);
+      } else if (outcome === "unknown") {
+        // Never recorded as done: it shows as asked only while this pager's entry lives.
+        putWrite(key, { on, phase: "unknown" });
+        say("Instagram didn't confirm. Check the post on the website.");
       } else {
         setTaken(action, target, on);
         putWrite(key, { on, phase: "done" });

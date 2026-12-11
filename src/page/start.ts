@@ -23,9 +23,9 @@ import {
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
-import { answer } from "./mutations.ts";
+import { answer, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietVideos } from "./quiet.ts";
@@ -214,6 +214,9 @@ export function startPage(page: PageRuntime) {
   function v1(path: string, params: URLSearchParams, response: NetResponse, json: unknown) {
     const writeFound = writeOfPath(path);
     if (writeFound && response.method !== "GET") return write(writeFound, response, json);
+    const liked = response.method !== "GET" ? commentLikeOfPath(path) : null;
+    if (liked) return noteCommentLike({ ...liked, ok: writeOk(response.status, json), at: Date.now() });
+    if (response.method !== "GET" && isSendPath(path)) return noteSend(writeOk(response.status, json));
     if (response.status !== 200 || json === null) return;
     const counted = countsOfAnswer(path, json, meId);
     if (counted) counts(counted, "api");
@@ -273,7 +276,11 @@ export function startPage(page: PageRuntime) {
     const names = Object.keys(roots);
     const writeFound = writeOfGraphql(roots);
     if (writeFound) return write(writeFound, response, json);
-    if (response.status !== 200 || !names.length) return;
+    if (response.method !== "GET" && names.some(isSendRoot)) return noteSend(writeOk(response.status, json));
+    if (response.status !== 200 || !names.length) {
+      if (response.method !== "GET") noteRoots(names);
+      return;
+    }
     let used = false;
     for (const name of names) {
       const root = roots[name];
@@ -325,6 +332,7 @@ export function startPage(page: PageRuntime) {
       }
     }
     if (used) return;
+    if (response.method !== "GET") noteRoots(names);
     // Explore and keyword pages read answers whose names vary: their media, wherever they are.
     const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
     if (here?.key) grid(collectMedia(json), here.key, false);

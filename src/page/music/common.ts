@@ -142,6 +142,13 @@ export function createWriteLog(page: PageRuntime, name: string) {
       expected.push({ token, since: now, result: null });
     },
     resultOf: (token: string) => expected.find(write => write.token === token)?.result ?? null,
+    /**
+     * The add's command ended and its outcome was read: it waits no more, so a later answer is
+     * never logged against an add the person was told was not confirmed.
+     */
+    end(token: string) {
+      expected = expected.filter(write => write.token !== token || write.result !== null);
+    },
     waiting: () => expected.filter(write => write.result === null).length,
     receive(answer: AddAnswer, now = Date.now()) {
       prune(now);

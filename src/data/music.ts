@@ -110,7 +110,11 @@ export interface MusicData extends Store<MusicState> {
   dispose(): void;
 }
 
+/** Step failures that prove the click was never sent. */
+const NO_CLICK = new Set(["TARGET_NOT_FOUND", "NOT_ACTIONABLE", "AMBIGUOUS_TARGET", "INVALID_STEPS", "INVALID_ARGUMENT", "PRECONDITION_FAILED"]);
+
 /** The music data of the applet, created once per connection. */
+
 export function createMusicData(hacklet: Hacklet): MusicData {
   const listeners = new Set<() => void>();
   let state: MusicState = {
@@ -330,7 +334,8 @@ export function createMusicData(hacklet: Hacklet): MusicData {
       if (write?.duplicate) { void context.invoke("music.close", {}, { deadlineMs: 3000 }); return done("duplicate"); }
       if (write?.ok) return done("ok");
       if (write) return done("failed", `${SERVICES[service].name} said no (${write.error ?? "failed"}).`);
-      if (result.outcome === "failed" && result.code !== "DEADLINE") return done("failed", `Couldn't tap ${SERVICES[service].name}'s control.`);
+      // Only a code that proves no click was sent may offer Retry; any other may follow a click.
+      if (result.outcome === "failed" && !result.completedSteps && NO_CLICK.has(result.code ?? "")) return done("failed", `Couldn't tap ${SERVICES[service].name}'s control.`);
       return done("unknown", `${SERVICES[service].name} didn't confirm. Check the playlist before adding again.`);
     } catch {
       return done("unknown", `${SERVICES[service].name} didn't confirm. Check the playlist before adding again.`);

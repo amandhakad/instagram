@@ -49,9 +49,10 @@ interface Pending {
 }
 
 // Comment likes, by comment id, for the session: shown at once, kept once the page took them.
-const likes = new Map<string, { on: boolean; phase: "pending" | "done" }>();
+type LikePhase = "pending" | "done" | "unsure";
+const likes = new Map<string, { on: boolean; phase: LikePhase }>();
 const likeListeners = new Set<() => void>();
-const putLike = (id: string, entry: { on: boolean; phase: "pending" | "done" } | null) => {
+const putLike = (id: string, entry: { on: boolean; phase: LikePhase } | null) => {
   if (entry) likes.set(id, entry);
   else likes.delete(id);
   for (const listener of likeListeners) listener();
@@ -149,14 +150,28 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
 
   const like = useCallback((comment: CommentView, on: boolean) => {
     putLike(comment.id, { on, phase: "pending" });
-    const run = async () => {
+    // Confirmed by Instagram's answer. Without one, a heart the page turned keeps showing as
+    // asked but unconfirmed; a refusal, or no click, rolls back. Never clicked twice.
+    const run = async (): Promise<"done" | "unsure" | "failed"> => {
       if (prepare && !await prepare()) return "failed";
-      const result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on }, { deadlineMs: 8000 });
-      return result.outcome;
+      let result;
+      try {
+        result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on }, { deadlineMs: 10_000 });
+      } catch { return "failed"; }
+      const value = result.value as { satisfied?: boolean; ok?: boolean } | undefined;
+      if (value?.satisfied) return "done";
+      if (value?.ok === false) return "failed";
+      try {
+        const read = await hacklet.context(context).invoke<{ answer: boolean | null; shown: boolean | null }>("comments.likeResult", { id: comment.id, on }, { deadlineMs: 3000 });
+        if (read.value?.answer === true) return "done";
+        if (read.value?.answer === false) return "failed";
+        return read.value?.shown === on ? "unsure" : "failed";
+      } catch { return "unsure"; }
     };
     void run().then(outcome => {
       if (likes.get(comment.id)?.on !== on) return;
-      putLike(comment.id, outcome === "done" ? { on, phase: "done" } : null);
+      if (outcome === "unsure") hacklet.debug("comments.like", { outcome });
+      putLike(comment.id, outcome === "failed" ? null : { on, phase: outcome });
     });
   }, [code, context, prepare, hacklet]);
 

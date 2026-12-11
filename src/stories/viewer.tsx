@@ -555,14 +555,21 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     setSending(true);
     try {
       await align();
-      const result = await reply({ item: own, text: body }) as { outcome?: string };
-      if (result?.outcome === "failed") failed("send that");
-      else {
-        setText("");
-        setNote("Sent");
-        input.current?.blur();
-        setTimeout(() => setNote(null), 1500);
-      }
+      const result = await reply({ item: own, text: body });
+      // Refused before any step ran (no item, no box): nothing was sent.
+      if (result.outcome !== "observed" && !result.completedSteps && result.code !== "DEADLINE") return failed("send that");
+      // Instagram's answer or its "Sent" notice decides; without either it is never sent again.
+      let outcome = "unknown" as "sent" | "refused" | "unknown";
+      try {
+        const read = await hacklet.context(STORY_CONTEXT).invoke<{ outcome: typeof outcome; roots: string[] }>("storyReplyResult", {}, { deadlineMs: 3000 });
+        outcome = read.value?.outcome ?? "unknown";
+        if (outcome === "unknown" && read.value?.roots?.length) hacklet.debug("story.roots", { names: read.value.roots.join(",") });
+      } catch { /* unknown */ }
+      if (outcome === "refused") return failed("send that");
+      setText("");
+      setNote(outcome === "sent" ? "Sent" : "Instagram didn't confirm");
+      input.current?.blur();
+      setTimeout(() => setNote(null), outcome === "sent" ? 1500 : 3000);
     } catch {
       failed("send that");
     } finally {

@@ -15,7 +15,7 @@
 import type { CommandSteps } from "hacklet/sdk/page";
 import { postRef, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
-import { expect, resultOf } from "./mutations.ts";
+import { expect, resultOf, takeRoots } from "./mutations.ts";
 import { feedOrderOf } from "./lists.ts";
 
 export type ActAction = "like" | "save" | "follow";
@@ -312,5 +312,5 @@ export function reveal(doc: Document, args: { code?: unknown } | undefined, orde
 export function actResult(doc: Document) {
   clearMark(doc);
   const token = `act.${tokens}`;
-  return { token, mutation: tokens ? resultOf(token) : null };
+  return { token, mutation: tokens ? resultOf(token) : null, roots: takeRoots() };
 }
