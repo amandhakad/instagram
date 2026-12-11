@@ -240,14 +240,17 @@ export function ReelsScreen() {
     else { markLeaving(); back(); }
   }, [params.source, navigate, back]);
 
+  // The music sheet takes Back while it is open, even when this pager mounted again after it opened
+  // (the newest Back handler runs first).
+  const musicOpen = useStore(music).audio !== null;
   useEffect(() => {
-    if (!active || sheet) return;
+    if (!active || sheet || musicOpen) return;
     return hacklet.onBack(() => {
       if (params.source === "tab") { close(); return true; }
       markLeaving();
       return false;
     });
-  }, [active, sheet, hacklet, params.source, close]);
+  }, [active, sheet, musicOpen, hacklet, params.source, close]);
 
   // ---- Chrome actions -------------------------------------------------------------------------
 
