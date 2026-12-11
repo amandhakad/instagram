@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useHacklet } from "hacklet/sdk/react";
+
+/**
+ * A bottom sheet with two snap points, a spring and drag to dismiss. The SDK's `SheetHost` closes
+ * or springs back but has no snap points, so this one keeps its class names (`nv-sheet`,
+ * `nv-sheet-grip`, `nv-dragging`, `data-armed`) and adds them: it opens at `low` of the viewport's
+ * height, a drag or flick up takes it to `high`, a drag or flick down to `low`, then closed.
+ *
+ * The drag zone is the grip and the header; the body scrolls by itself. Only `transform` and the
+ * backdrop's `opacity` change while it moves, from one animation frame loop. With reduced motion
+ * it moves at once. Escape, the backdrop and Android Back close it; focus moves into it when it
+ * opens and returns when it closes.
+ */
+export interface BottomSheetProps {
+  open: boolean;
+  onClose: () => void;
+  /** The dialog's accessible name. */
+  label: string;
+  /** The drag zone's content under the grip. */
+  header?: ReactNode;
+  children?: ReactNode;
+  /** `dark` on the Reels and the media viewer; `theme` follows the applet's light or dark theme. */
+  tone?: "dark" | "theme";
+  /** Snap heights as fractions of the viewport. */
+  low?: number;
+  high?: number;
+}
+
+const STIFFNESS = 420;
+const DAMPING = 38;
+const FLICK = 0.8; // px per ms
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92 }: BottomSheetProps) {
+  const hacklet = useHacklet();
+  const [mounted, setMounted] = useState(open);
+  const panel = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const y = useRef(0);
+  const velocity = useRef(0);
+  const frame = useRef(0);
+  const drag = useRef<{ id: number; start: number; from: number; last: number; at: number } | null>(null);
+  const returnFocus = useRef<Element | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  /** The panel's height is the high snap; y is its downward offset. */
+  const heights = useCallback(() => {
+    const vh = window.innerHeight || 800;
+    return { full: vh * high, lowY: vh * (high - low), closed: vh * high + 24 };
+  }, [high, low]);
+
+  const paint = useCallback((value: number) => {
+    y.current = value;
+    const { closed, lowY } = heights();
+    if (panel.current) {
+      panel.current.style.transform = `translate3d(0, ${Math.max(-40, value)}px, 0)`;
+      panel.current.toggleAttribute("data-armed", value > lowY + (closed - lowY) * 0.35);
+    }
+    if (backdrop.current) backdrop.current.style.opacity = String(Math.max(0, Math.min(1, 1 - (value - lowY) / Math.max(1, closed - lowY))));
+  }, [heights]);
+
+  const settle = useCallback((target: number, done?: () => void) => {
+    cancelAnimationFrame(frame.current);
+    if (reducedMotion()) { paint(target); velocity.current = 0; done?.(); return; }
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      const force = -STIFFNESS * (y.current - target) - DAMPING * velocity.current;
+      velocity.current += force * dt;
+      const next = y.current + velocity.current * dt;
+      if (Math.abs(next - target) < 0.5 && Math.abs(velocity.current) < 20) { paint(target); velocity.current = 0; done?.(); return; }
+      paint(next);
+      frame.current = requestAnimationFrame(step);
+    };
+    frame.current = requestAnimationFrame(step);
+  }, [paint]);
+
+  // Opening and closing.
+  useEffect(() => {
+    if (open) setMounted(true);
+    else if (mounted) settle(heights().closed, () => setMounted(false));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    if (!mounted || !open) return;
+    returnFocus.current = document.activeElement;
+    paint(heights().closed);
+    velocity.current = 0;
+    settle(heights().lowY);
+    panel.current?.focus({ preventScroll: true });
+    return () => {
+      const element = returnFocus.current;
+      if (element instanceof HTMLElement && element.isConnected) element.focus({ preventScroll: true });
+    };
+  }, [mounted, open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // Back and Escape close it while it is open; the newest Back handler runs first.
+  useEffect(() => {
+    if (!open) return;
+    const off = hacklet.onBack(() => { closeRef.current(); return true; });
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); closeRef.current(); } };
+    document.addEventListener("keydown", onKey, true);
+    return () => { off(); document.removeEventListener("keydown", onKey, true); };
+  }, [open, hacklet]);
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || (event.target instanceof Element && event.target.closest("button, input, a, [role=tab]"))) return;
+    cancelAnimationFrame(frame.current);
+    drag.current = { id: event.pointerId, start: event.clientY, from: y.current, last: event.clientY, at: performance.now() };
+    velocity.current = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    panel.current?.classList.add("nv-dragging");
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId) return;
+    const now = performance.now();
+    const dy = event.clientY - d.last;
+    velocity.current = dy / Math.max(1, now - d.at) * 1000;
+    d.last = event.clientY;
+    d.at = now;
+    let next = d.from + (event.clientY - d.start);
+    if (next < 0) next = next * 0.25; // rubber band above the high snap
+    paint(next);
+  };
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId) return;
+    drag.current = null;
+    panel.current?.classList.remove("nv-dragging");
+    const { lowY, closed } = heights();
+    const v = velocity.current / 1000;
+    const at = y.current;
+    let target: number;
+    if (v > FLICK) target = at < lowY * 0.5 ? lowY : closed;
+    else if (v < -FLICK) target = 0;
+    else {
+      const options = [0, lowY, closed];
+      target = options.reduce((best, option) => (Math.abs(option - at) < Math.abs(best - at) ? option : best), lowY);
+      if (target === closed && at < lowY + (closed - lowY) * 0.35) target = lowY;
+    }
+    if (target === closed) settle(closed, () => closeRef.current());
+    else settle(target);
+  };
+
+  if (!mounted) return null;
+  return <div className={tone === "dark" ? "music-layer music-dark" : "music-layer"}>
+    <div className="music-backdrop" ref={backdrop} onClick={() => closeRef.current()} aria-hidden="true" />
+    <div className="nv-sheet music-sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+      style={{ height: `${high * 100}vh` }}>
+      <div className="music-drag" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+        <div className="nv-sheet-grip music-grip" aria-hidden="true"><span /></div>
+        {header}
+      </div>
+      <div className="music-body">{children}</div>
+    </div>
+  </div>;
+}

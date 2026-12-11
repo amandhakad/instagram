@@ -249,6 +249,18 @@ export function createMusicData(hacklet: Hacklet): MusicData {
     }
   }
 
+  /**
+   * Spotify's add menu is the track page's: puts that page up when the context shows another.
+   * YouTube Music's is a result row's (or the player bar's), which the search page already shows.
+   */
+  async function ensureTrack(service: ServiceId, track: MusicTrack): Promise<boolean> {
+    if (service !== "spotify") return true;
+    const context = hacklet.context(service);
+    if (context.state.url.includes(`/track/${track.id}`)) return true;
+    await context.navigate(trackUrl(service, track.id), { mode: "replace" });
+    return waitFor(feeds(service).track, value => value?.id === track.id, MENU_MS);
+  }
+
   /** Puts the chosen track's page up and opens the site's add menu, so the playlists list. */
   async function prepare(service: ServiceId, track: MusicTrack): Promise<void> {
     const f = feeds(service);
@@ -256,13 +268,7 @@ export function createMusicData(hacklet: Hacklet): MusicData {
     setBusy(service, 1);
     try {
       const context = hacklet.context(service);
-      if (service === "spotify") {
-        if (!context.state.url.includes(`/track/${track.id}`)) {
-          await context.navigate(trackUrl(service, track.id), { mode: "replace" });
-          const ready = await waitFor(f.track, value => value?.id === track.id, MENU_MS);
-          if (!ready) throw new Error("track page");
-        }
-      }
+      if (!await ensureTrack(service, track)) throw new Error("track page");
       if (state.flows[service].chosen?.id !== track.id) return;
       const result = await context.invoke<MusicReport>("music.openAdd", { id: track.id }, { deadlineMs: MENU_MS, onNavigate: "retry" });
       const report = result.value && typeof result.value === "object" && "status" in result.value ? result.value : null;
@@ -301,6 +307,7 @@ export function createMusicData(hacklet: Hacklet): MusicData {
     const context = hacklet.context(service);
     try {
       const liked = playlist.id === LIKED;
+      if (!await ensureTrack(service, track)) return done("failed", `${SERVICES[service].name} didn't open the song.`);
       if (!liked) {
         // The site closes its menu after each add: open it again (a no-op while it is open).
         const menu = await context.invoke<MusicReport>("music.openAdd", { id: track.id }, { deadlineMs: MENU_MS });
@@ -392,7 +399,11 @@ export function createMusicData(hacklet: Hacklet): MusicData {
     add,
     setConnecting(service) {
       set({ connecting: service });
-      if (service === null && state.audio?.kind === "song" && state.flows[state.service].search === "idle") void search(state.service);
+      if (service !== null || state.audio?.kind !== "song") return;
+      // Back from the service's website, which may have left the song's page: search, or open the menu again.
+      const flow = state.flows[state.service];
+      if (flow.search === "idle" || flow.search === "error") void search(state.service, true);
+      else if (flow.chosen) void prepare(state.service, flow.chosen);
     },
     running: {
       subscribe(listener) { runningListeners.add(listener); return () => runningListeners.delete(listener); },
