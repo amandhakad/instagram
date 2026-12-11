@@ -1,4 +1,5 @@
 /** Data the page module reads from instagram.com and the screens render. Website text stays plain strings. */
+import type { AudioInfo } from "./shared/music.ts";
 
 export const ORIGIN = "https://www.instagram.com";
 
@@ -36,6 +37,8 @@ export interface PostView {
   verified: boolean;
   /** "Original audio", a place or "Suggested for you" under the username. */
   subtitle: string | null;
+  /** The post's song or original audio, structured (`src/page/audio.ts`); absent when it has none. */
+  audio?: AudioInfo | null;
   subtitleUrl: string | null;
   suggested: boolean;
   /** Images the website has loaded, in slide order. */
