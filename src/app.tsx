@@ -72,9 +72,12 @@ export function App() {
   </div>;
 }
 
+/** Scrolls the front screen to its top, as a tab tapped again does. */
+const scrollFrontToTop = () => document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
+
 /** The tab bar. A tab opens on the finger's lift, as rows do, not on the later click. */
 function Tabs() {
-  const { active, state, select, navigate, viewWebsite, status } = useRouter();
+  const { active, state, select, navigate, viewWebsite, status, reload } = useRouter();
   const data = useData();
   // The account comes from the session feed of the primary context (persisted). It is forgotten
   // once the session reports the person signed out, so Profile never opens the old account.
@@ -103,10 +106,14 @@ function Tabs() {
       navigate({ url: `${ORIGIN}/reels/`, context: "primary" });
       viewWebsite("primary");
     } else if (tab === "home") {
-      if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
+      // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
+      if (active === "primary" && path === "/") {
+        scrollFrontToTop();
+        reload("primary");
+      } else if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary" });
     } else if (!own) select("primary");
-    else if (active === "primary" && path === own) document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
+    else if (active === "primary" && path === own) scrollFrontToTop();
     else navigate({ url: `${ORIGIN}${own}`, context: "primary" });
   };
 

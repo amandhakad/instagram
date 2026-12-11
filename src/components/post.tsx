@@ -6,6 +6,9 @@ import { tap } from "../ui/press";
 import { Avatar, Icon, InlineError, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
+import { SwipeMedia } from "../gestures/media";
+import { useBounce } from "../gestures/bounce";
+import { FadeImage } from "../motion/loader";
 
 /** Whether `input` is a pending `invoke` of `command`. */
 export const invoking = (input: PendingInput, command: string) => input.op === "invoke" && input.args.command === command;
@@ -97,6 +100,9 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
     navigate({ screen: "media", params: { code: post.code, slide: String(index) } });
   };
   const openPost = () => { if (!focus && !seed) open(post.url); };
+  // A double tap likes and never unlikes, as on Instagram.
+  const likeOnce = () => { if (!like.shown) like.toggle(); };
+  const bounce = useBounce(like.shown);
 
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
@@ -116,29 +122,31 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
       </button>
     </header>
 
-    <div className="media" role="button" aria-label={shown?.kind === "video" ? "Open the video" : "Open the picture"} data-viewer-source=""
-      style={{ aspectRatio: ratioOf(shown) }} {...tap(viewer)}>
-      {shown ? shown.kind === "video" && shown.video
-        ? <InlineVideo key={`${post.code}:${index}`} item={shown} />
-        : <>
-          {shown.src ? <img src={shown.src} alt={shown.alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+    <SwipeMedia count={slides.length} index={index} onIndex={setSlide} label={shown?.kind === "video" ? "Open the video" : "Open the picture"}
+      source={`media:${post.code}`} style={{ aspectRatio: ratioOf(slides[0]) }} onOpen={viewer} onLike={actionable ? likeOnce : undefined}
+      slide={at => {
+        const item = slides[at];
+        if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} decoding="async" referrerPolicy="no-referrer" />;
+        return <>
+          {item.src ? <FadeImage src={item.src} alt={item.alt} loading={at === index ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
-          {shown.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
-        </>
-        : <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>}
+          {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
+        </>;
+      }}>
       {count > 1 && <span className="slide-count" aria-label={`Slide ${index + 1} of ${count}`}>{index + 1}/{count}</span>}
       {count > 1 && slides.length > 1 && <>
         {index > 0 && <button type="button" className="slide-nav prev" aria-label="Previous slide" onClick={() => setSlide(index - 1)}><Icon name="left" /></button>}
         {index < slides.length - 1 && <button type="button" className="slide-nav next" aria-label="Next slide" onClick={() => setSlide(index + 1)}><Icon name="left" /></button>}
       </>}
-    </div>
+    </SwipeMedia>
     {count > 1 && <div className="dots" aria-hidden="true">
       {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index ? "dot on" : "dot"} />)}
     </div>}
 
     <div className="post-actions">
-      <button type="button" className={like.shown ? "action liked" : "action"} aria-pressed={like.shown} disabled={!actionable}
-        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle}><Icon name="heart" filled={like.shown} /></button>
+      <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} aria-pressed={like.shown} disabled={!actionable}
+        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>
       {post.likes && <span className="count">{post.likes}</span>}
       <button type="button" className="action" aria-label="Comments" {...tap(() => open(comments))}><Icon name="comment" /></button>
       {post.comments && <span className="count">{post.comments}</span>}
