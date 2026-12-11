@@ -1,4 +1,4 @@
-import type { RouterRoute } from "@nirvanacp/sdk/react";
+import type { RouterRoute } from "hacklet/sdk/react";
 import { RESERVED } from "./model.ts";
 
 const ACCOUNT = { requiresAccount: true };

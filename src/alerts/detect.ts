@@ -42,7 +42,7 @@ export interface Marks {
 /** Whether the person is looking at the screen each channel belongs to. */
 export interface Looking { activity: boolean; messages: boolean }
 
-/** A notification for `genesis.notifications.post`. */
+/** A notification for `hacklet.notifications.post`. */
 export interface Alert { id: string; title: string; body?: string; url: string }
 
 export const GAP_MS = 60_000;
@@ -68,7 +68,7 @@ export function marksOf(stored: unknown): Marks {
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** A notification id Genesis accepts: 1 to 64 letters, digits, `.`, `_` or `-`. */
+/** A notification id Hacklet accepts: 1 to 64 letters, digits, `.`, `_` or `-`. */
 export const alertId = (prefix: string, id: string) => `${prefix}-${id.replace(/[^A-Za-z0-9._-]/g, "_")}`.slice(0, 64);
 
 /** An https URL on instagram.com, the applet's origin, or null. */

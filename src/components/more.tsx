@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useLoadMore, useScreenActive } from "@nirvanacp/sdk/react";
+import { useLoadMore, useScreenActive } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
 /**

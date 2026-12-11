@@ -1,5 +1,5 @@
-import { connect } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
+import { connect } from "hacklet/sdk";
+import { createRouter } from "hacklet/sdk/router";
 import { createAlerts, prefsOf } from "./alerts/watch";
 import { createAppData } from "./data/index";
 import { decide } from "./data/presentation";
@@ -16,17 +16,17 @@ const SETTLE_MS = 1500;
 
 /**
  * Starts the applet: the router decides what shows, the data layer holds what the page module
- * publishes, and the renderer draws from both. Each part is closed when Genesis retires the document.
+ * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
-  const genesis = await connect();
-  const router = createRouter(genesis, {
+  const hacklet = await connect();
+  const router = createRouter(hacklet, {
     routes: ROUTES,
     screens: OVERLAY_SCREENS,
     account: { signedIn: { reader: "account" }, signInUrl },
     decide,
   });
-  const data = createAppData(genesis);
+  const data = createAppData(hacklet);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
   // again (the entry before a reel is /reels/, which opens a reel), go Home instead. Navigating
   // at once would race the step back, so the check waits for it.
@@ -37,7 +37,7 @@ async function start() {
     }, SETTLE_MS);
   });
   // Notifications follow the settings: on, off and the kinds, from the stored document on.
-  const alerts = createAlerts({ genesis, router, session: data.session });
+  const alerts = createAlerts({ hacklet, router, session: data.session });
   const configure = () => {
     const { settings, loaded } = data.settings.getSnapshot();
     if (loaded) alerts.configure(prefsOf(settings));
@@ -45,8 +45,8 @@ async function start() {
   const unwatchSettings = data.settings.subscribe(configure);
   configure();
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
-  const unmount = renderReact(container, { genesis, router, data });
-  genesis.onRetired(() => {
+  const unmount = renderReact(container, { hacklet, router, data });
+  hacklet.onRetired(() => {
     unmount();
     unwatchSettings();
     alerts.close();

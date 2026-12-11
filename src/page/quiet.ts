@@ -4,7 +4,7 @@
  * stayed there (a load-more leaves the page at a video). The applet plays videos in its own screens.
  *
  * A video that starts with no person's touch on this page in the last `TOUCH_MS` is muted and
- * paused. The page behind the applet gets no touches, so its videos stay still; when Genesis shows
+ * paused. The page behind the applet gets no touches, so its videos stay still; when Hacklet shows
  * the website, the person's own touches reach it and its videos play as Instagram plays them.
  * Instagram's own players (Reels, stories) are left alone: the applet shows them as the website.
  */

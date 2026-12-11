@@ -1,0 +1,14 @@
+{
+  "hacklet": "0.0.1",
+  "compat": {
+    "manifestSchema": 6,
+    "bundleFormat": 3,
+    "protocol": 3,
+    "adapterApi": 1,
+    "sessionState": 1,
+    "importEnvelope": 1,
+    "credentialEnvelope": 1,
+    "cookieEnvelope": 1,
+    "packagesIndex": 1
+  }
+}

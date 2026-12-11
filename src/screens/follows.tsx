@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useRouterActions } from "@nirvanacp/sdk/react";
+import { useRouterActions } from "hacklet/sdk/react";
 import { profileUrl, type PersonRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { PeopleList } from "../components/people";

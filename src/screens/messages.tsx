@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommand, usePending, useRouterActions } from "@nirvanacp/sdk/react";
+import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";

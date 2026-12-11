@@ -4,7 +4,7 @@
  * revision just before and sends it; a write by someone else between the two fails the check, and
  * the write is tried once more over the newer revision.
  */
-import type { Storage } from "@nirvanacp/sdk";
+import type { Storage } from "hacklet/sdk";
 
 export async function putDocument(storage: Pick<Storage, "get" | "commit">, collection: string, key: string, value: unknown): Promise<void> {
   for (let attempt = 0; ; attempt++) {

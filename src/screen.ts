@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useGenesis, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "@nirvanacp/sdk/react";
+import { useHacklet, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "hacklet/sdk/react";
 import type { FeedSnapshot } from "./data/index.ts";
 import { ROUTES } from "./routes";
 import { pageKeys, type FeedName } from "./shared/feeds.ts";
@@ -109,12 +109,12 @@ export const useInFront = () => useScreenActive();
 const SIGNED_OUT_KEY = "instagram.signedOut";
 
 /**
- * Forgets the pages Genesis keeps for this applet when Instagram shows no account, so the next
+ * Forgets the pages Hacklet keeps for this applet when Instagram shows no account, so the next
  * start never shows an earlier account's feed. Only "signed out" or "signed in" is remembered, so
  * a start that is already signed out does not forget again.
  */
 export function useForgetOnSignOut(signedIn: boolean | undefined) {
-  const genesis = useGenesis();
+  const hacklet = useHacklet();
   useEffect(() => {
     if (signedIn === undefined) return;
     let last: string | null = null;
@@ -122,6 +122,6 @@ export function useForgetOnSignOut(signedIn: boolean | undefined) {
     const now = signedIn ? "no" : "yes";
     if (last === now) return;
     try { localStorage.setItem(SIGNED_OUT_KEY, now); } catch { /* storage unavailable */ }
-    if (!signedIn) genesis.forgetCached().catch(console.error);
-  }, [genesis, signedIn]);
+    if (!signedIn) hacklet.forgetCached().catch(console.error);
+  }, [hacklet, signedIn]);
 }

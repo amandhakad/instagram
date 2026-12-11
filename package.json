@@ -7,18 +7,17 @@
     "node": "24.15.0"
   },
   "scripts": {
-    "check": "genesis-applet check .",
-    "build": "genesis-applet build .",
+    "check": "hacklet applet check .",
+    "build": "hacklet applet build .",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nirvanacp/sdk": "0.4.0",
+    "hacklet": "0.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@nirvanacp/applet-tools": "0.4.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "linkedom": "0.18.15"

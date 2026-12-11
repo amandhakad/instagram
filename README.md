@@ -1,6 +1,6 @@
 # Instagram
 
-A Genesis applet over https://www\.instagram\.com: native-feeling screens for the feed, stories tray, posts, comments, profiles, follow lists, Explore, search, notifications and messages, over the person's own instagram.com session. Reels, the story viewer, sign-in, creating posts and settings show instagram.com itself. The current state, routes and verification are in [.specs/current.md](.specs/current.md); choices are in [.specs/decisions.md](.specs/decisions.md).
+A Hacklet applet over https://www\.instagram\.com: native-feeling screens for the feed, stories tray, posts, comments, profiles, follow lists, Explore, search, notifications and messages, over the person's own instagram.com session. Reels, the story viewer, sign-in, creating posts and settings show instagram.com itself. The current state, routes and verification are in [.specs/current.md](.specs/current.md); choices are in [.specs/decisions.md](.specs/decisions.md).
 
 ## Setup
 
@@ -10,10 +10,10 @@ No backend and no keys. Install the applet, open it and sign in on Instagram's o
 npm install
 npm run check
 npm run build
-npx genesis-applet dev install . --device <serial>
+npx hacklet applet dev install . --device <serial>
 ```
 
-Genesis setup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md). Until the Let packages are on npm, install them from a Let checkout instead of the registry: in a workspace, `node ../let/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
+Hacklet setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md). Until the `hacklet` package is on npm, install it from a Hacklet checkout instead of the registry: in a workspace, `node hacklet/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
 
 ## Known limits
 
