@@ -270,10 +270,12 @@ export function ReelsScreen() {
   }, [notice]);
 
   const playing = active && !paused && sheet !== "more";
+  // Auto scroll waits while a sheet is open: the comments or share sheet belongs to this reel.
   const onEnded = useCallback(() => {
-    if (autoScroll && indexRef.current + 1 < rowsRef.current.length) go(1);
-    return autoScroll;
-  }, [autoScroll, go]);
+    const advance = autoScroll && sheet === null;
+    if (advance && indexRef.current + 1 < rowsRef.current.length) go(1);
+    return advance;
+  }, [autoScroll, sheet, go]);
 
   const slots: number[] = [];
   for (let i = index - 1; i <= index + 2; i++) if (i >= 0 && i < rows.length) slots.push(i);
