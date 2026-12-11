@@ -15,7 +15,7 @@
 import type { CommandSteps } from "hacklet/sdk/page";
 import { postRef, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
-import { expect, resultOf } from "./mutations.ts";
+import { expect, resultOf, takeRoots } from "./mutations.ts";
 import { feedOrderOf } from "./lists.ts";
 
 export type ActAction = "like" | "save" | "follow";
@@ -86,12 +86,29 @@ export function followControls(doc: Document, user: string): Element[] {
   const onProfile = pathOf(doc).split("/")[1]?.toLowerCase() === lower;
   const isFollow = (button: Element) => FOLLOW.test(buttonLabel(button)) || FOLLOWING.test(buttonLabel(button));
   if (onProfile) {
-    const header = [...doc.querySelectorAll("main header")].flatMap(scope => [...scope.querySelectorAll(BUTTONS)]).filter(isFollow);
-    if (header.length) return header;
+    const header = [...doc.querySelectorAll("main header")].flatMap(scope => [...scope.querySelectorAll(BUTTONS)])
+      .filter(button => isFollow(button) && !button.querySelector(BUTTONS));
+    const owned = header.filter(button => ownsButton(button, lower));
+    if (header.length) return owned.length ? owned : header;
   }
   const rows = [...doc.querySelectorAll(`img[alt="${user}'s profile picture"]`)].map(avatar => personRow(avatar).closest("[data-pressable-container]") ?? personRow(avatar));
   return [...new Set(rows)].flatMap(row => [...row.querySelectorAll(BUTTONS)].filter(isFollow))
     .filter(button => !button.querySelector(BUTTONS));
+}
+
+const PICTURE = /^(.+)'s profile picture$/;
+
+/**
+ * Whether `button` belongs to `user` (lower case): the nearest ancestor that holds a profile
+ * picture holds theirs. After a follow, Instagram shows suggested accounts with their own Follow
+ * buttons beside the header's; each sits with its account's picture.
+ */
+function ownsButton(button: Element, user: string): boolean {
+  for (let node = button.parentElement; node; node = node.parentElement) {
+    const owners = [...node.querySelectorAll("img[alt]")].map(img => PICTURE.exec(img.getAttribute("alt") ?? "")?.[1]?.toLowerCase()).filter(Boolean);
+    if (owners.length) return owners.includes(user);
+  }
+  return true;
 }
 
 const followState = (button: Element | null): ActReport["state"] =>
@@ -172,9 +189,15 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   };
 }
 
-/** The Unfollow button of the confirm dialog, when exactly one shows. */
+/**
+ * Where Unfollow asks: a dialog, or the profile's Following sheet, which the website draws in a
+ * `role="presentation"` layer with Unfollow among its rows.
+ */
+const CONFIRM = ':is([role="dialog"], [role="presentation"])';
+
+/** The Unfollow button of the confirm dialog or sheet, when exactly one shows. */
 function unfollowButton(doc: Document): Element | null {
-  const found = [...doc.querySelectorAll(`${DIALOG} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
+  const found = [...doc.querySelectorAll(`${CONFIRM} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
   return found.length === 1 ? found[0]! : null;
 }
 
@@ -188,7 +211,7 @@ export function confirmUnfollow(doc: Document): { status: "answered" | "no-dialo
   if (!tokens || resultOf(token) !== null) return { status: "answered" };
   if (!unfollowButton(doc)) return { status: "no-dialog" };
   return {
-    steps: [{ op: "click", target: { css: `${DIALOG} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
+    steps: [{ op: "click", target: { css: `${CONFIRM} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
     until: () => resultOf(token) !== null,
     deadlineMs: WRITE_MS,
   };
@@ -229,19 +252,23 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   const boxes = found.boxes;
   if (boxes.length !== 1) return report({ ...base, status: boxes.length ? "ambiguous" : "no-control", proven: 1, controls: boxes.length, matched: found.matched, reason: "needs one comment box" });
   if (clean(boxes[0]!.value, 2200)) return report({ ...base, status: "busy", proven: 1, controls: 1, matched: found.matched, reason: "the comment box holds text" });
-  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'form button "Post"'] });
+  // The mark goes on the box's section: Instagram draws the box again once it holds text, and the
+  // comments page puts its Post button beside the form, not in it.
+  const holder = boxes[0]!.closest("section") ?? boxes[0]!.closest("form");
+  if (!holder) return report({ ...base, status: "no-control", proven: 1, controls: 1, matched: found.matched, reason: "the comment box has no section or form" });
+  const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'section button "Post"'] });
   if (dryRun) return out;
   clearMark(doc);
   const token = `act.${++tokens}`;
-  boxes[0]!.setAttribute(MARK, token);
+  holder.setAttribute(MARK, token);
   setTimeout(() => clearMark(doc, token), 15_000);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: "comment", on: true, id });
-  const box = `[${MARK}="${token}"]`;
+  const scope = `[${MARK}="${token}"]`;
   return {
     steps: [
-      { op: "fill", target: { css: box, strict: true }, value: text },
-      { op: "click", target: { css: `form:has(${box}) :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
+      { op: "fill", target: { css: `${scope} ${BOX}`, strict: true }, value: text },
+      { op: "click", target: { css: `${scope} :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
     ],
     until: () => resultOf(token) !== null,
     deadlineMs: 15_000,
@@ -285,5 +312,5 @@ export function reveal(doc: Document, args: { code?: unknown } | undefined, orde
 export function actResult(doc: Document) {
   clearMark(doc);
   const token = `act.${tokens}`;
-  return { token, mutation: tokens ? resultOf(token) : null };
+  return { token, mutation: tokens ? resultOf(token) : null, roots: takeRoots() };
 }

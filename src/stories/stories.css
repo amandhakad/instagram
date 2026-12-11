@@ -1,0 +1,66 @@
+/* The native story viewer (decision-0020). Only transforms and opacity move; the script sets them
+   for the finger, the cube's turn and the close. The card keeps 9:16 in any orientation, centred,
+   with the reply bar under it. */
+
+/* The viewer covers the tab bar without resizing the screens under it: its stage reaches over the
+   bar, and the stack's content lets it. */
+.content:has(> .nv-stack > .stage[data-presentation="viewer"]:not([data-covered])) { overflow: visible; z-index: 2; }
+.content:has(> .nv-stack > .stage[data-presentation="viewer"]:not([data-covered])) > .nv-stack { overflow: visible; }
+.stage[data-presentation="viewer"] { bottom: calc(-1 * var(--tabs)); }
+.stage[data-screen="story"] { background: transparent; }
+
+.sv { --bar: 64px; position: absolute; inset: 0; overflow: hidden; color: #fff; container-type: size; touch-action: none; user-select: none; -webkit-user-select: none; }
+.sv-backdrop { position: absolute; inset: 0; background: #000; }
+.sv-frame { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); will-change: transform; }
+.sv-cube {
+  --w: min(100cqw, (100cqh - var(--bar)) * 9 / 16);
+  position: relative; width: var(--w); height: calc(var(--w) * 16 / 9); max-height: calc(100cqh - var(--bar));
+  perspective: 1100px; transform-style: preserve-3d;
+}
+.sv-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform-origin: 50% 50% calc(var(--w) * -.5); }
+.sv-face[data-offset="-1"] { transform: rotateY(-90deg); }
+.sv-face[data-offset="1"] { transform: rotateY(90deg); }
+.sv-card { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; background: #111; }
+.sv-media { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 200ms var(--ease-out, ease-out); }
+.sv-media.in { opacity: 1; }
+.sv-preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sv-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.sv-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; pointer-events: none; }
+.sv-wait > * { pointer-events: auto; }
+.sv-website { border: 1px solid rgb(255 255 255 / .5); border-radius: 8px; background: rgb(0 0 0 / .3); color: #fff; padding: 8px 14px; font-weight: 600; }
+
+/* Bars and header, over a soft shade so white reads on any picture. */
+.sv-top { position: absolute; inset: 0 0 auto; padding: 8px 8px 24px; background: linear-gradient(rgb(0 0 0 / .35), transparent); transition: opacity 200ms var(--ease-out, ease-out); }
+.sv-bars { display: flex; gap: 3px; }
+.sv-bar { flex: 1; height: 2px; border-radius: 1px; background: rgb(255 255 255 / .35); overflow: hidden; }
+.sv-bar i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; will-change: transform; }
+[dir="rtl"] .sv-bar i { transform-origin: right; }
+.sv-bar.done i { transform: scaleX(1); }
+.sv-head { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 44px; }
+.sv-name { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 2px rgb(0 0 0 / .4); }
+.sv-time { color: rgb(255 255 255 / .75); flex: none; }
+.sv-spacer { flex: 1; }
+.sv-icon { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; background: none; color: #fff; padding: 0; }
+.sv-icon svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+
+/* The reply bar under the card. */
+.sv-bottom { position: relative; width: var(--w, 100%); width: min(100cqw, (100cqh - var(--bar)) * 9 / 16); height: var(--bar); flex: none; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; transition: opacity 200ms var(--ease-out, ease-out); }
+.sv-reply { display: flex; align-items: center; gap: 8px; }
+.sv-reply input { flex: 1; min-width: 0; height: 44px; padding: 0 18px; border: 1px solid rgb(255 255 255 / .55); border-radius: 22px; background: transparent; color: #fff; outline: none; }
+.sv-reply input::placeholder { color: rgb(255 255 255 / .8); }
+.sv-send { border: 0; background: none; color: #fff; font-weight: 600; padding: 0 8px; height: 44px; }
+.sv-like.liked { color: var(--like); }
+.sv-like .bounce { display: flex; animation: sv-like-pop 400ms var(--ease-spring, cubic-bezier(.34, 1.56, .64, 1)); }
+@keyframes sv-like-pop { 0% { transform: scale(1); } 30% { transform: scale(.7); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.sv-reactions { position: absolute; left: 8px; right: 8px; bottom: calc(var(--bar) + 8px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 16px; border-radius: 16px; background: rgb(0 0 0 / .55); animation: sv-rise 200ms var(--ease-out, ease-out); }
+.sv-reaction { height: 64px; border: 0; background: none; font-size: 36px; line-height: 1; border-radius: 12px; }
+.sv-reaction:active { transform: scale(.88); }
+@keyframes sv-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.sv-note { position: absolute; left: 0; right: 0; bottom: calc(var(--bar) + 4px); margin: 0 auto; width: max-content; max-width: 90%; padding: 6px 12px; border-radius: 16px; background: rgb(0 0 0 / .7); text-align: center; }
+
+/* Held: the story pauses and its controls step aside. */
+.sv.held .sv-top, .sv.held .sv-bottom { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-face, .sv-shade, .sv-frame { transition: none !important; }
+}

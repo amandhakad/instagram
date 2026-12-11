@@ -17,21 +17,29 @@ import { InboxScreen, ThreadScreen } from "./screens/messages";
 import { PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
 import { SettingsScreen } from "./screens/settings";
+import { StoryScreen } from "./stories/viewer";
+import { AddToPlaylistSheet, guardMusic } from "./music/index";
+import { AudioHost, AudioScreen, clearLeaving, ReelHost, ReelsHost, ReelsScreen } from "./reels/index";
 
-const SCREENS: Record<string, ComponentType> = {
+// Music contexts show only as websites (sign-in), never as screens.
+const SCREENS: Record<string, ComponentType> = guardMusic({
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
   post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
-  settings: SettingsScreen,
-};
+  story: StoryScreen, settings: SettingsScreen,
+  reels: ReelsScreen, audio: AudioScreen, "reels-host": ReelsHost, "reel-host": ReelHost, "audio-host": AudioHost,
+});
 
-/** The media viewer grows from the media the person tapped, over the screen it came from. */
-const PRESENTATIONS = { media: "viewer" } as const;
+/**
+ * The media and story viewers grow from what the person tapped, over the screen it came from. A
+ * post's comments are a sheet over the post (decision-0021).
+ */
+const PRESENTATIONS = { media: "viewer", story: "viewer", comments: "sheet" } as const;
 
 
 /**
  * The tabs, as in the wireframes: Home, Reels, Messages in the middle, Search and Profile. Search
  * and Messages are contexts of their own. Home, Reels and Profile share the primary context; Reels
- * is Instagram's own player (decision-0006).
+ * is the applet's own pager over Instagram's hidden reels page (decision-0021).
  */
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "home", label: "Home", icon: "home" },
@@ -65,12 +73,16 @@ export function App() {
   return <div className="app">
     <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
     <Tabs />
+    <AddToPlaylistSheet />
   </div>;
 }
 
+/** Scrolls the front screen to its top, as a tab tapped again does. */
+const scrollFrontToTop = () => document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
+
 /** The tab bar. A tab opens on the finger's lift, as rows do, not on the later click. */
 function Tabs() {
-  const { active, state, select, navigate, viewWebsite, status } = useRouter();
+  const { active, state, select, navigate, status, reload } = useRouter();
   const data = useData();
   // The account comes from the session feed of the primary context (persisted). It is forgotten
   // once the session reports the person signed out, so Profile never opens the old account.
@@ -87,7 +99,9 @@ function Tabs() {
   const primary = primaryTabOf(path, account?.user ?? null);
   // Home or Profile is where Home returns to; another tab's page shown here only marks that tab.
   if (primary === "home" || primary === "profile") lastPrimary.current = primary;
-  const current: TabId = active === "explore" ? "search" : active === "direct" ? "messages" : primary ?? lastPrimary.current;
+  const top = state.overlay[state.overlay.length - 1];
+  const reelsTab = top?.id === "reels" && (top.params.source ?? "tab") === "tab";
+  const current: TabId = reelsTab ? "reels" : active === "explore" ? "search" : active === "direct" ? "messages" : primary ?? lastPrimary.current;
 
   // Search and Messages are contexts: selecting one returns to it, and reselecting it returns it to
   // its start page. Home and Profile load their page in the primary context unless it shows it.
@@ -96,17 +110,22 @@ function Tabs() {
     if (tab === "search") select("explore");
     else if (tab === "messages") select("direct");
     else if (tab === "reels") {
-      navigate({ url: `${ORIGIN}/reels/`, context: "primary" });
-      viewWebsite("primary");
+      // The Reels page's host opens the pager; the tab's pager in front stays as it is.
+      clearLeaving();
+      if (!reelsTab) navigate({ url: `${ORIGIN}/reels/`, context: "primary" });
     } else if (tab === "home") {
-      if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
+      // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
+      if (active === "primary" && path === "/") {
+        scrollFrontToTop();
+        reload("primary");
+      } else if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary" });
     } else if (!own) select("primary");
-    else if (active === "primary" && path === own) document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: "smooth" });
+    else if (active === "primary" && path === own) scrollFrontToTop();
     else navigate({ url: `${ORIGIN}${own}`, context: "primary" });
   };
 
-  return <nav className="tabs" aria-label="Sections">
+  return <nav className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
       {TABS.map(tab => {
         const here = tab.id === current;
         return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.label}

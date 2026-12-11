@@ -1,11 +1,37 @@
-import { definePageModule, feed, value } from "hacklet/sdk/page";
+import { definePageModule, feed, value, type Command } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
-import { FEEDS, MUTATIONS_MAX, POSTS_MAX } from "./shared/feeds.ts";
+import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
+import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
+import { ORIGIN } from "./model.ts";
+import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
+import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
+import { goReels, likeComment, likeCommentResult, moreReels, startReels } from "./page/reels.ts";
+import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
+
+/**
+ * A reader with evidence on instagram.com only: the music contexts (decision-0017) run this module
+ * too, and their pages match Instagram's routes by path, so there they tell the router nothing.
+ */
+const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null =>
+  doc.location?.origin === ORIGIN ? read(doc) : null;
+
+/**
+ * The sign-in hosts the origins name so a music service's sign-in can run in its context
+ * (decision-0017). The module reads and does nothing there: `start` returns at once, and every
+ * command refuses before it looks at the page.
+ */
+const SIGN_IN = new Set(["https://accounts.spotify.com", "https://accounts.google.com", "https://accounts.youtube.com", "https://consent.youtube.com"]);
+const signIn = (doc: Document | undefined) => SIGN_IN.has(doc?.location?.origin ?? "");
+const notOnSignIn = (commands: Record<string, Command>): Record<string, Command> =>
+  Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (context, args) => {
+    if (signIn(context.document)) throw new Error("Nothing runs on a sign-in page");
+    return command(context, args);
+  }]));
 
 /**
  * The page module. `start` (`src/page/start.ts`) publishes the feeds from Instagram's own API and
@@ -20,8 +46,10 @@ export default definePageModule({
   readers: {
     [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX, persist: true }),
     [FEEDS.stories]: feed({ persist: true }),
+    [FEEDS.storyMedia]: feed({ max: STORY_MEDIA_MAX }),
     [FEEDS.post]: feed({ shape: "value", keyed: true }),
     [FEEDS.comments]: feed({ keyed: true }),
+    [FEEDS.commentCount]: feed({ shape: "value", keyed: true }),
     [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
     [FEEDS.grid]: feed({ keyed: true, persist: true }),
     [FEEDS.people]: feed({ keyed: true }),
@@ -33,22 +61,31 @@ export default definePageModule({
     [FEEDS.session]: feed({ shape: "value", persist: true }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     [FEEDS.badges]: feed({ shape: "value" }),
-    "ready.feed": value(feedReady),
-    "ready.post": value(postReady),
-    "ready.comments": value(commentsReady),
-    "ready.profile": value(profileReady),
-    "ready.follows": value(followsReady),
-    "ready.explore": value(exploreReady),
-    "ready.search": value(searchReady),
-    "ready.keyword": value(keywordReady),
-    "ready.activity": value(activityReady),
-    "ready.inbox": value(inboxReady),
-    "ready.thread": value(threadReady),
-    account: value(accountEvidence),
+    // The native Reels (decision-0021, `src/page/reels.ts`).
+    [REELS_FEEDS.reels]: feed({ keyed: true, max: REELS_MAX }),
+    [REELS_FEEDS.audio]: feed({ shape: "value", keyed: true }),
+    "ready.feed": value(onInstagram(feedReady)),
+    "ready.post": value(onInstagram(postReady)),
+    "ready.comments": value(onInstagram(commentsReady)),
+    "ready.profile": value(onInstagram(profileReady)),
+    "ready.follows": value(onInstagram(followsReady)),
+    "ready.explore": value(onInstagram(exploreReady)),
+    "ready.search": value(onInstagram(searchReady)),
+    "ready.keyword": value(onInstagram(keywordReady)),
+    "ready.activity": value(onInstagram(activityReady)),
+    "ready.inbox": value(onInstagram(inboxReady)),
+    "ready.thread": value(onInstagram(threadReady)),
+    account: value(onInstagram(accountEvidence)),
     query,
     title,
+    // The music services' pages (decision-0017, `src/page/music/`).
+    [MUSIC_FEEDS.account]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.tracks]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.track]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.playlists]: feed({ shape: "value" }),
+    [MUSIC_FEEDS.writes]: feed({ max: MUSIC_WRITES_MAX }),
   },
-  commands: {
+  commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
     actResult: ({ document }) => actResult(document),
@@ -58,11 +95,34 @@ export default definePageModule({
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
+    // The native story viewer's website side (decision-0020, `src/stories/page.ts`).
+    storyView: ({ document }) => storyView(document),
+    storyPause: ({ document }, args) => storyPause(document, args),
+    storyLike: ({ document }, args) => storyLike(document, args),
+    storyReply: ({ document }, args) => storyReply(document, args),
+    storyReplyResult: ({ document }) => storyReplyResult(document),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
+    "reels.more": ({ document }) => moreReels(document),
+    "reels.go": ({ document }, args) => goReels(document, args),
+    "comments.like": ({ document }, args) => likeComment(document, args),
+    "comments.likeResult": ({ document }, args) => likeCommentResult(document, args),
+    "music.openAdd": musicCommand("openAdd"),
+    "music.add": musicCommand("add"),
+    "music.like": musicCommand("like"),
+    "music.result": musicCommand("result"),
+    "music.close": musicCommand("close"),
+  }),
+  // Instagram's own `start` on instagram.com, the music module on a service's page, nothing on a sign-in page.
+  start: page => {
+    if (SIGN_IN.has(page.location.origin)) return;
+    if (page.location.origin === ORIGIN) {
+      startPage(page);
+      startReels(page);
+    }
+    else if (isMusicPage(page.location.href)) startMusic(page);
   },
-  start: startPage,
 });

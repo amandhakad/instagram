@@ -115,8 +115,10 @@ export function createActions(hacklet: Hacklet): Actions {
   /** The answer to the write just started in `context`, or `otherwise` when none came. */
   async function confirmed(context: string, otherwise: Outcome): Promise<Outcome> {
     try {
-      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null }>("actResult", {}, { deadlineMs: 3000 });
+      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", {}, { deadlineMs: 3000 });
       const mutation = result.value?.mutation;
+      // The answer names no reader knew while the write waited: a new write answer shows here.
+      if (!mutation && result.value?.roots?.length) hacklet.debug("act.roots", { names: result.value.roots.join(",") });
       if (mutation) return mutation.ok ? "ok" : "failed";
     } catch { /* below */ }
     return otherwise;

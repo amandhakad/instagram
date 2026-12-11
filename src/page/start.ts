@@ -13,19 +13,19 @@
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
 import {
-  accountOf, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
+  accountOf, activityAnchors, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
   readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
   storyKey, THREAD, threadKey,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, searchOf, storiesOf, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
-import { answer } from "./mutations.ts";
+import { answer, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietVideos } from "./quiet.ts";
@@ -214,6 +214,9 @@ export function startPage(page: PageRuntime) {
   function v1(path: string, params: URLSearchParams, response: NetResponse, json: unknown) {
     const writeFound = writeOfPath(path);
     if (writeFound && response.method !== "GET") return write(writeFound, response, json);
+    const liked = response.method !== "GET" ? commentLikeOfPath(path) : null;
+    if (liked) return noteCommentLike({ ...liked, ok: writeOk(response.status, json), at: Date.now() });
+    if (response.method !== "GET" && isSendPath(path)) return noteSend(writeOk(response.status, json));
     if (response.status !== 200 || json === null) return;
     const counted = countsOfAnswer(path, json, meId);
     if (counted) counts(counted, "api");
@@ -222,7 +225,8 @@ export function startPage(page: PageRuntime) {
       const items = (Array.isArray((json as { feed_items?: unknown[] }).feed_items) ? (json as { feed_items: unknown[] }).feed_items : nodesOf(json));
       return void posts(items, FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), cursorIn(params), hasMore(json) === false ? true : undefined);
     }
-    if (path === "/feed/reels_tray/") return void stories(json);
+    if (path === "/feed/reels_tray/") return void (stories(json), reels(json));
+    if (path.startsWith("/feed/reels_media") || /^\/highlights\/[^/]+\/highlights_tray\/$/.test(path) || path.startsWith("/feed/user/") && path.endsWith("/story/")) return void reels(json);
     if ((match = /^\/media\/(\d+)\/info\/$/.exec(path))) return single(nodesOf(json));
     if ((match = /^\/media\/(\d+)\/comments\/$/.exec(path))) return comments(json, match[1], params);
     if (path === "/users/web_profile_info/") return void profile(json);
@@ -272,7 +276,11 @@ export function startPage(page: PageRuntime) {
     const names = Object.keys(roots);
     const writeFound = writeOfGraphql(roots);
     if (writeFound) return write(writeFound, response, json);
-    if (response.status !== 200 || !names.length) return;
+    if (response.method !== "GET" && names.some(isSendRoot)) return noteSend(writeOk(response.status, json));
+    if (response.status !== 200 || !names.length) {
+      if (response.method !== "GET") noteRoots(names);
+      return;
+    }
     let used = false;
     for (const name of names) {
       const root = roots[name];
@@ -282,6 +290,10 @@ export function startPage(page: PageRuntime) {
       } else if (name === "xdt_api__v1__feed__reels_tray") {
         used = true;
         stories(root);
+        reels(root);
+      } else if (/reels_media|highlight|__story/.test(name)) {
+        used = true;
+        reels(root);
       } else if (/^xdt_api__v1__media__shortcode__web_info$|^xdt_api__v1__media__.*__info$/.test(name)) {
         used = true;
         single(nodesOf(root));
@@ -320,6 +332,7 @@ export function startPage(page: PageRuntime) {
       }
     }
     if (used) return;
+    if (response.method !== "GET") noteRoots(names);
     // Explore and keyword pages read answers whose names vary: their media, wherever they are.
     const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
     if (here?.key) grid(collectMedia(json), here.key, false);
@@ -332,10 +345,16 @@ export function startPage(page: PageRuntime) {
     storiesAnswer = json;
     merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
   }
+  /** Stories with their items, for the native viewer (decision-0020). */
+  function reels(json: unknown) {
+    const found = reelsOf(json);
+    if (found.length) merge(FEEDS.storyMedia, undefined, found.map(reel => ({ key: reel.key, value: reel })), { way: "top", max: STORY_MEDIA_MAX });
+  }
   function comments(json: unknown, mediaId: string | null, params?: URLSearchParams) {
     const found = commentsOf(json);
     const code = (mediaId ?? found.mediaId) ? codes.get((mediaId ?? found.mediaId)!) : undefined;
     const key = code ?? keyHere(FEEDS.comments);
+    if (key && found.count !== null && found.count >= 0) set(FEEDS.commentCount, key, found.count);
     if (!key || (!found.comments.length && found.more !== false)) return;
     merge(FEEDS.comments, key, found.comments.map(row => ({ key: row.id, value: row })), {
       cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
@@ -537,7 +556,7 @@ export function startPage(page: PageRuntime) {
       }
     }
     if (/^\/notifications\/?$/.test(path)) {
-      domList(FEEDS.activity, undefined, () => doc.querySelectorAll("abbr[aria-label]"), readActivity, activityKey, false);
+      domList(FEEDS.activity, undefined, () => activityAnchors(doc), readActivity, activityKey, false);
     }
     if (/^\/direct\/inbox\/?$/.test(path)) {
       domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
@@ -562,6 +581,13 @@ export function startPage(page: PageRuntime) {
   const seed = (doc: Document) => {
     if (seeded === doc) return;
     seeded = doc;
+    if (doc.location.pathname.startsWith("/stories/")) {
+      // A story's own page carries its reel in the document (decision-0020).
+      const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+      const json = embeddedAnswer(texts, ["xdt_api__v1__feed__reels_media", "xdt_api__v1__feed__reels_media__connection"]);
+      if (json) reels(json);
+      return;
+    }
     if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
     const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
     const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);

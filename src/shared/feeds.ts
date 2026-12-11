@@ -8,10 +8,14 @@ export const FEEDS = {
   home: "home",
   /** The story tray above Home. */
   stories: "stories",
+  /** Stories with their items (`StoryReel`), keyed by `reelKey`, for the native viewer (decision-0020). */
+  storyMedia: "stories.media",
   /** One post, keyed by its shortcode. */
   post: "post",
   /** A post's comments, keyed by its shortcode. */
   comments: "comments",
+  /** A post's comment count as Instagram's comments answer gives it, keyed by its shortcode. */
+  commentCount: "comments.count",
   /** A profile's header, keyed by `profileKey`. */
   profile: "profile",
   /** A grid of posts, keyed by `gridKey`: a profile section, Explore or a keyword. */
@@ -45,6 +49,8 @@ export type HomeKey = (typeof HOME_KEYS)[number];
 export const POSTS_MAX = 60;
 export const ROWS_MAX = 150;
 export const MUTATIONS_MAX = 20;
+/** Story reels the viewer keeps (`stories.media`): the ones around the story shown. */
+export const STORY_MEDIA_MAX = 40;
 
 /** The Home key of a URL's `variant`. */
 export function homeKey(variant: string | null | undefined): HomeKey {

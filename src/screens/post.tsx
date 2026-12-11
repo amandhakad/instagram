@@ -2,6 +2,7 @@ import type { PostView } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { postFromTile } from "../data/known";
 import { PostCard } from "../components/post";
+import { SongRow } from "../music/index";
 import { InlineError, LoadError, PageScroller, Skeleton, TopBar } from "../components/ui";
 import { useData, useFeed } from "../ui/data";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
@@ -26,5 +27,6 @@ export function PostScreen() {
     {live && refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
     {shown ? <PostCard post={shown} actionable={!!live && signedIn(page)} context={context} focus seed={!live} />
       : view === "error" ? <LoadError error={page.error ?? post.error} /> : <Skeleton label="Loading post" kind="posts" rows={1} />}
+    {shown?.audio && <SongRow audio={shown.audio} />}
   </PageScroller>;
 }

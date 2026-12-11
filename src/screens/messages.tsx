@@ -43,7 +43,7 @@ export function InboxScreen() {
       })}
     </ul>
       : view === "empty" ? <Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>
-      : view === "error" ? <LoadError error={page.error ?? threads.error} /> : <Skeleton label="Loading messages" />}
+      : view === "error" ? <LoadError error={page.error ?? threads.error} /> : <Skeleton label="Loading messages" kind="inbox" />}
   </PageScroller>;
 }
 
@@ -71,7 +71,7 @@ export function ThreadScreen() {
         </li>)}
       </ol>
         : view === "empty" ? <Notice title="Say hi" />
-        : view === "error" ? <LoadError error={page.error ?? messages.error} /> : <Skeleton label="Loading chat" />}
+        : view === "error" ? <LoadError error={page.error ?? messages.error} /> : <Skeleton label="Loading chat" kind="thread" />}
       <div ref={end} />
     </PageScroller>
     {here && key(FEEDS.thread) && <Composer thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}

@@ -5,6 +5,8 @@ import { createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
 import { OVERLAY_SCREENS, ROUTES, signInUrl } from "./routes";
+import { installMusic } from "./music/install";
+import { bindReels, resuming } from "./reels/session";
 import { renderReact } from "./view/react";
 import "./theme.css";
 
@@ -19,6 +21,7 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
+  noReferrer();
   const hacklet = await connect();
   const router = createRouter(hacklet, {
     routes: ROUTES,
@@ -27,13 +30,16 @@ async function start() {
     decide,
   });
   const data = createAppData(hacklet);
+  installMusic(hacklet, router);
+  bindReels(hacklet, router);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
   // again (the entry before a reel is /reels/, which opens a reel), go Home instead. Navigating
   // at once would race the step back, so the check waits for it.
   router.onDone(id => {
-    if (id !== "primary" || !inViewer(router.status(id).url)) return;
+    // The native Reels pager (decision-0021) or a return to it owns the step back.
+    if (id !== "primary" || !inViewer(router.status(id).url) || router.state.overlay.length > 0 || resuming()) return;
     setTimeout(() => {
-      if (inViewer(router.status(id).url)) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
+      if (inViewer(router.status(id).url) && router.state.overlay.length === 0 && !resuming()) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
     }, SETTLE_MS);
   });
   // Notifications follow the settings: on, off and the kinds, from the stored document on.
@@ -53,6 +59,17 @@ async function start() {
     data.close();
     router.destroy();
   });
+}
+
+/**
+ * Instagram's CDN refuses a video asked for with another site's referrer, and a `<video>` has no
+ * `referrerPolicy` of its own: the document sends no referrer, as the pictures already did.
+ */
+function noReferrer() {
+  const meta = document.createElement("meta");
+  meta.name = "referrer";
+  meta.content = "no-referrer";
+  document.head.prepend(meta);
 }
 
 void start();

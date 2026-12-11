@@ -86,6 +86,7 @@ export function SearchScreen() {
       <span className="round-icon"><Icon name="search" /></span><span>Search posts for “{q.trim()}”</span>
     </button>}
     {page.status === "error" && <LoadError error={page.error} />}
+    {query && !value && found.status === "loading" && page.status !== "error" && <Skeleton label="Searching" kind="search" rows={6} />}
     {value && value.tags.length > 0 && <div className="rows">
       {value.tags.map(row => <div key={row.tag} className="row" role="link" tabIndex={0} {...tap(() => navigate({ url: tagUrl(row.tag), context: "explore" }))}>
         <span className="round-icon" aria-hidden="true">#</span>

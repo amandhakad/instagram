@@ -1,7 +1,7 @@
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  accountOf, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, postKey, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKey,
 } from "./read.ts";
@@ -72,7 +72,7 @@ export const keywordReady = (doc: Document) =>
 
 /** Notifications, once a row or the empty text shows. */
 export const activityReady = (doc: Document) =>
-  check(doc) && (doc.querySelector("abbr[aria-label]") !== null || /Activity on your posts|No notifications/i.test(doc.body?.textContent ?? "")
+  check(doc) && (activityAnchors(doc).length > 0 || /Activity on your posts|No notifications/i.test(doc.body?.textContent ?? "")
     || doc.querySelector("h4") !== null);
 
 /** The inbox, once it shows a chat or Instagram's empty text. */
@@ -137,7 +137,7 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
   return { steps: [{ op: "scroll", to: y === null ? "end" : { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
 }
 
-/** Opens a story from the tray; the story viewer is the website's (decision-0006). */
+/** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */
 export function openStory(doc: Document, args?: Record<string, unknown>): CommandResult {
   const user = args?.user;
   if (!validUser(user)) throw new Error("Not an account");
@@ -155,15 +155,35 @@ export function message(doc: Document): CommandResult {
 
 const CREATE = 'a[href="#"]:has(svg)';
 const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"])';
+/** The desktop layout's Create opens a small menu with a "Post" entry, or the "Create new post" dialog. */
+const DESKTOP_CREATE = ':is([role="dialog"], [role="menu"]):has(svg[aria-label="Post"], svg[aria-label="New post"])';
+const createShown = (doc: Document) =>
+  doc.querySelector(CREATE_MENU) !== null || doc.querySelector(DESKTOP_CREATE) !== null
+  || [...doc.querySelectorAll('[role="dialog"] h1, [role="dialog"] [role="heading"]')].some(heading => clean(heading.textContent, 40) === "Create new post");
+/** The desktop side bar's other `#` links, by their icons' labels. */
+const OTHER_LINKS = ["Notifications", "Settings", "Search", "More", "Threads", "Also from Meta"].map(label => `svg[aria-label="${label}"]`).join(", ");
 
 /**
  * Opens the Post and Story menu of the "+" in Home's top bar. Instagram links it to `#` and labels
- * its icon "Home", so the locator is the one `#` link with an icon.
+ * its icon "Home", so the locator is the one `#` link with an icon. A wide window (landscape) gets
+ * the desktop layout, whose side bar also links Notifications and Settings (and at times Search)
+ * to `#`, each with its labelled icon: Create is the one `#` link left, and when more than one is
+ * left nothing is clicked. The link is scrolled into view first, and the desktop Create surface (its
+ * menu or the "Create new post" dialog) counts as open as well as the mobile menu. Home shows the
+ * website either way, so a Create that can't be driven still leaves the person on the real page.
  */
 export function openCreate(doc: Document): CommandResult {
-  if (doc.querySelector(CREATE_MENU)) return { satisfied: true };
-  if (!doc.querySelector(CREATE)) throw new Error("This page has no create button");
-  return { steps: [{ op: "click", target: { css: CREATE } }], until: now => now.querySelector(CREATE_MENU) !== null, deadlineMs: 5000 };
+  if (createShown(doc)) return { satisfied: true };
+  const links = [...doc.querySelectorAll(CREATE)];
+  const left = links.filter(link => !link.querySelector(OTHER_LINKS));
+  const nth = left.length === 1 ? links.indexOf(left[0]!) : -1;
+  if (nth < 0) throw new Error("This page has no single create button");
+  // The desktop side bar can put Create below the fold on a short landscape screen.
+  return {
+    steps: [{ op: "scroll", target: { css: CREATE, nth }, to: "intoView" }, { op: "click", target: { css: CREATE, nth } }],
+    until: createShown,
+    deadlineMs: 5000,
+  };
 }
 
 /** Types a search into the website's search box; the results follow the box. */

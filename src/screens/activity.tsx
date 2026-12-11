@@ -29,7 +29,7 @@ export function ActivityScreen() {
     {view === "content" && refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
     {view === "content" ? <VirtualList id="activity" className="rows" keys={keys} estimateHeight={64} renderItem={render} />
       : view === "empty" ? <Notice title="No notifications"><p>Likes, comments and follows show up here.</p></Notice>
-      : view === "error" ? <LoadError error={page.error ?? rows.error} /> : <Skeleton label="Loading notifications" />}
+      : view === "error" ? <LoadError error={page.error ?? rows.error} /> : <Skeleton label="Loading notifications" kind="activity" />}
   </PageScroller>;
 }
 
