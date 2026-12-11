@@ -7,6 +7,8 @@
  * paused. The page behind the applet gets no touches, so its videos stay still; when Hacklet shows
  * the website, the person's own touches reach it and its videos play as Instagram plays them.
  * Instagram's own players (Reels, stories) are left alone: the applet shows them as the website.
+ * The Reels tab's page is the exception (decision-0018): the applet plays its reels itself, so the
+ * page's own player stays still there too until the person touches the shown website.
  */
 
 /** How long after the person's last touch on the page a video may start. */
@@ -24,6 +26,13 @@ interface Media { pause(): void; muted: boolean; paused?: boolean; tagName?: str
 const isMedia = (target: unknown): target is Media =>
   target !== null && typeof target === "object" && typeof (target as Media).pause === "function" && "muted" in (target as object);
 
+/** The Reels tab's page, whose reels the applet plays itself (decision-0018). */
+const REELS = /^\/reels(\/|$)/;
+
+/** Whether a video starting now on `path` is stopped, the Reels tab's page included. */
+const stops = (path: string, lastTouch: number, now: number) =>
+  stopsVideo(path, lastTouch, now) || (REELS.test(path) && now - lastTouch >= TOUCH_MS);
+
 /** Installs the listeners on `doc`, once per document; capture phase, since `play` does not bubble. */
 export function quietVideos(doc: Document, clock: () => number = Date.now): void {
   let lastTouch = Number.NEGATIVE_INFINITY;
@@ -35,10 +44,10 @@ export function quietVideos(doc: Document, clock: () => number = Date.now): void
   };
   doc.addEventListener("play", event => {
     if (!isMedia(event.target)) return;
-    if (stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock())) stop(event.target);
+    if (stops(doc.location?.pathname ?? "/", lastTouch, clock())) stop(event.target);
   }, { capture: true });
   // A video that started before the listener did.
-  if (stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock())) {
+  if (stops(doc.location?.pathname ?? "/", lastTouch, clock())) {
     for (const video of doc.querySelectorAll("video")) if (isMedia(video) && video.paused === false) stop(video);
   }
 }
