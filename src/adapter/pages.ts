@@ -155,15 +155,23 @@ export function message(doc: Document): CommandResult {
 
 const CREATE = 'a[href="#"]:has(svg)';
 const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"])';
+/** The desktop side bar's other `#` links, by their icons' labels. */
+const OTHER_LINKS = ["Notifications", "Settings", "Search", "More", "Threads", "Also from Meta"].map(label => `svg[aria-label="${label}"]`).join(", ");
 
 /**
  * Opens the Post and Story menu of the "+" in Home's top bar. Instagram links it to `#` and labels
- * its icon "Home", so the locator is the one `#` link with an icon.
+ * its icon "Home", so the locator is the one `#` link with an icon. A wide window (landscape) gets
+ * the desktop layout, whose side bar also links Notifications and Settings (and at times Search)
+ * to `#`, each with its labelled icon: Create is the one `#` link left, and when more than one is
+ * left nothing is clicked.
  */
 export function openCreate(doc: Document): CommandResult {
   if (doc.querySelector(CREATE_MENU)) return { satisfied: true };
-  if (!doc.querySelector(CREATE)) throw new Error("This page has no create button");
-  return { steps: [{ op: "click", target: { css: CREATE } }], until: now => now.querySelector(CREATE_MENU) !== null, deadlineMs: 5000 };
+  const links = [...doc.querySelectorAll(CREATE)];
+  const left = links.filter(link => !link.querySelector(OTHER_LINKS));
+  const nth = left.length === 1 ? links.indexOf(left[0]!) : -1;
+  if (nth < 0) throw new Error("This page has no single create button");
+  return { steps: [{ op: "click", target: { css: CREATE, nth } }], until: now => now.querySelector(CREATE_MENU) !== null, deadlineMs: 5000 };
 }
 
 /** Types a search into the website's search box; the results follow the box. */
