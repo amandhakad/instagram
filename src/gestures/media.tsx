@@ -90,7 +90,9 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if (event.pointerType === "mouse" && event.button !== 0) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (fingers.current.size === 2 && press.current?.mode !== "drag") {
-      const picture = track.current?.children[index]?.querySelector("img");
+      // Pictures only: a copied <video> starts unloaded and would zoom a blank frame.
+      const slide = track.current?.children[index];
+      const picture = slide && !slide.querySelector("video") ? slide.querySelector("img") : null;
       const [a, b] = [...fingers.current.values()];
       if (picture && a && b) {
         window.clearTimeout(single.current);

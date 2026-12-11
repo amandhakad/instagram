@@ -1,4 +1,4 @@
-import { definePageModule, feed, value } from "hacklet/sdk/page";
+import { definePageModule, feed, value, type Command } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
@@ -19,6 +19,19 @@ import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
  */
 const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null =>
   doc.location?.origin === ORIGIN ? read(doc) : null;
+
+/**
+ * The sign-in hosts the origins name so a music service's sign-in can run in its context
+ * (decision-0017). The module reads and does nothing there: `start` returns at once, and every
+ * command refuses before it looks at the page.
+ */
+const SIGN_IN = new Set(["https://accounts.spotify.com", "https://accounts.google.com", "https://accounts.youtube.com", "https://consent.youtube.com"]);
+const signIn = (doc: Document | undefined) => SIGN_IN.has(doc?.location?.origin ?? "");
+const notOnSignIn = (commands: Record<string, Command>): Record<string, Command> =>
+  Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (context, args) => {
+    if (signIn(context.document)) throw new Error("Nothing runs on a sign-in page");
+    return command(context, args);
+  }]));
 
 /**
  * The page module. `start` (`src/page/start.ts`) publishes the feeds from Instagram's own API and
@@ -72,7 +85,7 @@ export default definePageModule({
     [MUSIC_FEEDS.playlists]: feed({ shape: "value" }),
     [MUSIC_FEEDS.writes]: feed({ max: MUSIC_WRITES_MAX }),
   },
-  commands: {
+  commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
     actResult: ({ document }) => actResult(document),
@@ -102,9 +115,10 @@ export default definePageModule({
     "music.like": musicCommand("like"),
     "music.result": musicCommand("result"),
     "music.close": musicCommand("close"),
-  },
+  }),
   // Instagram's own `start` on instagram.com, the music module on a service's page, nothing on a sign-in page.
   start: page => {
+    if (SIGN_IN.has(page.location.origin)) return;
     if (page.location.origin === ORIGIN) {
       startPage(page);
       startReels(page);
