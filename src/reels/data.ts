@@ -8,7 +8,7 @@ import { FEEDS, profileKey } from "../shared/feeds.ts";
 import { REELS_FEEDS, type ReelView } from "../shared/reels.ts";
 import type { Actions, WriteAction } from "../data/actions.ts";
 import { useData, useFeed } from "../ui/data.ts";
-import { ensureReel, placeKey, say, setTaken, takenOf, type PagerParams } from "./session.ts";
+import { ensureReel, placeKey, placeOf, say, setTaken, takenOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
@@ -35,9 +35,16 @@ export const feedKeyOf = (params: PagerParams) =>
 
 interface Rows {
   order: string[];
+  /** Every code the rows took, so a reel dropped from the window is not appended again. */
+  seen: Set<string>;
   by: Map<string, ReelView>;
 }
-/** Each pager's rows for the session: append only, so the reel shown never moves. */
+/** The rows kept around the reel shown; older ones are dropped from the front. */
+const WINDOW = 60;
+/**
+ * Each pager's rows for the session: append only, so the reel shown never moves. Past `WINDOW`
+ * rows, the ones well before the reel shown are dropped; the pager finds its reel by code.
+ */
 const kept = new Map<string, Rows>();
 
 /**
@@ -53,25 +60,30 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
   const rows = useMemo(() => {
     let entry = kept.get(key);
     if (!entry) {
-      entry = { order: [], by: new Map() };
+      entry = { order: [], seen: new Set(), by: new Map() };
       kept.set(key, entry);
       if (kept.size > 12) kept.delete(kept.keys().next().value!);
     }
-    const { order, by } = entry;
+    const { order, seen, by } = entry;
     if (seedCode) {
       const fromPost = post.value && post.value.code === seedCode ? post.value : null;
       const seed = fromPost ? asReel(fromPost) : known.post(seedCode) ? asReel(known.post(seedCode)!) : known.tile(seedCode) ? tileReel(known.tile(seedCode)!) : null;
       const have = by.get(seedCode);
       if (seed && (!have || (!videoOf(have) && videoOf(seed)))) by.set(seedCode, seed);
-      if (seed && !order.includes(seedCode)) order.unshift(seedCode);
+      if (seed && !seen.has(seedCode)) { order.unshift(seedCode); seen.add(seedCode); }
     }
     const codes = feed.items.map(reel => reel.code);
     // A profile's reels: once its list names the tapped reel, the list's order wins, so the
     // reels before it show above it as on the profile.
-    if (params.source === "grid" && seedCode && order.length <= 1 && codes.includes(seedCode)) order.splice(0, order.length);
+    if (params.source === "grid" && seedCode && order.length <= 1 && codes.includes(seedCode)) { order.splice(0, order.length); seen.clear(); }
     for (const reel of feed.items) {
-      if (!order.includes(reel.code)) order.push(reel.code);
-      by.set(reel.code, reel);
+      if (!seen.has(reel.code)) { order.push(reel.code); seen.add(reel.code); by.set(reel.code, reel); }
+      else if (by.has(reel.code)) by.set(reel.code, reel);
+    }
+    const place = placeOf(params);
+    const at = place ? order.indexOf(place) : -1;
+    if (order.length > WINDOW && at > WINDOW / 2) {
+      for (const code of order.splice(0, at - WINDOW / 2)) by.delete(code);
     }
     return order.map(code => by.get(code)).filter((reel): reel is ReelView => !!reel);
   }, [key, feed.items, post.value, seedCode, params.source, known]);

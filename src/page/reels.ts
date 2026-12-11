@@ -28,8 +28,18 @@ const TAB_ROOTS = ["xdt_api__v1__clips__home__connection_v2"];
 /** Bytes of one publish, under the SDK's 200,000. */
 const BYTES_MAX = 180_000;
 
-/** Answers with reels in them, counted, so `reels.more` knows the next page came. */
-let answers = 0;
+/** Answers with reels, per source key, so `reels.more` finishes on its own source's answer only. */
+const answers = new Map<string, number>();
+const answersOf = (key: string | null) => (key ? answers.get(key) ?? 0 : 0);
+
+/** The source a page's path names: an audio page, a profile's reels, the tab. */
+function sourceOfPath(path: string): string | null {
+  const audio = audioIdOf(path);
+  if (audio) return reelsKey({ kind: "audio", id: audio });
+  const user = reelsUserOf(path);
+  if (user) return reelsKey({ kind: "user", user });
+  return isReelsTabPath(path) ? reelsKey({ kind: "tab" }) : null;
+}
 
 /** A v1 media object as a reel, or null when it is no video. */
 export function reelOf(raw: unknown): ReelView | null {
@@ -96,7 +106,7 @@ export function startReels(page: PageRuntime) {
   const lists = new Map<string, ReelView[]>();
   const add = (key: string, reels: ReelView[], fresh = false) => {
     if (!reels.length) return;
-    answers += 1;
+    answers.set(key, (answers.get(key) ?? 0) + 1);
     const have = fresh ? [] : lists.get(key) ?? [];
     const byCode = new Map(have.map(reel => [reel.code, reel]));
     const order = have.map(reel => reel.code);
@@ -112,15 +122,7 @@ export function startReels(page: PageRuntime) {
   };
   const reelsOf = (root: unknown) => mediaIn(root).map(reelOf).filter((reel): reel is ReelView => reel !== null);
 
-  /** The source the page's own path names: an audio page, a profile's reels, the tab. */
-  const sourceHere = () => {
-    const path = page.location.pathname;
-    const audio = audioIdOf(path);
-    if (audio) return reelsKey({ kind: "audio", id: audio });
-    const user = reelsUserOf(path);
-    if (user) return reelsKey({ kind: "user", user });
-    return isReelsTabPath(path) ? reelsKey({ kind: "tab" }) : null;
-  };
+  const sourceHere = () => sourceOfPath(page.location.pathname);
   const audioHere = (json: unknown) => {
     const id = audioIdOf(page.location.pathname);
     if (!id) return;
@@ -218,10 +220,11 @@ function reelsScroller(doc: Document): Element | null {
  */
 export function moreReels(doc: Document) {
   const scroller = reelsScroller(doc);
-  const before = answers;
+  const key = sourceOfPath(doc.location.pathname);
+  const before = answersOf(key);
   return {
     steps: [scroller ? { op: "scroll", target: { css: cssPath(scroller) }, to: "end" } : { op: "scroll", to: "end" }],
-    until: () => answers > before,
+    until: () => answersOf(key) > before,
     deadlineMs: 10_000,
   };
 }

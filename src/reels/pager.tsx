@@ -17,12 +17,13 @@ import { useMusic } from "../music/install.ts";
 import { CommentsSheet } from "../comments/sheet.tsx";
 import { useData } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
-import { moved, shownWrite, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
+import { asReel, moved, shownWrite, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
-  comments as sessionComments, ensureComments, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
+  comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
   type PagerParams,
 } from "./session.ts";
 import { MoreSheet, ShareSheet, loadPrefs, prefs } from "./sheets.tsx";
+import { BottomSheet } from "../music/bottom-sheet.tsx";
 import "./reels.css";
 
 const SETTLE_MS = 220;
@@ -62,7 +63,8 @@ export function ReelsScreen() {
   const [rate, setRate] = useState(playback.rate);
   const [captions, setCaptions] = useState(playback.captions);
   const [headerHidden, setHeaderHidden] = useState(false);
-  const [sheet, setSheet] = useState<null | "comments" | "share" | "more">(null);
+  const [sheet, setSheet] = useState<null | "comments" | "share" | "more" | "unfollow">(null);
+  const [unfollow, setUnfollow] = useState<{ user: string; confirm: () => void } | null>(null);
   const [hearts, setHearts] = useState<Heart[]>([]);
   const [autoScroll, setAutoScroll] = useState(prefs.autoScroll);
   useEffect(() => { void loadPrefs(hacklet).then(value => setAutoScroll(value.autoScroll)); }, [hacklet]);
@@ -80,6 +82,7 @@ export function ReelsScreen() {
   // ---- Paging ---------------------------------------------------------------------------------
 
   const moving = useRef(false);
+  const settleTimer = useRef(0);
   const paint = (px: number, ms = 0) => {
     const element = track.current;
     if (!element) return;
@@ -108,11 +111,13 @@ export function ReelsScreen() {
     let finished = false;
     const finish = () => { if (finished) return; finished = true; element.removeEventListener("transitionend", finish); done(); };
     element.addEventListener("transitionend", finish);
-    setTimeout(finish, ms + 80);
+    clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(finish, ms + 80);
   }, []);
 
-  // The new reel's slot is at 0 in the same commit the track returns to 0: nothing jumps.
-  useLayoutEffect(() => { paint(0); }, [index]);
+  // The new reel's slot is at 0 in the same commit the track returns to 0: nothing jumps. A row put
+  // before the shown reel while a finger is down moves the index but not the reel: the drag stays.
+  useLayoutEffect(() => { if (!gesture.current?.dragging) paint(0); }, [index]);
 
   const go = useCallback((step: -1 | 1) => { if (!moving.current) settle(step); }, [settle]);
 
@@ -210,29 +215,30 @@ export function ReelsScreen() {
     if (current?.dragging) settle(0);
   };
 
-  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(tapTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(tapTimer.current); clearTimeout(settleTimer.current); }, []);
 
   // ---- More reels -----------------------------------------------------------------------------
 
-  const asking = useRef(false);
-  const failures = useRef(0);
+  // A failed page of reels is asked again after 3 s, then 6 s; after three failures the end row
+  // offers Try again. Moving to another reel starts the count again.
+  const [more, setMore] = useState({ asking: false, failures: 0 });
   const lastAsk = useRef(0);
+  useEffect(() => { setMore(value => (value.failures ? { ...value, failures: 0 } : value)); }, [index]);
   useEffect(() => {
-    if (!active || complete || asking.current || failures.current >= 3) return;
+    if (!active || complete || more.asking || more.failures >= 3) return;
     if (rows.length - index > 3) return;
     // A link's reel first: the page stays on it until its video is known.
     if (params.source === "code" && rows[0] && !videoOf(rows[0])) return;
-    const wait = Math.max(0, 1500 - (Date.now() - lastAsk.current));
+    const gap = more.failures ? 1500 * 2 ** more.failures : 1500;
+    const wait = Math.max(0, gap - (Date.now() - lastAsk.current));
     const timer = setTimeout(() => {
-      asking.current = true;
       lastAsk.current = Date.now();
-      void moreReels(params).then(ok => {
-        asking.current = false;
-        failures.current = ok ? 0 : failures.current + 1;
-      });
+      setMore(value => ({ ...value, asking: true }));
+      void moreReels(params).then(ok => setMore(value => ({ asking: false, failures: ok ? 0 : value.failures + 1 })));
     }, wait);
     return () => clearTimeout(timer);
-  }, [active, complete, rows, index, params]);
+  }, [active, complete, rows, index, params, more.asking, more.failures]);
+  const atEnd = !complete && rows.length > 0 && index === rows.length - 1;
 
   // ---- Back -----------------------------------------------------------------------------------
 
@@ -264,6 +270,10 @@ export function ReelsScreen() {
   }, [music, navigate, params.context]);
 
   const openProfile = useCallback((user: string) => navigate({ url: profileUrl(user), context: "primary" }), [navigate]);
+  // Autoplay with sound refused: the reel plays muted and the sound control says so.
+  const autoMuted = useCallback(() => setMuted(true), []);
+  // The pager only follows; unfollowing asks first, as Instagram's app does.
+  const askUnfollow = useCallback((user: string, confirm: () => void) => { setUnfollow({ user, confirm }); setSheet("unfollow"); }, []);
 
   const notice = useSyncExternalStore(notices.subscribe, notices.getSnapshot, notices.getSnapshot);
   const [toast, setToast] = useState<string | null>(null);
@@ -294,9 +304,12 @@ export function ReelsScreen() {
         {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={Math.abs(i - index) <= 1}
           playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
           onEnded={onEnded} onComments={() => setSheet("comments")} onShare={() => setSheet("share")} onMore={() => setSheet("more")}
-          onAudio={openAudio} onProfile={openProfile} />)}
+          onAudio={openAudio} onProfile={openProfile} onAutoMuted={autoMuted} onUnfollow={askUnfollow} />)}
         {rows.length === 0 && <div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
       </div>
+      {atEnd && more.failures >= 3 && !more.asking
+        ? <button type="button" className="rl-more" onClick={() => setMore({ asking: false, failures: 0 })}>Couldn't load more reels. Try again</button>
+        : atEnd && more.asking && <span className="rl-more" role="status" aria-label="Loading more reels"><span className="rl-spinner small" /></span>}
       {paused && sheet !== "more" && <span className="rl-play" aria-hidden="true"><Icon name="play" filled /></span>}
       {hearts.map(heart => <span key={heart.id} className="rl-heart" style={{ left: heart.x, top: heart.y, ["--tilt" as string]: `${heart.tilt}deg` }} aria-hidden="true">
         <svg viewBox="0 0 24 24"><defs><linearGradient id={`rlg${heart.id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff3d7f" /><stop offset="1" stopColor="#ff8a3d" /></linearGradient></defs>
@@ -319,6 +332,13 @@ export function ReelsScreen() {
       onPosted={() => sessionComments.add(reel.code)}
       onProfile={user => { setSheet(null); openProfile(user); }} />}
     {reel && <ShareSheet reel={reel} open={sheet === "share"} onClose={() => setSheet(null)} returnTo={{ id: "reels", params: pagerParams({ ...params, code: reel.code }) }} context={params.context} />}
+    <BottomSheet open={sheet === "unfollow"} onClose={() => setSheet(null)} label={`Unfollow ${unfollow?.user ?? ""}?`} tone="dark" low={0.26} high={0.3} className="rl-sheet"
+      header={<h2 className="rl-sheet-title">Unfollow {unfollow?.user}?</h2>}>
+      <div className="rl-options">
+        <button type="button" className="rl-option danger" onClick={() => { unfollow?.confirm(); setSheet(null); }}><span>Unfollow</span></button>
+        <button type="button" className="rl-option" onClick={() => setSheet(null)}><span>Cancel</span></button>
+      </div>
+    </BottomSheet>
     {reel && <MoreSheet open={sheet === "more"} onClose={() => setSheet(null)} rate={rate} onRate={setRate} autoScroll={autoScroll}
       onAutoScroll={value => setAutoScroll(value)} captions={reel.captions ? captions : null} onCaptions={setCaptions} viewport={viewport} />}
   </div>;
@@ -349,6 +369,8 @@ interface SlotProps {
   onMore: () => void;
   onAudio: (audio: AudioInfo) => void;
   onProfile: (user: string) => void;
+  onAutoMuted: () => void;
+  onUnfollow: (user: string, confirm: () => void) => void;
 }
 
 const Slot = memo(function Slot(props: SlotProps) {
@@ -361,13 +383,28 @@ const Slot = memo(function Slot(props: SlotProps) {
   </section>;
 });
 
-function ReelVideo({ reel, playing, current, muted, rate, captions, onEnded }: SlotProps) {
+function ReelVideo({ reel, playing, current, muted, rate, captions, context, onEnded, onAutoMuted }: SlotProps) {
+  const { known } = useData();
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const [waiting, setWaiting] = useState(false);
   const [fit, setFit] = useState<"cover" | "contain">("cover");
+  // Instagram's media links expire: a video that fails shows its poster and Try again, which asks
+  // the page for the reel again and takes its new link.
+  const [broken, setBroken] = useState<"no" | "yes" | "retrying">("no");
+  const [fresh, setFresh] = useState<string | null>(null);
   useReleased(video);
-  const src = videoOf(reel);
+  const src = fresh ?? videoOf(reel);
+  const retry = () => {
+    setBroken("retrying");
+    void ensureReel(context, reel.code).then(() => {
+      const post = known.post(reel.code);
+      const next = post ? videoOf(asReel(post)) : null;
+      setBroken("no");
+      if (next && next !== src) setFresh(next);
+      else video.current?.load();
+    });
+  };
   const poster = posterOf(reel.poster ?? reel.images[0]?.src);
 
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted]);
@@ -387,9 +424,10 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, onEnded }: S
     // Autoplay with sound may be refused: play muted, as the app does before a tap.
     element.play().catch(() => {
       element.muted = true;
+      onAutoMuted();
       element.play().catch(() => undefined);
     });
-  }, [playing, current, src]);
+  }, [playing, current, src, onAutoMuted]);
 
   // The progress bar follows the video from animation frames: no React render per frame.
   useEffect(() => {
@@ -425,16 +463,18 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, onEnded }: S
   return <>
     <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={current ? "auto" : "metadata"}
       muted={muted} crossOrigin={captions && reel.captions ? "anonymous" : undefined} disablePictureInPicture
+      onError={() => setBroken(value => (value === "retrying" ? value : "yes"))}
       onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onCanPlay={() => setWaiting(false)}
       onEnded={event => { if (!onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>
       {captions && reel.captions && <track kind="captions" src={reel.captions} default />}
     </video>
-    {current && waiting && playing && <span className="rl-spinner rl-waiting" role="status" aria-label="Loading" />}
+    {broken === "yes" ? <button type="button" className="rl-retry" onClick={retry}>This reel didn't load. Try again</button>
+      : current && (broken === "retrying" || (waiting && playing)) && <span className="rl-spinner rl-waiting" role="status" aria-label="Loading" />}
     <span className="rl-progress" aria-hidden="true"><span ref={bar} /></span>
   </>;
 }
 
-function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, onProfile }: SlotProps) {
+function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, onProfile, onUnfollow }: SlotProps) {
   const data = useData();
   const session = useStore(data.session).value;
   const me = session ? session.user.toLowerCase() : null;
@@ -483,7 +523,9 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
           <span className="rl-name">{reel.user}</span>
           {reel.verified && <Verified />}
         </button>
-        {showFollow && <button type="button" className="rl-follow" aria-pressed={follow.shown} onClick={() => follow.set(!follow.shown)}>
+        {showFollow && <button type="button" className="rl-follow" aria-pressed={follow.shown}
+          aria-label={follow.shown ? `Following ${reel.user}` : `Follow ${reel.user}`}
+          onClick={() => (follow.shown ? onUnfollow(reel.user, () => follow.set(false)) : follow.set(true))}>
           {follow.shown ? "Following" : "Follow"}
         </button>}
       </div>
