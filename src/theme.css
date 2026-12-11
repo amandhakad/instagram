@@ -63,15 +63,12 @@ svg.filled { fill: currentColor; }
 .spinner { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--border); border-top-color: var(--muted); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Pull to refresh: a disc that follows the finger, turns with the pull and spins while loading. */
-.pull-indicator { position: absolute; top: -44px; left: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg); color: var(--muted); box-shadow: 0 2px 8px rgb(0 0 0 / .18), inset 0 0 0 1px var(--border); pointer-events: none; }
-.pull-indicator.armed, .pull-indicator.active { color: var(--text); }
-.pull-indicator.active { transition: transform .25s ease-out; }
-.pull-indicator.ending { transition: opacity .15s ease-out, transform .15s ease-out; }
-/* The script sets only --turn, the angle the pull reached; the spin goes on from it. */
-.pull-indicator span { display: grid; place-items: center; transform: rotate(var(--turn, 0deg)); }
-.pull-indicator.active span, .pull-indicator.ending span { animation: pull-spin .8s linear infinite; }
-.pull-indicator svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* Pull to refresh: the list moves down with the finger and a thin ring turns in the gap, then
+   spins while loading (decision-0018). The script sets only --turn and the transforms. */
+.pull-indicator { position: absolute; top: 0; left: 50%; z-index: 0; width: 30px; height: 30px; pointer-events: none; }
+.pull-ring { display: block; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--muted) 28%, transparent); border-top-color: var(--muted); transform: rotate(var(--turn, 0deg)); }
+.pull-indicator.active .pull-ring, .pull-indicator.ending .pull-ring { animation: pull-spin .75s linear infinite; }
+.pull-body { position: relative; z-index: 1; background: var(--bg); }
 @keyframes pull-spin { from { transform: rotate(var(--turn, 0deg)); } to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
 .muted { color: var(--muted); }
 .padded { padding: 12px var(--edge); }
@@ -126,8 +123,8 @@ svg.filled { fill: currentColor; }
 
 /* Stories. */
 .stories { display: flex; gap: 12px; overflow-x: auto; padding: 8px var(--edge) 12px; border-bottom: 1px solid var(--border); scrollbar-width: none; }
-.story { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; flex: none; border: 0; background: none; padding: 0; }
-.story-name { max-width: 72px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.story { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 88px; flex: none; border: 0; background: none; padding: 0; }
+.story-name { max-width: 88px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Posts. */
 .feed { display: flex; flex-direction: column; }
@@ -222,26 +219,7 @@ svg.filled { fill: currentColor; }
 .bubble p { margin: 0; padding: 8px 12px; white-space: pre-wrap; }
 .bubble img { display: block; max-width: 100%; }
 
-/* Skeletons. */
-.skeleton { padding: 8px var(--edge); }
-.skeleton-item { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
-.skeleton-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--skeleton); flex: none; }
-.skeleton-item div { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.skeleton-item div span { height: 10px; border-radius: 4px; background: var(--skeleton); }
-.skeleton-item div span:last-child { width: 60%; }
-.skeleton.posts .skeleton-item { flex-wrap: wrap; }
-.skeleton.posts .skeleton-item::after { content: ""; flex-basis: 100%; aspect-ratio: 1; background: var(--skeleton); border-radius: 4px; }
-.skeleton.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0; }
-.skeleton.grid .skeleton-item { aspect-ratio: 3 / 4; padding: 0; background: var(--skeleton); }
-
-/* Skeletons wait a moment before showing, so fast loads never flash, then shimmer. Reduced motion stops both. */
-.skeleton { animation: skeleton-in .2s .12s both; }
-.skeleton-avatar, .skeleton-item div span, .skeleton.posts .skeleton-item::after, .skeleton.grid .skeleton-item {
-  background: linear-gradient(90deg, var(--skeleton) 30%, var(--shimmer) 50%, var(--skeleton) 70%) 0 0 / 300% 100%;
-  animation: shimmer 1.4s linear infinite;
-}
-@keyframes skeleton-in { from { opacity: 0; } }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* Skeletons: src/motion/motion.css. */
 
 /* The media viewer: full screen over the screen it came from, slides across. */
 .viewer { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; color: #fff; }
