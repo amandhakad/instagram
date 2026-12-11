@@ -5,6 +5,7 @@ import { createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
 import { OVERLAY_SCREENS, ROUTES, signInUrl } from "./routes";
+import { installMusic } from "./music/install";
 import { renderReact } from "./view/react";
 import "./theme.css";
 
@@ -27,6 +28,7 @@ async function start() {
     decide,
   });
   const data = createAppData(hacklet);
+  installMusic(hacklet, router);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
   // again (the entry before a reel is /reels/, which opens a reel), go Home instead. Navigating
   // at once would race the step back, so the check waits for it.

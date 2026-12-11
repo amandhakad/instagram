@@ -1,5 +1,5 @@
 import type { RouterRoute } from "hacklet/sdk/react";
-import { RESERVED } from "./model.ts";
+import { ORIGIN, RESERVED } from "./model.ts";
 
 const ACCOUNT = { requiresAccount: true };
 const POST = { screen: "post", ready: { reader: "ready.post" }, ...ACCOUNT };
@@ -46,8 +46,11 @@ export const ROUTES: RouterRoute[] = [
   { id: "profile", pattern: "/:user", ...PROFILE },
 ];
 
-/** Instagram's sign-in page. Instagram returns to the page that asked for it afterwards. */
-export const signInUrl = () => "/accounts/login/";
+/**
+ * Instagram's sign-in page. Instagram returns to the page that asked for it afterwards. A music
+ * service's page (decision-0017) is never sent there: its route matched by path only.
+ */
+export const signInUrl = (url: string) => (url.startsWith(`${ORIGIN}/`) ? "/accounts/login/" : null);
 
 /**
  * Screens of the applet's own, opened over the context's page: the full-screen media viewer, which

@@ -1,0 +1,210 @@
+/* Music: the song chip and the add-to-playlist sheet. Follows the theme's variables; `.dark` and
+   `.music-dark` set them to the dark values over video, whatever the theme. */
+
+.music-dark, .song-row.dark {
+  --bg: #000000;
+  --surface: #161616;
+  --field: #262626;
+  --border: #363636;
+  --text: #f5f5f5;
+  --muted: #a8a8a8;
+  --blue: #4a8dff;
+  --danger: #ff8a80;
+  --skeleton: #222222;
+  --shimmer: #2e2e2e;
+}
+
+/* ---- Song chip ---------------------------------------------------------------------------- */
+
+.song-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 44px; padding: 6px var(--edge);
+  border: 0; background: transparent; color: var(--text);
+  font: inherit; font-size: 13px; text-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+.song-row.dark { background: transparent; color: #fff; }
+.song-row:active { opacity: .7; }
+.song-row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 8px; }
+
+.song-disc {
+  position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden;
+  background: var(--field) radial-gradient(circle at 50% 50%, var(--bg) 0 3px, transparent 3.5px);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.song-disc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.song-disc::after { content: ""; position: absolute; inset: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--bg); }
+.song-disc.spinning { animation: song-spin 6s linear infinite; will-change: transform; }
+.song-disc-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.song-disc-note { font-size: 14px; line-height: 1; }
+@keyframes song-spin { to { transform: rotate(360deg); } }
+
+.song-line {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
+  font-weight: 500; line-height: 20px;
+}
+.song-line > span { display: inline-block; }
+.song-line.scrolls > span { padding-inline-end: 32px; }
+.song-line.scrolls {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 16px), transparent);
+}
+.song-line.scrolls > span { animation: song-marquee 9s linear infinite; will-change: transform; }
+@keyframes song-marquee { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+.song-plus {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--field); color: var(--text); font-size: 18px; line-height: 1;
+}
+.song-row.dark .song-plus { background: rgb(255 255 255 / .18); color: #fff; }
+.song-plus svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; }
+.song-plus.off { opacity: .45; }
+
+/* ---- Sheet -------------------------------------------------------------------------------- */
+
+.music-layer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: flex-end; color: var(--text); font-family: var(--font); }
+.music-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / .45); opacity: 0; }
+.nv-sheet.music-sheet {
+  position: relative; display: flex; flex-direction: column; min-height: 0; max-height: none;
+  border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text);
+  box-shadow: 0 -8px 32px rgb(0 0 0 / .18);
+  padding-bottom: env(safe-area-inset-bottom);
+  transition: none; will-change: transform; contain: layout paint;
+  overscroll-behavior: contain;
+}
+.music-drag { flex: none; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.music-grip { display: flex; justify-content: center; padding: 8px 0 4px; }
+.music-grip > span { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border); transition: background-color .15s ease; }
+.music-sheet[data-armed] .music-grip > span { background: var(--muted); }
+.music-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--edge) 24px; -webkit-overflow-scrolling: touch; }
+
+.music-head { padding: 4px var(--edge) 12px; display: grid; gap: 14px; }
+.music-song { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.music-song-text { min-width: 0; }
+.music-song-text h2 { margin: 0; font-size: 17px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-song-text p { margin: 2px 0 0; font-size: 14px; color: var(--muted); line-height: 18px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.music-art { flex: none; display: block; overflow: hidden; border-radius: 6px; background: var(--skeleton); }
+.music-art.round { border-radius: 50%; }
+.music-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Service switcher: a segmented control, each half a 44 dp+ target. */
+.music-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--field); }
+.music-tab {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 6px 10px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; text-align: start;
+  transition: background-color .18s ease, color .18s ease;
+}
+.music-tab.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
+.music-tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.music-tab-text { display: grid; min-width: 0; line-height: 16px; }
+.music-tab-text b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-tab-text small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.music-badge { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; }
+.music-badge.spotify { background: #1db954; color: #000; }
+.music-badge.ytmusic { background: #ff0033; }
+.music-badge img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.music-badge .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.music-badge.ytmusic .glyph path { fill: currentColor; stroke: none; }
+.music-badge.big { width: 56px; height: 56px; }
+.music-badge.big .glyph { width: 32px; height: 32px; }
+.music-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 2px var(--field); }
+.music-tab.on .music-dot { box-shadow: 0 0 0 2px var(--surface); }
+.music-dot.on { background: #1fbf5f; }
+.music-dot.off { background: var(--border); }
+
+/* Sections */
+.music-section { padding-top: 12px; }
+.music-section + .music-section { padding-top: 20px; }
+.music-section-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 8px; }
+.music-section-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.music-chip { padding: 3px 8px; border-radius: 999px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 600; }
+.music-chip.exact { background: color-mix(in srgb, #1fbf5f 18%, transparent); color: #17a14f; }
+.music-dark .music-chip.exact { color: #4fdc86; }
+
+.music-track { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; min-width: 0; text-align: start; }
+.music-track.selected { padding: 12px; border-radius: 14px; background: var(--field); }
+.music-track-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.music-track-text b { font-size: 15px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-track-text span { font-size: 13px; color: var(--text); opacity: .85; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-track-text small { font-size: 12px; color: var(--muted); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-explicit { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-inline-end: 4px; border-radius: 2px; background: var(--muted); color: var(--surface); font-size: 9px; font-style: normal; font-weight: 700; vertical-align: 1px; }
+
+.music-results { list-style: none; margin: 4px 0 0; padding: 0; }
+.music-result { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; border-radius: 10px; }
+.music-result:active { background: var(--field); }
+
+.music-lists { list-style: none; margin: 0; padding: 0; }
+.music-list {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0;
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: start;
+}
+button.music-list:active:not(:disabled) { background: var(--field); }
+button.music-list:disabled { opacity: .5; }
+.music-list-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.music-list-text b { font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-list-text small { font-size: 12px; color: var(--muted); line-height: 16px; }
+.music-list-state { flex: none; display: grid; place-items: center; width: 28px; height: 28px; }
+.music-list-state svg { width: 22px; height: 22px; fill: none; stroke: #1fbf5f; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.music-liked { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 6px; background: linear-gradient(135deg, #4a2bd6, #9bb8f0); color: #fff; }
+.music-liked svg { width: 22px; height: 22px; fill: currentColor; }
+
+.music-filter { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 4px; padding: 0 12px; border-radius: 10px; background: var(--field); color: var(--muted); }
+.music-filter svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.music-filter input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; }
+
+.music-spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text); animation: song-spin .8s linear infinite; }
+
+/* Buttons and notices */
+.music-primary, .music-secondary {
+  display: block; width: 100%; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px;
+  font: inherit; font-size: 15px; font-weight: 600;
+}
+.music-primary { background: var(--blue); color: #fff; }
+.music-primary:disabled { opacity: .4; }
+.music-secondary { background: var(--field); color: var(--text); }
+.music-primary:active:not(:disabled), .music-secondary:active { opacity: .8; }
+.music-link { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--blue); font: inherit; font-weight: 600; }
+.music-link.more { display: block; margin: 4px auto 0; padding: 0 16px; }
+
+.music-connect, .music-original, .music-empty { display: grid; justify-items: center; gap: 12px; padding: 24px 8px 8px; text-align: center; }
+.music-connect h3 { margin: 4px 0 0; font-size: 18px; }
+.music-connect p, .music-original p, .music-empty p { margin: 0; font-size: 14px; line-height: 20px; color: var(--muted); max-width: 34ch; }
+.music-fine { font-size: 12px !important; }
+.music-pad { display: grid; gap: 10px; padding-top: 16px; }
+
+.music-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.music-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; padding: 4px 4px 4px 12px; border-radius: 10px; background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.music-error p { margin: 0; font-size: 13px; line-height: 18px; color: var(--text); }
+
+.music-toast-slot { position: sticky; bottom: 0; min-height: 0; pointer-events: none; }
+.music-toast {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px;
+  min-height: 48px; padding: 0 4px 0 16px; border-radius: 12px; background: #262626; color: #fff;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .25); pointer-events: auto;
+  animation: music-toast-in .22s cubic-bezier(.2, 0, 0, 1);
+}
+.music-toast span { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-toast button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #8ab4ff; font: inherit; font-weight: 600; }
+@keyframes music-toast-in { from { transform: translateY(8px); opacity: 0; } }
+
+/* Skeletons keep the size of what they stand for, so nothing moves when it arrives. */
+.music-skel { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--skeleton) 25%, var(--shimmer) 50%, var(--skeleton) 75%); background-size: 200% 100%; animation: music-shimmer 1.2s ease-in-out infinite; }
+.music-skel.art { flex: none; width: 48px; height: 48px; }
+.music-track .music-skel.art { width: 64px; height: 64px; }
+.music-skel.card { height: 64px; border-radius: 14px; }
+.music-skel.line { height: 14px; width: 70%; }
+.music-skel.line.short { width: 45%; }
+.music-skel.line.tiny { width: 25%; height: 12px; }
+@keyframes music-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .song-disc.spinning, .song-line.scrolls > span, .music-skel, .music-toast { animation: none; }
+  .song-line.scrolls > span + span { display: none; }
+  .song-line.scrolls { text-overflow: ellipsis; }
+  .music-spinner { animation-duration: 2s; }
+}
+
+/* Over the media viewer, beside its like button. */
+.song-row.viewer-song { position: absolute; left: 0; right: 72px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 2; width: auto; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }

@@ -3,6 +3,7 @@ import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react"
 import { videoUrl, type MediaItem } from "../model";
 import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
+import { SongRow } from "../music/index";
 import { useData } from "../ui/data";
 import { useScreenContext } from "../screen";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
@@ -60,6 +61,7 @@ export function MediaScreen() {
     {slides.length > 1 && <span className="slide-count">{index + 1}/{slides.length}</span>}
     {post && <button type="button" className={like.shown ? "viewer-like liked" : "viewer-like"} aria-pressed={like.shown}
       aria-label={like.shown ? "Unlike" : "Like"} disabled={like.busy} onClick={like.toggle}><Icon name="heart" filled={like.shown} /></button>}
+    {post?.audio && !like.failed && <SongRow audio={post.audio} tone="dark" className="viewer-song" />}
     {like.failed && <p className="viewer-error" role="alert">Instagram did not take that. Try again on the post.</p>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { audioOfLink } from "../page/audio.ts";
 import {
   imageUrl, ORIGIN, postRef, safeLink, userOf, validUser,
   type ActivityRow, type CommentView, type GridItem, type MessageView, type PersonRow, type PostView, type TagRow, type ProfileHeader, type StoryRing, type TextPart, type ThreadHeader, type ThreadRow,
@@ -175,6 +176,7 @@ export function readPost(article: Element): PostView | null {
     })(),
     subtitle: subtitleLink ? clean(subtitleLink.textContent, 80) || null : header ? "Suggested for you" : null,
     subtitleUrl: safeLink(subtitleLink?.getAttribute("href")),
+    audio: audioOfLink(subtitleLink?.textContent, subtitleLink?.getAttribute("href")),
     suggested: header !== undefined,
     images: video ? [] : unique.slice(0, 20),
     slides: Math.max(1, dots),

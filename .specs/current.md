@@ -57,6 +57,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 9 Messages | Inbox, chat (text, shared posts, images), send text | Notes tray, unread badge on the tab | Requests, new chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
 | 10 Shopping and business | | | Professional dashboard, insights | Plus, gifts |
 | 11 Settings and safety | | Profile menu sheet | Settings, Accounts Center, privacy, report | Family Center supervision |
+| 4b Music (added, not in the PRD) | Music chip on posts and the media viewer, add the song to a Spotify or YouTube Music playlist (or Liked Songs) through that service's own page (decision-0017) | Chip on the Reels player (the Reels agent places `SongRow`) | The service's sign-in; Open on a playlist | Instagram's original audio (not a released song) |
 | 12 Cross-cutting | Skeletons, stale copies, inline errors, empty states, light and dark themes, labels | Toasts with Undo | Uploads | Ranking, moderation |
 
 ### Core journeys
@@ -80,6 +81,8 @@ Status is implementation status. Evidence is in **Verification**.
 | "+" create | Instagram's Post and Story menu as the website; from Following or Favorites the menu opens only within 15 seconds of the tap | built |
 | Unrouted page, Done | The website, then the previous screen | built |
 | Account change | No copy of the other account's pages | built (router `account`) |
+| Music chip, add to playlist | The sheet finds the song (exact by provider id, else by "title artist"), lists the service's playlists, adds through the service's own add menu and shows "Added to <playlist>" | built, not yet verified on a device |
+| Connect a music service | That service's sign-in as the website in its own context; Done returns to the sheet | built, not yet verified on a device |
 
 ### Data authority
 
@@ -102,6 +105,10 @@ Decision-0007.
 | primary | https://www\.instagram\.com/ | Home, Reels, Profile; Notifications |
 | explore | https://www\.instagram\.com/explore/ | Search |
 | direct | https://www\.instagram\.com/direct/inbox/ | Messages |
+| spotify (lazy) | https://open\.spotify\.com/ | none: the add-to-playlist sheet (decision-0017) |
+| ytmusic (lazy) | https://music\.youtube\.com/ | none: the add-to-playlist sheet (decision-0017) |
+
+The music contexts start on first use. Their origins are `open.spotify.com` and `accounts.spotify.com` for Spotify, and `music.youtube.com`, `www.youtube.com`, `accounts.google.com`, `accounts.youtube.com` and `consent.youtube.com` for YouTube Music. `decide` shows their website only when the person asked for it (Connect, Open; pin `user`); otherwise the context is custom and the screen guard draws nothing for it. The applet sends no request of its own to either site and never reads or types a password: it reads their pages' own answers and clicks their own controls.
 
 ## Routes
 
@@ -122,6 +129,8 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 | followers, following | follows | | `ready.follows` |
 | profile-reels, profile-tagged, profile-saved, profile | profile | | `ready.profile` |
 | `website-<reserved>` (Instagram paths `/:user` would match) | website | | |
+
+The routes are Instagram's. On a music context's page `signInUrl` is null and no account or ready evidence applies; those pages never draw a screen.
 
 ## Website inspection
 
@@ -183,6 +192,28 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 
 Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, the count answers (`notifications/badge`, `direct_v2/get_badge_count`, and the navigation badges' markup), and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
 
+### Music page module
+
+`startMusic` (`src/page/music/`) runs instead of Instagram's start on `open.spotify.com` and `music.youtube.com`. Each Instagram post or reel also carries `audio` (`src/page/audio.ts`): song or original audio, title, artist, cover, and Spotify or YouTube ids when Instagram gives them.
+
+| Feed | Kind | From answers | From the DOM |
+| --- | --- | --- | --- |
+| `music.account` | value | Spotify `me.profile` (pathfinder); YouTube Music `account_menu` | the account button or the sign-in link |
+| `music.tracks` | value, by query | Spotify `searchV2`; YouTube Music `/youtubei/v1/search` | search rows |
+| `music.track` | value | Spotify `trackUnion`; YouTube Music `player` `videoDetails` | the track page or the player bar |
+| `music.playlists` | value | Spotify `libraryV3` and rootlist; YouTube Music `get_add_to_playlist` | the add menu's options |
+| `music.writes` | list (20) | Spotify playlist changes and collection writes; YouTube Music `edit_playlist` | the services' toasts and the "Already added" dialog |
+
+| Command | Does |
+| --- | --- |
+| `music.openAdd` | Opens the service's own add-to-playlist menu for the track page or row |
+| `music.add` | `{ playlist }`: clicks the menu option whose title matches exactly; reports a playlist that already holds the song as satisfied |
+| `music.like` | Spotify's add (Liked Songs) switch on the track page |
+| `music.result` | The outcome of the last add, by its token |
+| `music.close` | Closes the menu (Spotify's "Don't add", or Escape) |
+
+Shapes and selectors not yet confirmed on a device are listed in the changelog record of this change.
+
 ## Data
 
 `src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Hacklet's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
@@ -192,6 +223,10 @@ The page module publishes a list only when a row, the order or `complete` change
 ## Screens
 
 A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, about one viewport ahead, which asks for more only once the person scrolled the screen (or the list is too short to scroll). Pull to refresh reloads a screen's context. In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014).
+
+### Music
+
+`src/data/music.ts` (`createMusicData`) holds the sheet's state without React: the song, the chosen service (stored in `music`/`prefs` with the last known accounts), each service's search (`slow` after 9 s, an error after 25 s), the best match (`bestMatch`: the provider id is exact, else a title and artist score), the playlists with Liked Songs first, and the add (adding, ok, duplicate, failed, unknown). `src/music/install.ts` creates it once (`installMusic`) and returns the person to the sheet when a service's website is closed. `src/music/` holds the UI: `SongRow` (the chip: a spinning cover disc, a "Title · Artist" marquee and a "+") and `AddToPlaylistSheet`, drawn once by the shell on a `BottomSheet` with two snap points, a spring and drag to dismiss. The sheet is dark over the media viewer and Reels and follows the theme elsewhere; skeletons hold every loading state's size; reduced motion stops the disc, the marquee and the spring.
 
 ## Notifications
 

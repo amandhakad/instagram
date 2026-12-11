@@ -7,6 +7,7 @@
  * the page's DOM stays the source for that page.
  */
 import { hash } from "../shared/feeds.ts";
+import { audioOf } from "./audio.ts";
 import {
   ORIGIN, imageUrl, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
@@ -324,6 +325,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
     avatar: imageUrl(stringAt(owner, "profile_pic_url")),
     verified: boolAt(owner, "is_verified"),
     subtitle: location ? text(stringAt(location, "name"), 80) || null : audio ?? original,
+    audio: audioOf(media),
     subtitleUrl: location && stringAt(location, "pk") ? `${ORIGIN}/explore/locations/${stringAt(location, "pk")}/` : null,
     suggested: false,
     images: own.filter(slide => slide.src).map(slide => ({ src: slide.src!, alt: slide.alt })),
