@@ -27,6 +27,8 @@ const CLOSE_MS = 250;
 const LEAVE_MS = 1200;
 /** How long a reel may take to arrive before the viewer offers Instagram's own viewer. */
 const SLOW_MS = 9000;
+/** How long after a same-document move to another account its stories may take before its page loads as a document. */
+const FULL_LOAD_MS = 2000;
 /** Instagram's quick reactions, as its reply box shows them. */
 const REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"];
 const GUARD = "story-viewer";
@@ -175,21 +177,39 @@ export function StoryScreen() {
   // ---- The page behind follows the story shown. ---------------------------------------------------
 
   const viewGate = useCommand("storyView", STORY_CONTEXT);
-  const shownUser = reel?.user ?? params.user ?? "";
+  // A user key is the lowercased name: the account the person turned to, before its media came.
+  const shownUser = reel?.user ?? ringOf.get(key)?.user ?? (key === params.key ? params.user : null) ?? (key.startsWith("highlight:") ? "" : key);
+  const hasReel = reel !== null;
+  const hasReelRef = useRef(hasReel);
+  hasReelRef.current = hasReel;
+  /** Accounts whose story page was loaded as a full document once, when a same-document move brought no media. */
+  const fullLoads = useRef(new Set<string>());
   useEffect(() => {
     if (!key || closing || left.current) return;
     const context = hacklet.context(STORY_CONTEXT);
+    let fallback: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       // The first story: the opener already sent the page behind to it.
       if (!item && key === params.key) return void viewGate(undefined).catch(() => {});
       const want = storyUrl(key, shownUser, key.startsWith("highlight:") ? undefined : item?.id);
       const here = context.state.url;
-      const same = item ? here.includes(`/${item.id}/`) : here.startsWith(want);
+      let path = "";
+      try { path = new URL(here).pathname.toLowerCase(); } catch { /* none */ }
+      const same = item ? here.includes(`/${item.id}/`) : path.startsWith(`/stories/${shownUser.toLowerCase()}/`);
       if (key.startsWith("highlight:") ? !here.startsWith(want) : !same && shownUser) {
         void context.navigate(want, { mode: "replace", sameDocument: true }).then(() => viewGate(undefined), () => {});
+        // Instagram's client may not ask for the new account's stories on a same-document move:
+        // its story page, loaded once as a document, carries them embedded.
+        if (!hasReelRef.current && !fullLoads.current.has(key)) {
+          fallback = setTimeout(() => {
+            if (hasReelRef.current || left.current) return;
+            fullLoads.current.add(key);
+            void context.navigate(want, { mode: "replace", sameDocument: false }).then(() => viewGate(undefined), () => {});
+          }, FULL_LOAD_MS);
+        }
       } else void viewGate(undefined).catch(() => {});
     }, 150);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); if (fallback) clearTimeout(fallback); };
   }, [key, item?.id, shownUser, closing, hacklet, viewGate, params.key]);
 
   // ---- Moving through the stories. ---------------------------------------------------------------

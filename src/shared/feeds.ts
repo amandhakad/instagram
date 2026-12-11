@@ -48,7 +48,7 @@ export const POSTS_MAX = 60;
 export const ROWS_MAX = 150;
 export const MUTATIONS_MAX = 20;
 /** Story reels the viewer keeps (`stories.media`): the ones around the story shown. */
-export const STORY_MEDIA_MAX = 16;
+export const STORY_MEDIA_MAX = 40;
 
 /** The Home key of a URL's `variant`. */
 export function homeKey(variant: string | null | undefined): HomeKey {
