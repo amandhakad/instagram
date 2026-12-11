@@ -18,7 +18,7 @@ import {
   storyKey, THREAD, threadKey,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, REELS_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
@@ -340,7 +340,7 @@ export function startPage(page: PageRuntime) {
   /** Stories with their items, for the native viewer (decision-0020). */
   function reels(json: unknown) {
     const found = reelsOf(json);
-    if (found.length) merge(FEEDS.reels, undefined, found.map(reel => ({ key: reel.key, value: reel })), { way: "top", max: REELS_MAX });
+    if (found.length) merge(FEEDS.storyMedia, undefined, found.map(reel => ({ key: reel.key, value: reel })), { way: "top", max: STORY_MEDIA_MAX });
   }
   function comments(json: unknown, mediaId: string | null, params?: URLSearchParams) {
     const found = commentsOf(json);

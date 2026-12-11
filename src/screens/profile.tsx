@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey } from "../shared/feeds";
@@ -8,6 +9,7 @@ import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, 
 import { useData, useFeed } from "../ui/data";
 import { tap } from "../ui/press";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
+import { pagerParams } from "../reels/session";
 
 const SECTIONS = [
   { id: "", label: "Posts", icon: "grid" as const },
@@ -35,12 +37,17 @@ export function ProfileScreen() {
   const headView = viewOf(page, [dataOf(here, header)]);
   const gridView = viewOf(page, [dataOf(here, grid)]);
   const refresh = useRefresh(page, context);
+  // A profile's reels open the Reels pager at the reel, paging through the profile's reels (decision-0021).
+  const reelsUser = section === "reels/" ? profile?.user ?? user : "";
+  const openReel = useCallback((item: GridItem) => {
+    navigate({ screen: "reels", params: pagerParams({ source: "grid", key: reelsUser, code: item.code, context }) });
+  }, [navigate, reelsUser, context]);
 
   let content;
   if (profile?.private && grid.items.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
   else if (postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
   else if (gridView === "content" && grid.items.length > 0) content = <>
-    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} />
+    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} onOpen={reelsUser ? openReel : undefined} />
     <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </>;
   else if (gridView === "empty" || gridView === "content") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;

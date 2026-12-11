@@ -71,7 +71,7 @@ export function StoryScreen() {
   const hacklet = useHacklet();
   const { back, navigate, setLeaveGuard, onConfirmLeave, viewWebsite } = useRouterActions();
   const front = useScreenActive();
-  const reels = useList<StoryReel>(FEEDS.reels, STORY_CONTEXT);
+  const reels = useList<StoryReel>(FEEDS.storyMedia, STORY_CONTEXT);
   const rings = useList<StoryRing>(FEEDS.stories, STORY_CONTEXT);
   const order = useMemo(() => {
     const keys = (params.order ?? "").split(",").filter(Boolean);

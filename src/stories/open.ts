@@ -25,7 +25,7 @@ export function storyTargetOf(url: string): StoryTarget | null {
   return story[2] ? { user: story[1]!, item: story[2] } : { user: story[1]! };
 }
 
-/** The reel key of a target, as the `reels` feed keys it. */
+/** The reel key of a target, as the `stories.media` feed keys it. */
 export const targetKey = (target: StoryTarget) => ("highlight" in target ? `highlight:${target.highlight}` : reelKey(target.user));
 
 /** The website URL of a reel key (and item), which the context behind loads. */

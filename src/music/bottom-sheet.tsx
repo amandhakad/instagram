@@ -25,6 +25,14 @@ export interface BottomSheetProps {
   /** Snap heights as fractions of the viewport. */
   low?: number;
   high?: number;
+  /** Takes the sheet to its high snap while true, such as while its text field has focus. */
+  expand?: boolean;
+  /** Fixed under the body, above the keyboard: a comment box. It follows the sheet down as it closes. */
+  footer?: ReactNode;
+  /** After the close animation ends and the sheet unmounted. */
+  onClosed?: () => void;
+  /** Classes of the layer, beside `music-layer`. */
+  className?: string;
 }
 
 const STIFFNESS = 420;
@@ -32,11 +40,12 @@ const DAMPING = 38;
 const FLICK = 0.8; // px per ms
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92 }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92, expand = false, footer, onClosed, className }: BottomSheetProps) {
   const hacklet = useHacklet();
   const [mounted, setMounted] = useState(open);
   const panel = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const y = useRef(0);
   const velocity = useRef(0);
   const frame = useRef(0);
@@ -44,6 +53,8 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   const returnFocus = useRef<Element | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
 
   /** The panel's height is the high snap; y is its downward offset. */
   const heights = useCallback(() => {
@@ -58,6 +69,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
       panel.current.style.transform = `translate3d(0, ${Math.max(-40, value)}px, 0)`;
       panel.current.toggleAttribute("data-armed", value > lowY + (closed - lowY) * 0.35);
     }
+    if (foot.current) foot.current.style.transform = `translate3d(0, ${Math.max(0, value - lowY)}px, 0)`;
     if (backdrop.current) backdrop.current.style.opacity = String(Math.max(0, Math.min(1, 1 - (value - lowY) / Math.max(1, closed - lowY))));
   }, [heights]);
 
@@ -81,8 +93,13 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   // Opening and closing.
   useEffect(() => {
     if (open) setMounted(true);
-    else if (mounted) settle(heights().closed, () => setMounted(false));
+    else if (mounted) settle(heights().closed, () => { setMounted(false); closedRef.current?.(); });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A field with focus wants room: the high snap.
+  useEffect(() => {
+    if (open && mounted && expand) settle(0);
+  }, [expand]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     if (!mounted || !open) return;
@@ -149,7 +166,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   };
 
   if (!mounted) return null;
-  return <div className={tone === "dark" ? "music-layer music-dark" : "music-layer"}>
+  return <div className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
     <div className="music-backdrop" ref={backdrop} onClick={() => closeRef.current()} aria-hidden="true" />
     <div className="nv-sheet music-sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
       style={{ height: `${high * 100}vh` }}>
@@ -159,5 +176,6 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
       </div>
       <div className="music-body">{children}</div>
     </div>
+    {footer && <div className="music-footer" ref={foot}>{footer}</div>}
   </div>;
 }

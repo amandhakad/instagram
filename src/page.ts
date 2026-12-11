@@ -6,10 +6,12 @@ import {
 import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
 import { storyLike, storyPause, storyReply, storyView } from "./stories/page.ts";
-import { FEEDS, MUTATIONS_MAX, POSTS_MAX, REELS_MAX } from "./shared/feeds.ts";
+import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
+import { goReels, likeComment, moreReels, startReels } from "./page/reels.ts";
+import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
 
 /**
  * A reader with evidence on instagram.com only: the music contexts (decision-0017) run this module
@@ -31,7 +33,7 @@ export default definePageModule({
   readers: {
     [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX, persist: true }),
     [FEEDS.stories]: feed({ persist: true }),
-    [FEEDS.reels]: feed({ max: REELS_MAX }),
+    [FEEDS.storyMedia]: feed({ max: STORY_MEDIA_MAX }),
     [FEEDS.post]: feed({ shape: "value", keyed: true }),
     [FEEDS.comments]: feed({ keyed: true }),
     [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
@@ -45,6 +47,9 @@ export default definePageModule({
     [FEEDS.session]: feed({ shape: "value", persist: true }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     [FEEDS.badges]: feed({ shape: "value" }),
+    // The native Reels (decision-0021, `src/page/reels.ts`).
+    [REELS_FEEDS.reels]: feed({ keyed: true, max: REELS_MAX }),
+    [REELS_FEEDS.audio]: feed({ shape: "value", keyed: true }),
     "ready.feed": value(onInstagram(feedReady)),
     "ready.post": value(onInstagram(postReady)),
     "ready.comments": value(onInstagram(commentsReady)),
@@ -86,6 +91,9 @@ export default definePageModule({
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
+    "reels.more": ({ document }) => moreReels(document),
+    "reels.go": ({ document }, args) => goReels(document, args),
+    "comments.like": ({ document }, args) => likeComment(document, args),
     "music.openAdd": musicCommand("openAdd"),
     "music.add": musicCommand("add"),
     "music.like": musicCommand("like"),
@@ -94,7 +102,10 @@ export default definePageModule({
   },
   // Instagram's own `start` on instagram.com, the music module on a service's page, nothing on a sign-in page.
   start: page => {
-    if (page.location.origin === ORIGIN) startPage(page);
+    if (page.location.origin === ORIGIN) {
+      startPage(page);
+      startReels(page);
+    }
     else if (isMusicPage(page.location.href)) startMusic(page);
   },
 });
