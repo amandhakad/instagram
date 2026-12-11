@@ -189,9 +189,15 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   };
 }
 
-/** The Unfollow button of the confirm dialog, when exactly one shows. */
+/**
+ * Where Unfollow asks: a dialog, or the profile's Following sheet, which the website draws in a
+ * `role="presentation"` layer with Unfollow among its rows.
+ */
+const CONFIRM = ':is([role="dialog"], [role="presentation"])';
+
+/** The Unfollow button of the confirm dialog or sheet, when exactly one shows. */
 function unfollowButton(doc: Document): Element | null {
-  const found = [...doc.querySelectorAll(`${DIALOG} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
+  const found = [...doc.querySelectorAll(`${CONFIRM} :is(${BUTTONS})`)].filter(button => buttonLabel(button) === "Unfollow" && !button.querySelector(BUTTONS));
   return found.length === 1 ? found[0]! : null;
 }
 
@@ -205,7 +211,7 @@ export function confirmUnfollow(doc: Document): { status: "answered" | "no-dialo
   if (!tokens || resultOf(token) !== null) return { status: "answered" };
   if (!unfollowButton(doc)) return { status: "no-dialog" };
   return {
-    steps: [{ op: "click", target: { css: `${DIALOG} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
+    steps: [{ op: "click", target: { css: `${CONFIRM} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
     until: () => resultOf(token) !== null,
     deadlineMs: WRITE_MS,
   };
