@@ -306,3 +306,14 @@ export function imageUrl(src: string | null | undefined): string | null {
 export function postsShowNone(posts: string | null | undefined, section: string): boolean {
   return section === "" && typeof posts === "string" && posts.trim() === "0";
 }
+
+/** "now", "5m", "3h", "2d", "4w", or a date for older times. */
+export function ago(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
+  if (s < 52 * 7 * 86_400) return `${Math.floor(s / (7 * 86_400))}w`;
+  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}

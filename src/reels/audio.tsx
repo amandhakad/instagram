@@ -3,7 +3,7 @@
  * count, "Add to playlist" (the music sheet), "Use audio" (the website's own flow), and its reels
  * in a three-column grid. A tile opens the pager at that reel, paging through the audio's reels.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { REELS_FEEDS, type AudioPageValue } from "../shared/reels.ts";
 import { durationText } from "../shared/music.ts";
@@ -13,7 +13,7 @@ import { useFeed } from "../ui/data.ts";
 import { tap } from "../ui/press.ts";
 import { posterOf } from "../ui/video.ts";
 import { useReelRows } from "./data.ts";
-import { audioSeed, ensureAudio, markLeaving, moreReels, pagerParams, showWebsite, type PagerParams } from "./session.ts";
+import { audioSeed, ensureAudio, lastReelsOverlay, markLeaving, noteOpened, moreReels, pagerParams, showWebsite, type PagerParams } from "./session.ts";
 
 export function AudioScreen() {
   const screen = useScreen();
@@ -24,6 +24,7 @@ export function AudioScreen() {
   const music = useMusic();
   const page = useFeed<never, AudioPageValue>(REELS_FEEDS.audio, id || null, context);
   const params = useMemo<PagerParams>(() => ({ source: "audio", key: id, context }), [id, context]);
+  useLayoutEffect(() => { noteOpened(context); }, [context]);
   const { rows, complete } = useReelRows(params);
   const [place, setPlace] = useState<"going" | "here" | "failed">("going");
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +58,7 @@ export function AudioScreen() {
   const line = [audio?.durationMs ? durationText(audio.durationMs) : null, count].filter(Boolean).join(" · ");
   return <div className="au-screen">
     <header className="au-top">
-      <button type="button" className="rl-icon" aria-label="Back" onClick={() => { markLeaving(); back(); }}><Icon name="left" /></button>
+      <button type="button" className="rl-icon" aria-label="Back" onClick={() => { if (lastReelsOverlay()) markLeaving(context); back(); }}><Icon name="left" /></button>
       <h1>Audio</h1>
     </header>
     <div className="au-scroll">

@@ -36,6 +36,7 @@ export default definePageModule({
     [FEEDS.storyMedia]: feed({ max: STORY_MEDIA_MAX }),
     [FEEDS.post]: feed({ shape: "value", keyed: true }),
     [FEEDS.comments]: feed({ keyed: true }),
+    [FEEDS.commentCount]: feed({ shape: "value", keyed: true }),
     [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
     [FEEDS.grid]: feed({ keyed: true, persist: true }),
     [FEEDS.people]: feed({ keyed: true }),

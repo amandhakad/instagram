@@ -19,7 +19,7 @@ import { useData } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { moved, shownWrite, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
-  ensureComments, markLeaving, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
+  comments as sessionComments, ensureComments, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
   type PagerParams,
 } from "./session.ts";
 import { MoreSheet, ShareSheet, loadPrefs, prefs } from "./sheets.tsx";
@@ -42,6 +42,7 @@ export function ReelsScreen() {
   const screen = useScreen();
   const raw = screen?.params;
   const params = useMemo(() => paramsOf(raw), [raw?.source, raw?.key, raw?.code, raw?.context]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { noteOpened(params.context); }, [params.context]);
   const active = useScreenActive();
   const hacklet = useHacklet();
   const { navigate, back } = useRouterActions();
@@ -236,8 +237,9 @@ export function ReelsScreen() {
   // ---- Back -----------------------------------------------------------------------------------
 
   const close = useCallback(() => {
+    if (lastReelsOverlay()) markLeaving(params.context);
     if (params.source === "tab") navigate({ url: `${ORIGIN}/`, context: "primary" });
-    else { markLeaving(); back(); }
+    else back();
   }, [params.source, navigate, back]);
 
   // The music sheet takes Back while it is open, even when this pager mounted again after it opened
@@ -247,7 +249,7 @@ export function ReelsScreen() {
     if (!active || sheet || musicOpen) return;
     return hacklet.onBack(() => {
       if (params.source === "tab") { close(); return true; }
-      markLeaving();
+      if (lastReelsOverlay()) markLeaving(params.context);
       return false;
     });
   }, [active, sheet, musicOpen, hacklet, params.source, close]);
@@ -313,7 +315,8 @@ export function ReelsScreen() {
     {toast && <div className="rl-toast" role="status">{toast}</div>}
 
     {reel && <CommentsSheet code={reel.code} context={params.context} open={sheet === "comments"} onClose={() => setSheet(null)} tone="dark"
-      prepare={() => ensureComments(params.context, reel.code)} mediaId={reel.id ?? null} count={reel.comments ?? short(reel.commentCount)}
+      prepare={() => ensureComments(params.context, reel.code)} mediaId={reel.id ?? null} count={reel.commentCount}
+      onPosted={() => sessionComments.add(reel.code)}
       onProfile={user => { setSheet(null); openProfile(user); }} />}
     {reel && <ShareSheet reel={reel} open={sheet === "share"} onClose={() => setSheet(null)} returnTo={{ id: "reels", params: pagerParams({ ...params, code: reel.code }) }} context={params.context} />}
     {reel && <MoreSheet open={sheet === "more"} onClose={() => setSheet(null)} rate={rate} onRate={setRate} autoScroll={autoScroll}
@@ -444,7 +447,9 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
   // Follow shows until the account follows; once the person follows here it says Following.
   const showFollow = !!reel.user && !own && (reel.following !== true || follow.shown !== true);
   const likes = moved(reel.likes, reel.likeCount, like.shown, reel.liked);
-  const comments = reel.comments ?? short(reel.commentCount);
+  const read = useCallback(() => sessionComments.added(reel.code), [reel.code]);
+  const posted = useSyncExternalStore(sessionComments.subscribe, read, read);
+  const comments = posted && reel.commentCount !== null ? short(reel.commentCount + posted) : reel.comments ?? short(reel.commentCount);
   const cover = reel.audio?.cover ?? reel.avatar;
   useEffect(() => { if (!current) setOpen(false); }, [current]);
 

@@ -14,6 +14,8 @@ export const FEEDS = {
   post: "post",
   /** A post's comments, keyed by its shortcode. */
   comments: "comments",
+  /** A post's comment count as Instagram's comments answer gives it, keyed by its shortcode. */
+  commentCount: "comments.count",
   /** A profile's header, keyed by `profileKey`. */
   profile: "profile",
   /** A grid of posts, keyed by `gridKey`: a profile section, Explore or a keyword. */

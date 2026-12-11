@@ -354,6 +354,7 @@ export function startPage(page: PageRuntime) {
     const found = commentsOf(json);
     const code = (mediaId ?? found.mediaId) ? codes.get((mediaId ?? found.mediaId)!) : undefined;
     const key = code ?? keyHere(FEEDS.comments);
+    if (key && found.count !== null && found.count >= 0) set(FEEDS.commentCount, key, found.count);
     if (!key || (!found.comments.length && found.more !== false)) return;
     merge(FEEDS.comments, key, found.comments.map(row => ({ key: row.id, value: row })), {
       cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,

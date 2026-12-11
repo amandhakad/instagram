@@ -9,7 +9,7 @@
 import { hash } from "../shared/feeds.ts";
 import { audioOf } from "./audio.ts";
 import {
-  ORIGIN, imageUrl, safeLink, validCode, validUser, videoUrl,
+  ORIGIN, ago, imageUrl, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
   type StoryItem, type StoryReel, type StoryRing, type TagRow, type TextPart,
 } from "../model.ts";
@@ -167,16 +167,7 @@ export function timeOf(seconds: number | null, now = Date.now()): { time: string
   return { time: ago(ms, now), dateTime: date.toISOString() };
 }
 
-/** "now", "5m", "3h", "2d", "4w", or a date for older times. */
-export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
-  if (s < 52 * 7 * 86_400) return `${Math.floor(s / (7 * 86_400))}w`;
-  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
+export { ago };
 
 // ---- Text -------------------------------------------------------------------------------------
 
@@ -501,14 +492,15 @@ export function commentOf(raw: unknown, now = Date.now()): CommentView | null {
 export const isCommentsRoot = (name: string) => /comments/.test(name) && !/child|repl/.test(name) && !isWriteRoot(name);
 
 /** The comments of a v1 answer (`comments`) or a GraphQL comments connection. */
-export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null } {
+export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null; count: number | null } {
   const roots = graphqlRoots(json);
   const connection = Object.keys(roots).find(key => isCommentsRoot(key) && isObject(roots[key]));
   const raw = connection ? nodesOf(roots[connection]) : arrayAt(json, "comments");
   const page = connection ? roots[connection] : json;
   const comments = raw.map(comment => commentOf(comment, now)).filter((comment): comment is CommentView => comment !== null);
   const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id");
-  return { comments, more: hasMore(page), mediaId };
+  const count = numberAt(page, "comment_count") ?? numberAt(page, "count") ?? numberAt(json, "comment_count");
+  return { comments, more: hasMore(page), mediaId, count };
 }
 
 // ---- Profiles ---------------------------------------------------------------------------------
@@ -705,6 +697,12 @@ export function writeOfPath(path: string): WriteAnswer | null {
  * missing here leaves the write's outcome unknown, never wrong.
  */
 export const GRAPHQL_WRITES: Readonly<Record<string, Omit<WriteAnswer, "id">>> = {
+  // Seen on a phone (2026-12): the mobile website's like, save and comment.
+  xig_media_like: { action: "like", on: true },
+  xig_media_unlike: { action: "like", on: false },
+  xig_media_save: { action: "save", on: true },
+  xig_media_unsave: { action: "save", on: false },
+  xig_comment_create: { action: "comment", on: true },
   xdt_mark_media_like: { action: "like", on: true },
   xdt_mark_media_unlike: { action: "like", on: false },
   xdt_unmark_media_like: { action: "like", on: false },
@@ -744,7 +742,9 @@ function writeIdOf(root: unknown): string | null {
 export function writeOfGraphql(roots: Json): WriteAnswer | null {
   for (const key of Object.keys(roots)) {
     const found = GRAPHQL_WRITES[key];
-    if (found && Object.hasOwn(GRAPHQL_WRITES, key)) return { ...found, id: writeIdOf(roots[key]) };
+    // The `xig_` answers' shapes are unconfirmed: an id read from them could be the new comment's,
+    // so they name none and confirm only the one write of their kind waiting (`answerOf`).
+    if (found && Object.hasOwn(GRAPHQL_WRITES, key)) return { ...found, id: key.startsWith("xig_") ? null : writeIdOf(roots[key]) };
   }
   return null;
 }

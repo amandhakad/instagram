@@ -76,6 +76,18 @@ const taken = new Map<string, boolean>();
 export const takenOf = (action: string, target: string) => taken.get(`${action}:${target.toLowerCase()}`);
 export const setTaken = (action: string, target: string, on: boolean) => remember(taken, `${action}:${target.toLowerCase()}`, on, 500);
 
+/** Comments Instagram confirmed in this session, by reel code: the pager adds them to its count. */
+const commentsAdded = new Map<string, number>();
+const commentListeners = new Set<() => void>();
+export const comments = {
+  subscribe(listener: () => void) { commentListeners.add(listener); return () => { commentListeners.delete(listener); }; },
+  added: (code: string) => commentsAdded.get(code) ?? 0,
+  add(code: string) {
+    remember(commentsAdded, code, (commentsAdded.get(code) ?? 0) + 1, 200);
+    for (const listener of commentListeners) listener();
+  },
+};
+
 /** Playback the person chose, for every reel of the session. */
 export const playback = { muted: false, rate: 1, captions: false };
 
@@ -101,16 +113,41 @@ export const notices = {
 
 // ---- Hosts ------------------------------------------------------------------------------------
 
-/** Set when the person closed a pager: for a while, hosts the Back brings to the front step back too. */
-let leavingUntil = 0;
-const LEAVE_MS = 4000;
-export const markLeaving = () => { leavingUntil = Date.now() + LEAVE_MS; };
-export const clearLeaving = () => { leavingUntil = 0; };
-/** Whether a host in front now steps back: the person closed a pager and did not navigate since. */
-export function stepsBack(): boolean {
-  if (Date.now() >= leavingUntil) return false;
+/**
+ * Where the open Reels overlays started: the context and its history index when the first pager or
+ * audio page opened. The hidden page's moves push one entry past it and replace after that, so the
+ * overlays own at most one entry of their own (see `go`).
+ */
+let opened: { context: string; index: number } | null = null;
+/** Set when the person closed the last Reels overlay: hosts at or past `index` step back. */
+let leaving: { context: string; index: number } | null = null;
+
+const indexOf = (context: string) => binding().hacklet.context(context).state.index;
+
+/** A pager or audio page opened; the first one of a stack records where the stack started. */
+export function noteOpened(context: string) {
+  leaving = null;
+  if (opened?.context !== context) opened = { context, index: indexOf(context) };
+}
+/** The person closed the last Reels overlay: hosts the Back brings to the front step back too. */
+export function markLeaving(context = opened?.context ?? "primary") {
+  leaving = opened?.context === context ? opened : { context, index: indexOf(context) };
+  opened = null;
+}
+export const clearLeaving = () => { leaving = null; };
+/** Whether the overlay closing now is the last Reels overlay (a pager or an audio page). */
+export function lastReelsOverlay(): boolean {
+  return binding().router.state.overlay.filter(entry => entry.id === "reels" || entry.id === "audio").length <= 1;
+}
+/**
+ * Whether a host of `context` in front now steps back: the person closed the Reels overlays, the
+ * host's entry is one of theirs, and the person did not navigate since.
+ */
+export function stepsBack(context: string): boolean {
+  if (!leaving || leaving.context !== context) return false;
   const from = binding().router.visit().from;
-  return from !== "navigate" && from !== "select" && from !== "start";
+  if (from === "navigate" || from === "select") { leaving = null; return false; }
+  return from !== "start" && indexOf(context) >= leaving.index;
 }
 
 /** The overlay to open again once the website, shown for something only it does, is left. */
@@ -160,15 +197,21 @@ function serial<T>(run: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Takes the context's page to `url` (a page `reels.go` accepts) and waits until it is ready. */
+/** Takes the context's page to `url` and waits until it is ready. */
 async function go(context: string, url: string, here: (path: string) => boolean): Promise<boolean> {
   const { hacklet, router } = binding();
   const now = router.status(context);
   if (here(pathOf(now.url)) && now.status === "ready") return true;
   if (!here(pathOf(now.url))) {
-    const result = await hacklet.context(context).command("reels.go", { url }, { deadlineMs: 15_000 });
-    hacklet.debug("reels.go", { outcome: result.outcome });
-    if (result.outcome === "failed") return false;
+    // The first move past the entry the overlays opened on pushes; later ones replace, so Back
+    // never walks through the reels the hidden page showed.
+    const mode = opened?.context === context && indexOf(context) > opened.index ? "replace" : "push";
+    try {
+      await hacklet.context(context).navigate(url, { mode });
+    } catch (error) {
+      hacklet.debug("reels.go", { mode, error: String(error) });
+      return false;
+    }
   }
   return waitFor(context, status => here(pathOf(status.url)) && status.status === "ready", 12_000);
 }

@@ -19,10 +19,10 @@ export function CommentsScreen() {
   // The page went to the comments for the Reels' sheet; Back after closing a pager steps past it.
   const [leaving, setLeaving] = useState(false);
   useLayoutEffect(() => {
-    if (!active || !stepsBack()) return;
+    if (!active || !stepsBack(context)) return;
     setLeaving(true);
     back();
-  }, [active, back]);
+  }, [active, back, context]);
   if (!code || leaving) return null;
   return <CommentsSheet code={code} context={context} open={open && active} tone="theme"
     onClose={() => setOpen(false)} onClosed={() => { if (!open) back(); }} />;

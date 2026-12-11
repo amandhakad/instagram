@@ -3,8 +3,9 @@
  * `/reels/audio/<id>/` are hosts: black, and in front with no overlay a host opens its overlay
  * (the pager or the audio page). Overlays are never remounted by the page's own history entries.
  *
- * In front again after the person closed a pager (Back), a host steps the page back too, so Back
- * leaves Reels rather than opening the pager again. After the website was shown for something only
+ * In front again after the person closed the Reels overlays, a host whose entry is theirs (at or past
+ * the history index they opened on) steps the page back too, so Back leaves Reels rather than
+ * opening the pager again. After the website was shown for something only
  * it does (Send, Use audio), the host opens the overlay the person left.
  */
 import { useEffect } from "react";
@@ -13,6 +14,7 @@ import { pagerParams, stepsBack, takeResume } from "./session.ts";
 
 function useHost(open: (() => { screen: string; params: Record<string, string> }) | null) {
   const active = useScreenActive();
+  const screen = useScreen();
   const router = useRouter();
   const { navigate, back } = useRouterActions();
   const overlays = router.state.overlay.length;
@@ -22,7 +24,7 @@ function useHost(open: (() => { screen: string; params: Record<string, string> }
       if (router.state.overlay.length > 0) return;
       const resume = takeResume();
       if (resume) navigate({ screen: resume.id, params: resume.params });
-      else if (stepsBack()) back();
+      else if (stepsBack(screen?.context ?? "primary")) back();
       else {
         const target = open();
         navigate({ screen: target.screen, params: target.params });

@@ -11,7 +11,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useHacklet, useRouterActions } from "hacklet/sdk/react";
-import { profileUrl, type CommentView } from "../model.ts";
+import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
@@ -32,10 +32,30 @@ export interface CommentsSheetProps {
   prepare?: () => Promise<boolean>;
   /** Instagram's media id, when known: it matches the comment's answer exactly. */
   mediaId?: string | null;
-  /** The comment count the post showed, for the title while the rows load. */
-  count?: string | null;
+  /** The comment count the post showed, until Instagram's comments answer gives one. */
+  count?: number | null;
+  /** A comment Instagram confirmed (not one it did not confirm). */
+  onPosted?: () => void;
   /** Leaves the sheet for a profile: the pager closes first. */
   onProfile?: (user: string) => void;
+}
+
+/** A comment's age now: counted from its time, so "2m" becomes "3m" while the sheet is open. */
+const timeOf = (comment: CommentView, now: number) => {
+  const at = comment.dateTime ? Date.parse(comment.dateTime) : NaN;
+  return Number.isNaN(at) ? comment.time : ago(at, now);
+};
+
+/** One clock for every row: the time, moved on each minute while `on`. */
+function useMinute(on: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
 }
 
 /** Collapses whitespace the way the page module reads comment text. */
@@ -74,11 +94,18 @@ function useKeyboardInset(on: boolean) {
   return inset;
 }
 
-export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "theme", prepare, mediaId, count, onProfile }: CommentsSheetProps) {
+export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "theme", prepare, mediaId, count, onPosted, onProfile }: CommentsSheetProps) {
   const { actions, known } = useData();
   const hacklet = useHacklet();
   const router = useRouterActions();
   const comments = useFeed<CommentView>(FEEDS.comments, code, context);
+  const answered = useFeed<never, number>(FEEDS.commentCount, code, context).value;
+  // Comments confirmed here since Instagram last gave a count: its next count holds them.
+  const [added, setAdded] = useState(0);
+  useEffect(() => setAdded(0), [answered, code]);
+  const base = typeof answered === "number" ? answered : count ?? null;
+  const total = base === null ? null : base + added;
+  const now = useMinute(open);
   const [place, setPlace] = useState<"going" | "here" | "failed">(prepare ? "going" : "here");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -128,11 +155,12 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     void run().then(outcome => {
       const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
       setPending(rows => rows.map(row => (row.id === id ? { ...row, phase } : row)));
+      if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
       if (outcome === "dry-run") hacklet.debug("comments.dry", {});
       // Instagram lists a new comment once the comments load again.
       if (phase === "posted" || phase === "unsure") router.reload(context);
     });
-  }, [actions, code, context, mediaId, known, prepare, hacklet, router]);
+  }, [actions, code, context, mediaId, known, prepare, hacklet, router, onPosted]);
 
   const submit = () => {
     const value = text.trim();
@@ -177,7 +205,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
 
   const loading = comments.items.length === 0 && (place === "going" || comments.status === "loading" || comments.status === "stale");
   const empty = !loading && comments.items.length === 0 && pending.length === 0;
-  const title = <div className="cm-head"><h2>Comments</h2>{count && comments.items.length === 0 && <span className="cm-count">{count}</span>}</div>;
+  const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
     {replyTo && <div className="cm-replying">
@@ -201,14 +229,16 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
       </div>
         : loading ? <div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>
         : empty ? <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>
-        : comments.items.map(comment => <CommentRow key={comment.id} comment={comment} onReply={reply} onLike={like} onProfile={onProfile} />)}
+        : comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
       {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.id)} onDrop={() => setPending(rows => rows.filter(item => item.id !== row.id))} />)}
     </div>
   </BottomSheet>;
 }
 
-const CommentRow = memo(function CommentRow({ comment, onReply, onLike, onProfile }: {
+const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onProfile }: {
   comment: CommentView;
+  /** The minute tick the times count from. */
+  now: number;
   onReply: (user: string) => void;
   onLike: (comment: CommentView, on: boolean) => void;
   onProfile?: (user: string) => void;
@@ -225,7 +255,7 @@ const CommentRow = memo(function CommentRow({ comment, onReply, onLike, onProfil
       <Avatar src={comment.avatar} size={36} name={comment.user} />
     </button>
     <div className="cm-body">
-      <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{comment.time && <span>{comment.time}</span>}</p>
+      <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>
       <RichText parts={comment.parts} className="cm-text" />
       <p className="cm-actions">
         <button type="button" onClick={() => onReply(comment.user)}>Reply</button>
