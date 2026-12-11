@@ -47,8 +47,8 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | PRD area | Applet | Not built | Website | Not possible on instagram.com |
 | --- | --- | --- | --- | --- |
 | 1 Onboarding | Signed-in detection, sign-in prompt | | Log in, sign up, forgot password, profile setup, switch accounts | Teen Account creation flow |
-| 2 Home | Top bar, stories tray, post cards (carousel, video poster with play badge, likes, caption with more, comment count, time), double-tap like, like, save, For you / Following / Favorites tabs, load more | "Caught up" marker, wordmark switcher (tabs instead) | Share sheet, ⋯ menu, report, video playback | GIF comments |
-| 3 Stories | Stories tray (rings, seen state) | "Your story" ring | Story viewer, replies, camera, editor, highlights (decision-0006) | |
+| 2 Home | Top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, video poster with play badge, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Share sheet, ⋯ menu, report, video playback | GIF comments |
+| 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020) | "Your story" ring | Camera, editor; a reply or like that fails, and highlights' replies | |
 | 4 Reels | Reels tab entry, reel posters in grids and feed | | Reels player and its actions (decision-0006) | Remix, Series, Friends tab |
 | 5 Creation | "+" opens Instagram's Post and Story menu (decision-0010) | | Picker, editor, post details | Reel timeline editor, Live from the web |
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
@@ -58,7 +58,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 10 Shopping and business | | | Professional dashboard, insights | Plus, gifts |
 | 11 Settings and safety | | Profile menu sheet | Settings, Accounts Center, privacy, report | Family Center supervision |
 | 4b Music (added, not in the PRD) | Music chip on posts and the media viewer, add the song to a Spotify or YouTube Music playlist (or Liked Songs) through that service's own page (decision-0017) | Chip on the Reels player (the Reels agent places `SongRow`) | The service's sign-in; Open on a playlist | Instagram's original audio (not a released song) |
-| 12 Cross-cutting | Skeletons, stale copies, inline errors, empty states, light and dark themes, labels | Toasts with Undo | Uploads | Ranking, moderation |
+| 12 Cross-cutting | Layout skeletons with one shimmer, delayed loaders and a top hairline, fade-in pictures, a centred column on wide and rotated screens (decision-0019), stale copies, inline errors, empty states, light and dark themes, labels | Toasts with Undo | Uploads | Ranking, moderation |
 
 ### Core journeys
 
@@ -71,7 +71,8 @@ Status is implementation status. Evidence is in **Verification**.
 | Like, double-tap like, save | The website's state changes; the icon follows it; failure restores the previous state. On a feed post Instagram has taken off its page, Like and Save open the post's page | built |
 | Comments on a post | Comments screen; posting goes through the website's box | built |
 | Feed tabs | The matching instagram.com feed; an empty one says so | built |
-| Story ring | The website's story viewer; Done returns Home | built |
+| Story ring | The native story viewer grows from the ring and plays the person's stories, then the next people's; Back or a swipe down shrinks it into the ring | built, not yet verified on a device |
+| Feed gestures | Carousel swipe, double tap heart, pinch zoom, media viewer swipe down | built, not yet verified on a device |
 | Reels tab | The website's Reels player; Done returns to the previous screen | built |
 | Search tab: explore, account search, hashtag, keyword | Results and grids; Back returns | built |
 | Profile tab: own profile, grids, followers, saved | Own data; after sign-out the tab forgets the old account | built |
@@ -222,7 +223,11 @@ The page module publishes a list only when a row, the order or `complete` change
 
 ## Screens
 
-A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, about one viewport ahead, which asks for more only once the person scrolled the screen (or the list is too short to scroll). Pull to refresh reloads a screen's context. In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014).
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, about one viewport ahead, which asks for more only once the person scrolled the screen (or the list is too short to scroll). Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
+
+### Stories
+
+`story` is an overlay screen with the `viewer` presentation, like `media`; its stage reaches over the tab bar. `src/stories/open.ts` opens it from a ring or a story link with the people's order and points the primary context's hidden page at the story; `src/stories/viewer.tsx` draws the reels of the `reels` feed (`StoryReel`), keeps the hidden page on the shown item, and goes back to where that page was on close. `src/stories/page.ts` holds the page commands `storyView`, `storyPause`, `storyLike` and `storyReply` (decision-0020).
 
 ### Music
 
@@ -235,6 +240,8 @@ Settings (the menu button on the own profile, an overlay screen) has a Notificat
 While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in each context, `activity` in Home's and `threads` in Messages', and `src/alerts/detect.ts` decides (decision-0015). Nothing is requested or opened for them: they come only from what Instagram's pages load anyway, while Hacklet runs the applet. Rules: each source's first fresh copy in a run is its baseline (no backlog at a first run, a cold start or turning them on); a row is new past the newest activity time seen or, without a time, above the first row seen, and not among the ids seen; a count notifies by its rise, per context and source, and only the largest rise of a channel counts; the account's own activity and inbox rows whose preview is the account's own ("You: …") never notify; a changed inbox row notifies on its own only when Instagram marks it unread, a row without the mark only names the message a rise of the Direct count announces, and a row marked read never notifies; nothing notifies, and what waited is dropped, while the Notifications or Messages screen (or Instagram's own page of it) is in view; per channel, one notification a minute and 12 an hour, a burst as one summary that replaces the last; another account starts from empty marks. A notification opens the activity's post or profile, Notifications, or the inbox. Marks are kept in `notify`/`marks`, written at most every 3 s.
 
 ## Verification
+
+Native gestures, stories and loaders, 2026-12-11 (decisions 0018, 0019, 0020): `typecheck`, `test` (73, no new tests), `hacklet applet check` and `hacklet applet build` pass. Not checked on a device. To check, signed in: a ring grows into the viewer and the story plays with sound; tap thirds, hold, cube swipe and swipe down; the story is marked seen on Instagram afterwards; a reply, a reaction and a like reach Instagram, and a failure opens the story's page; Back closes the viewer and leaves the hidden page off `/stories/`; rotation keeps the story; carousel swipe and flick, double tap heart, pinch zoom and the media viewer's swipe down at 60 fps; tapping Home on Home refreshes without a jump; skeletons never flash on a fast load.
 
 Notifications, 2026-12-10 (decision-0015): `check` (no warnings), `typecheck`, `test` (58 tests, 15 new in `test/alerts.test.mjs`) and `build` pass. Not checked on a device. To check, signed in: turning the switch on asks Android once and turns on; the count answers' and badges' shapes; a message or like from another account notifies within a minute while the applet is in the background, and not while Notifications or Messages is in view; a burst shows one summary; a cold start notifies nothing already there; tapping a notification opens the post, profile, Notifications or the inbox in the applet; switching accounts notifies nothing of the old one.
 
