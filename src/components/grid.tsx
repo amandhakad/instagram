@@ -3,6 +3,7 @@ import { VirtualList } from "hacklet/sdk/react";
 import type { GridItem } from "../model";
 import { tap } from "../ui/press";
 import { Icon, useOpenUrl } from "./ui";
+import { FadeImage } from "../motion/loader";
 
 /**
  * A three-column grid of posts and reels, in page order, drawn only near the visible area. A tile
@@ -20,7 +21,7 @@ export function Grid({ id, keys, items }: { id: string; keys: readonly string[];
 const Tile = memo(function Tile({ item }: { item: GridItem }) {
   const open = useOpenUrl();
   return <button type="button" className="tile" aria-label={item.alt || (item.kind === "reel" ? "Reel" : "Post")} {...tap(() => open(item.url))}>
-    {item.src ? <img src={item.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="tile-empty" />}
+    {item.src ? <FadeImage src={item.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="tile-empty" />}
     {item.carousel && <span className="tile-badge"><Icon name="carousel" /></span>}
     {(item.video || item.kind === "reel") && !item.carousel && <span className="tile-badge"><Icon name="reels" /></span>}
     {item.views && <span className="tile-views"><Icon name="play" filled />{item.views}</span>}

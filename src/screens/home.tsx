@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCommand, useRouterActions, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS } from "../shared/feeds";
@@ -9,6 +9,8 @@ import { useFeed, useList } from "../ui/data";
 import { tap } from "../ui/press";
 import { useOpenStory } from "../stories/open.ts";
 import { TraySkeleton } from "../motion/skeletons";
+import { useStableKeys } from "../motion/stable";
+import { useReveal } from "../motion/loader";
 import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
 
 /** A tray ring's picture: 85 dp with its ring, as on Instagram. */
@@ -40,7 +42,20 @@ export function HomeScreen() {
   const refresh = useRefresh(page, context);
   const actionable = signedIn(page);
 
-  const byKey = useMemo(() => new Map(feed.items.map((post, index) => [feed.keys[index]!, post])), [feed.items, feed.keys]);
+  // A reload merges in place (decision-0019): the shown order holds while the person reads, and a
+  // post Instagram dropped keeps drawing from the copy shown, so nothing jumps or blinks.
+  const bar = useRef<HTMLElement>(null);
+  const scroller = useCallback(() => bar.current?.closest<HTMLElement>(".screen") ?? null, []);
+  const scope = variant || "foryou";
+  const stable = useStableKeys(feed.keys, scope, scroller);
+  const memory = useRef<{ scope: string; posts: Map<string, PostView> }>({ scope, posts: new Map() });
+  if (memory.current.scope !== scope) memory.current = { scope, posts: new Map() };
+  const byKey = useMemo(() => {
+    const posts = memory.current.posts;
+    feed.items.forEach((post, index) => posts.set(feed.keys[index]!, post));
+    return new Map(posts);
+  }, [feed.items, feed.keys, scope]);
+  const reveal = useReveal(feed.keys.length > 0);
   const render = useCallback((postKey: string) => {
     const post = byKey.get(postKey);
     return post ? <PostCard post={post} actionable={actionable} context={context} /> : null;
@@ -56,7 +71,10 @@ export function HomeScreen() {
     : <Notice title="No posts yet"><p>Posts from accounts you follow show up here.</p></Notice>;
   else body = <>
     {refresh.failed && <InlineError>Couldn't refresh. Showing the last copy. <button type="button" className="link" onClick={refresh.retry}>Retry</button></InlineError>}
-    <VirtualList id={`home:${variant || "foryou"}`} className="feed" keys={feed.keys} estimateHeight={640} renderItem={render} />
+    {stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
+    <div className={reveal}>
+      <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={640} renderItem={render} />
+    </div>
     <LoadMore context={context} after={feed.status === "ready" ? feed.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
   </>;
 
@@ -79,7 +97,7 @@ export function HomeScreen() {
   };
 
   return <PageScroller busy={refresh.busy} context={context}>
-    <header className="home-bar">
+    <header className="home-bar" ref={bar}>
       <button type="button" className="icon-button" aria-label="Create on Instagram" onClick={create}>
         <Icon name="plus" />
       </button>

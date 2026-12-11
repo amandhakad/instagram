@@ -137,7 +137,7 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
   return { steps: [{ op: "scroll", to: y === null ? "end" : { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
 }
 
-/** Opens a story from the tray; the story viewer is the website's (decision-0006). */
+/** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */
 export function openStory(doc: Document, args?: Record<string, unknown>): CommandResult {
   const user = args?.user;
   if (!validUser(user)) throw new Error("Not an account");

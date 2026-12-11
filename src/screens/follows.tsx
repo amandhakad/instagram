@@ -31,6 +31,6 @@ export function FollowsScreen() {
     }))} />
     {view === "content" ? <PeopleList id={`people:${key(FEEDS.people) ?? ""}`} people={rows} context={context} />
       : view === "empty" ? <Notice title={which === "followers" ? "No followers yet" : "Not following anyone yet"} />
-      : view === "error" ? <LoadError error={page.error ?? people.error} /> : <Skeleton label={`Loading ${asked ?? which}`} />}
+      : view === "error" ? <LoadError error={page.error ?? people.error} /> : <Skeleton label={`Loading ${asked ?? which}`} kind="people" />}
   </PageScroller>;
 }

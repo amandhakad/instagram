@@ -62,7 +62,7 @@ export function ProfileScreen() {
         {seed ? <header className="profile">
           <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /><Skeleton label="Loading profile" rows={1} /></div>
           {seed.name && <p className="profile-name">{seed.name}</p>}
-        </header> : <Skeleton label="Loading profile" rows={2} />}
+        </header> : <Skeleton label="Loading profile" kind="profile" />}
         <Skeleton label="Loading posts" kind="grid" />
       </>}
   </PageScroller>;
