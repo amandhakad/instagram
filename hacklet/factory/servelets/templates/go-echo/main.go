@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v4"
-	"github.com/nirvanacp/let/go/servelet"
+	"github.com/nirvanacp/hacklet/go/servelet"
 )
 
 func init() {

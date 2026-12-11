@@ -68,7 +68,7 @@ jobs:
       max-parallel: 1
       matrix:
         tag: ${{ fromJSON(needs.tags.outputs.tags) }}
-    uses: nirvanacp/let/.github/workflows/applet-release.yml@hacklet-v0.0.1
+    uses: nirvanacp/hacklet/.github/workflows/applet-release.yml@hacklet-v0.0.1
     with:
       # The release workflow creates this tag, so the release runs in this workflow: a tag pushed
       # by a workflow starts no other workflow.

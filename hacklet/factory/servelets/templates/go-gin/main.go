@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/nirvanacp/let/go/servelet"
+	"github.com/nirvanacp/hacklet/go/servelet"
 )
 
 func init() {

@@ -1,6 +1,6 @@
 # Page modules
 
-A page module is applet code that runs inside the website page, next to the Hacklet page agent. It turns what the website receives into records for the applet. This guide covers everything that reads the website: the module, its feeds, and the reads and watches the UI opens on a page. [Interactions](interactions.md) covers everything that acts on it, and the [SDK reference](sdk-reference.md#nirvanacpsdkpage) lists every signature.
+A page module is applet code that runs inside the website page, next to the Hacklet page agent. It turns what the website receives into records for the applet. This guide covers everything that reads the website: the module, its feeds, and the reads and watches the UI opens on a page. [Interactions](interactions.md) covers everything that acts on it, and the [SDK reference](sdk-reference.md#hackletsdkpage) lists every signature.
 
 ## The data path
 

@@ -169,17 +169,17 @@ A workspace is a folder that holds the framework checkout, the runtime checkout 
 
 ```
 <workspace>/
-  let/        this repository
+  hacklet/    this repository
   runtime/    the app's repository
   applets/    applet repositories, at any depth; a repository holds one applet or several
 ```
 
 ```sh
-(cd let && npm install)                                          # the framework's own dependencies
-node let/scripts/link-framework.mjs applets/<repository>          # install a packed copy of let/packages/hacklet into the repository
-node let/scripts/link-framework.mjs applets/<repository> --ensure # the same, only when the package's sources changed
-node let/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back to the npm versions
-node let/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
+(cd hacklet && npm install)                                           # the framework's own dependencies
+node hacklet/scripts/link-framework.mjs applets/<repository>          # install a packed copy of hacklet/packages/hacklet into the repository
+node hacklet/scripts/link-framework.mjs applets/<repository> --ensure # the same, only when the package's sources changed
+node hacklet/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back to the npm versions
+node hacklet/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
 ```
 
-`link-framework` replaces the npm copy of `hacklet` in the repository's `node_modules` with a packed copy of the checkout's `let/packages/hacklet` without changing `package.json` or the lockfile; a debug build of the app runs it by itself for the applets it bundles when the package's sources changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.
+`link-framework` replaces the npm copy of `hacklet` in the repository's `node_modules` with a packed copy of the checkout's `hacklet/packages/hacklet` without changing `package.json` or the lockfile; a debug build of the app runs it by itself for the applets it bundles when the package's sources changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.

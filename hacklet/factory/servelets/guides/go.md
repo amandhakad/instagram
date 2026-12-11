@@ -18,7 +18,7 @@ Split handlers into more files by resource as the servelet grows. Keep everythin
 
 ## The Go library
 
-`github.com/nirvanacp/let/go/servelet`, standard library only:
+`github.com/nirvanacp/hacklet/go/servelet`, standard library only:
 
 | Function | Use |
 | --- | --- |

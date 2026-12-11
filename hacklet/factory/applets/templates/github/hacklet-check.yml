@@ -1,5 +1,5 @@
 # Copy to .github/workflows/hacklet-check.yml in your applet repository.
-# Replace <hacklet-ref> with the tag hacklet-v<version> of the hacklet version you install, or a full commit sha of nirvanacp/let on GitHub.
+# Replace <hacklet-ref> with the tag hacklet-v<version> of the hacklet version you install, or a full commit sha of nirvanacp/hacklet on GitHub.
 # The check installs the repository's tools with npm ci from its committed package-lock.json,
 # rebuilds every applet with the tools and Node versions its release record names, and fails
 # unless the rebuild equals the committed published/ build.
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    uses: nirvanacp/let/.github/workflows/applet-check.yml@<hacklet-ref>
+    uses: nirvanacp/hacklet/.github/workflows/applet-check.yml@<hacklet-ref>
     # Only when an applet has a local service: the repository and full commit sha that hold its
     # servelets, and the exact Go version that built them (go version).
     # with:

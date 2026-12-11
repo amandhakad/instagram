@@ -1,5 +1,5 @@
 # Copy to .github/workflows/hacklet-release.yml in your applet repository.
-# Replace <hacklet-ref> with the tag hacklet-v<version> of the hacklet version you install, or a full commit sha of nirvanacp/let on GitHub.
+# Replace <hacklet-ref> with the tag hacklet-v<version> of the hacklet version you install, or a full commit sha of nirvanacp/hacklet on GitHub.
 # A push to main releases each applet whose tag, v<version> (single-applet repository) or
 # <id>/v<version> (multi-applet repository), does not exist yet: it rebuilds the applet with the
 # tools and Node versions its release record names, compares it with the committed build, creates
@@ -70,7 +70,7 @@ jobs:
       max-parallel: 1
       matrix:
         tag: ${{ fromJSON(needs.tags.outputs.tags) }}
-    uses: nirvanacp/let/.github/workflows/applet-release.yml@<hacklet-ref>
+    uses: nirvanacp/hacklet/.github/workflows/applet-release.yml@<hacklet-ref>
     with:
       # The release workflow creates this tag, so the release runs in this workflow: a tag pushed
       # by a workflow starts no other workflow.

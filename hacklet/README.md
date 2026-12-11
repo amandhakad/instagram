@@ -1,14 +1,15 @@
+<!-- Written by scripts/package-readme.mjs from the repository README.md. Edit that file instead. -->
 # Hacklet
 
 [![hacklet on npm](https://img.shields.io/npm/v/hacklet?logo=npm)](https://www.npmjs.com/package/hacklet)
-[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
+[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/hacklet/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/hacklet/go/servelet)
 <br>
-[![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
-[![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
+[![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
 [![Hacklet app 0.5.0](https://img.shields.io/badge/Hacklet_app-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](LICENSE)
+[![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](https://github.com/nirvanacp/hacklet/blob/main/LICENSE)
 
 Hacklet is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
 
@@ -59,9 +60,9 @@ The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
 3. Open Hacklet Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application hacklet.nirvana.computer.dev` shows what is installed.
 
-4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](factory/servelets/README.md).
+4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](https://github.com/nirvanacp/hacklet/blob/main/factory/servelets/README.md).
 
-The [getting started guide](factory/applets/guides/getting-started.md) walks through the same steps in more detail.
+The [getting started guide](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/getting-started.md) walks through the same steps in more detail.
 
 ## Build with a coding agent
 
@@ -147,7 +148,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/nirvanacp/let/go/servelet"
+	"github.com/nirvanacp/hacklet/go/servelet"
 )
 
 func init() {
@@ -172,11 +173,11 @@ Everything ships in one npm package, `hacklet`:
 
 | Import or command | What it is |
 | --- | --- |
-| [`hacklet/sdk`](packages/hacklet/docs/sdk.md) | What your applet imports: the client, page modules (`hacklet/sdk/page`), the data layer (`hacklet/sdk/data`), the router (`hacklet/sdk/router`) and React bindings (`hacklet/sdk/react`) |
-| [`hacklet applet`](packages/hacklet/docs/applet.md) | The applet command; `hacklet/tools` is the same as a Node API |
-| [`hacklet servelet`](packages/hacklet/docs/servelet.md) | The servelet command, with the Go library; `hacklet/tools/servelet` is the same as a Node API |
-| [`hacklet/contracts`](packages/hacklet/REFERENCE.md) | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
-| [`github.com/nirvanacp/let/go/servelet`](go/servelet/README.md) | The Go library every servelet imports |
+| [`hacklet/sdk`](https://github.com/nirvanacp/hacklet/blob/main/packages/hacklet/docs/sdk.md) | What your applet imports: the client, page modules (`hacklet/sdk/page`), the data layer (`hacklet/sdk/data`), the router (`hacklet/sdk/router`) and React bindings (`hacklet/sdk/react`) |
+| [`hacklet applet`](https://github.com/nirvanacp/hacklet/blob/main/packages/hacklet/docs/applet.md) | The applet command; `hacklet/tools` is the same as a Node API |
+| [`hacklet servelet`](https://github.com/nirvanacp/hacklet/blob/main/packages/hacklet/docs/servelet.md) | The servelet command, with the Go library; `hacklet/tools/servelet` is the same as a Node API |
+| [`hacklet/contracts`](https://github.com/nirvanacp/hacklet/blob/main/packages/hacklet/REFERENCE.md) | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`github.com/nirvanacp/hacklet/go/servelet`](https://github.com/nirvanacp/hacklet/blob/main/go/servelet/README.md) | The Go library every servelet imports |
 
 `create` adds `hacklet` to your applet at an exact version. Import `hacklet/contracts` only to use its rules in your own code:
 
@@ -223,14 +224,14 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 | Guide | What it covers |
 | --- | --- |
-| [Getting started](factory/applets/guides/getting-started.md) | From an empty folder to an applet on a phone |
-| [Page modules](factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
-| [Navigation](factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
-| [Services and data](factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
-| [SDK reference](factory/applets/guides/sdk-reference.md) | Every SDK call |
-| [Verification](factory/applets/guides/verification.md) | Checking an applet on a device |
-| [Publishing](factory/applets/guides/publishing.md) | Publishing and releasing an applet |
-| [Servelets](factory/servelets/README.md) | Routes and errors, tables and migrations, the Go library |
+| [Getting started](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/getting-started.md) | From an empty folder to an applet on a phone |
+| [Page modules](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
+| [Navigation](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
+| [Services and data](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
+| [SDK reference](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/sdk-reference.md) | Every SDK call |
+| [Verification](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/verification.md) | Checking an applet on a device |
+| [Publishing](https://github.com/nirvanacp/hacklet/blob/main/factory/applets/guides/publishing.md) | Publishing and releasing an applet |
+| [Servelets](https://github.com/nirvanacp/hacklet/blob/main/factory/servelets/README.md) | Routes and errors, tables and migrations, the Go library |
 
 ## Versions and compatibility
 
@@ -253,4 +254,4 @@ Pull requests go to `develop`. Changes to the package, the Go library and the gu
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/nirvanacp/hacklet/blob/main/LICENSE).
