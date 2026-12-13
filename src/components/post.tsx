@@ -27,9 +27,9 @@ export function useWrite(action: WriteAction, target: string, id: string | null 
   // This target's entry only: a write on another post does not render this one again.
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
-  const shown = entry && entry.phase !== "failed" && entry.phase !== "dry" ? entry.on : value;
+  const shown = entry && (entry.phase === "pending" || entry.phase === "done") ? entry.on : value;
   const toggle = () => void actions.write({ action, target, id, on: !shown, context });
-  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", dry: entry?.phase === "dry", toggle };
+  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", uncertain: entry?.phase === "unknown", dry: entry?.phase === "dry", toggle };
 }
 
 /** A post's slides: Instagram's answer's media when the post came from one, else the pictures the page showed. */
@@ -157,6 +157,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
     {(like.dry || save.dry) && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
+    {(like.uncertain || save.uncertain) && <InlineError>Instagram didn't confirm the change. Check the post before trying again.</InlineError>}
     {(like.failed || save.failed) && <InlineError>
       That didn't go through on Instagram.{!focus && <> <button type="button" className="link" onClick={() => open(post.url)}>Open the post</button> to try again.</>}
     </InlineError>}

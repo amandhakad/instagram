@@ -23,11 +23,13 @@
     },
     {
       "id": "explore",
-      "startUrl": "https://www.instagram.com/explore/"
+      "startUrl": "https://www.instagram.com/explore/",
+      "start": "lazy"
     },
     {
       "id": "direct",
-      "startUrl": "https://www.instagram.com/direct/inbox/"
+      "startUrl": "https://www.instagram.com/direct/inbox/",
+      "start": "lazy"
     },
     {
       "id": "spotify",
