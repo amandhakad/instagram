@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCommand, useRouterActions, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
-import { FEEDS } from "../shared/feeds";
+import { FEEDS, POSTS_MAX } from "../shared/feeds";
 import { PostCard } from "../components/post";
 import { LoadMore } from "../components/more";
 import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, PageScroller, SignInPrompt, Skeleton } from "../components/ui";
-import { useFeed, useList } from "../ui/data";
+import { useData, useFeed, useList } from "../ui/data";
 import { tap } from "../ui/press";
 import { useOpenStory } from "../stories/open.ts";
 import { TraySkeleton } from "../motion/skeletons";
@@ -27,14 +27,14 @@ const VARIANTS = [
  * mounts again for the new page, so the request lives here, and only until Home is ready or for
  * `CREATE_WAIT_MS` after the tap, so a later visit to Home never opens the menu without a tap.
  */
-let createAfterHome = 0;
+let createAfterHome: { expires: number; epoch: number } | null = null;
 const CREATE_WAIT_MS = 15_000;
 
 /** Home: the stories tray and the feed, with Instagram's Following and Favorites feeds as modes. */
 export function HomeScreen() {
   const { navigate, viewWebsite } = useRouterActions();
   const { page, context, here, key } = useScreenPage("home");
-  // For you and the tray persist, so a start shows the last copy at once.
+  const epoch = useData().epoch.getSnapshot();
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
   const stories = useList<StoryRing>(FEEDS.stories, context, here);
   const variant = page.url ? new URL(page.url).searchParams.get("variant") ?? "" : "";
@@ -47,14 +47,16 @@ export function HomeScreen() {
   const bar = useRef<HTMLElement>(null);
   const scroller = useCallback(() => bar.current?.closest<HTMLElement>(".screen") ?? null, []);
   const scope = variant || "foryou";
-  const stable = useStableKeys(feed.keys, scope, scroller);
+  const stable = useStableKeys(feed.keys, scope, scroller, POSTS_MAX * 2, feed.complete && !feed.truncated && feed.status === "ready");
   const memory = useRef<{ scope: string; posts: Map<string, PostView> }>({ scope, posts: new Map() });
   if (memory.current.scope !== scope) memory.current = { scope, posts: new Map() };
   const byKey = useMemo(() => {
     const posts = memory.current.posts;
     feed.items.forEach((post, index) => posts.set(feed.keys[index]!, post));
+    const visible = new Set(stable.keys);
+    for (const key of posts.keys()) if (!visible.has(key)) posts.delete(key);
     return new Map(posts);
-  }, [feed.items, feed.keys, scope]);
+  }, [feed.items, feed.keys, scope, stable.keys]);
   const reveal = useReveal(feed.keys.length > 0);
   const render = useCallback((postKey: string) => {
     const post = byKey.get(postKey);
@@ -84,13 +86,14 @@ export function HomeScreen() {
   const homeReady = here && page.status === "ready" && !page.stale && !variant;
   useEffect(() => {
     if (!createAfterHome || !homeReady) return;
-    const fresh = Date.now() < createAfterHome;
-    createAfterHome = 0;
+    const fresh = createAfterHome.epoch === epoch && Date.now() < createAfterHome.expires && actionable;
+    createAfterHome = null;
     if (fresh) void openCreate();
-  }, [homeReady, openCreate]);
+  }, [homeReady, openCreate, epoch, actionable]);
   const create = () => {
+    if (signedOut) return navigate({ url: `${ORIGIN}/accounts/login/`, context: "primary" });
     if (variant) {
-      createAfterHome = Date.now() + CREATE_WAIT_MS;
+      createAfterHome = { expires: Date.now() + CREATE_WAIT_MS, epoch };
       navigate({ url: `${ORIGIN}/`, context: "primary", mode: "replace" });
     } else void openCreate();
     viewWebsite("primary");

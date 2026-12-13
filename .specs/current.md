@@ -307,3 +307,7 @@ Not verified: signing in from the signed-out state (the session was kept), switc
 Use Hacklet 0.0.3 from the local build for verification. The released dependency stays pinned until the new package is published. Shared tap and pull recognition own gesture cancellation. Defer Explore and Direct until first use. Coalesce DOM reads at the pace of the active page. Bound the action queue, drop obsolete work on account changes and check the live account again before each guarded effect.
 
 Local checks passed with 73 tests, typecheck, applet check and build. Device evidence is separate. No live write has been verified.
+
+## Ordered feeds and action recovery
+
+Retain a bounded timeline during incomplete reads and accept a complete empty feed. Reset screens on account changes. Combine rapid toggles and verify the original target before acting, including the unfollow dialog.

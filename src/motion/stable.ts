@@ -25,24 +25,27 @@ export interface StableKeys {
  *
  * `scroller` returns the element that scrolls the list.
  */
-export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null): StableKeys {
+export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null, limit: number, exact: boolean): StableKeys {
   const shown = useRef<readonly string[]>(latest);
   const scoped = useRef(scope);
   const last = useRef<readonly string[]>(latest);
   const [, bump] = useState(0);
 
-  if (scoped.current !== scope) {
+  if (scoped.current !== scope || exact) {
     scoped.current = scope;
     shown.current = latest;
   } else if (last.current !== latest) {
-    shown.current = next(shown.current, latest, (scroller()?.scrollTop ?? 0) <= TOP_PX);
+    const top = (scroller()?.scrollTop ?? 0) <= TOP_PX;
+    const order = next(shown.current, latest, top);
+    // While reading, preserve the anchor. The new-posts control can replace a full window.
+    shown.current = order.length <= limit ? order : order.slice(0, limit);
   }
   last.current = latest;
 
   const fresh = countFresh(shown.current, latest);
   const show = useCallback(() => {
     shown.current = last.current;
-    scroller()?.scrollTo({ top: 0, behavior: "smooth" });
+    scroller()?.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     bump(value => value + 1);
   }, [scroller]);
   return { keys: shown.current, fresh, show };
@@ -71,7 +74,7 @@ function countFresh(shown: readonly string[], latest: readonly string[]): number
     if (inShown.has(key)) break;
     count++;
   }
-  return count === latest.length ? 0 : count;
+  return count;
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, index) => key === b[index]);

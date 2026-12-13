@@ -102,9 +102,9 @@ export default definePageModule({
   commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
-    actResult: ({ document }) => actResult(document),
+    actResult: ({ document }, args) => actResult(document, args?.write),
     reveal: ({ document }, args) => reveal(document, args),
-    confirmUnfollow: ({ document }) => confirmUnfollow(document),
+    confirmUnfollow: ({ document }, args) => confirmUnfollow(document, args.user, args.write),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),
