@@ -150,3 +150,16 @@
 - Rationale: the website's Reels player cannot be made to page, rotate or show the song like the app, and every reel's video file is in the clips answers the page already receives; an overlay keeps the pager's index and players across the page's own navigation and rotation.
 - Limits: Repost is not shown (Instagram's web client has no repost control to click). Direct recipients stay the website's flow. Captions show only when the answer names a captions file (`video_subtitles_uri`, unconfirmed) and the CDN allows it. View fullscreen and the landscape lock are best effort in the WebView. The clips answers' root names, the audio page's answer and the comment heart's markup are probes until checked on a device.
 - Evidence and supersession: [session](../src/reels/session.ts), [pager](../src/reels/pager.tsx), [rows and writes](../src/reels/data.ts), [hosts](../src/reels/hosts.tsx), [audio page](../src/reels/audio.tsx), [sheets](../src/reels/sheets.tsx), [page side](../src/page/reels.ts), [comments sheet](../src/comments/sheet.tsx), [routes](../src/routes.ts). Supersedes decision-0006 for Reels (decision-0020 already moved stories) and decision-0007's "Reels shows the website".
+
+## Native-feel migration, 2026-12-14
+
+Use shared tap and pull arbitration. Keep the refresh operation and visuals local. Keep personalized feeds in memory only because the applet cannot validate their owner at cold start.
+
+
+## Account and delivery boundaries, 2026-12-14
+
+Use the SDK's ordered watch stream. A slow UI must not skip intermediate dependent patches. Keep account changes separate from refreshes. Only a result tied to the same operation and owner may clear a pending action. Uncertain actions require checking the site before trying again.
+
+## 2026-12-14 · Foreground work
+
+Keep the carousel position stable across recycled cards and limit offscreen media work.

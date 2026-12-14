@@ -47,7 +47,7 @@ export interface AppData {
 
 export function createAppData(hacklet: Hacklet): AppData {
   const scheduler = createScheduler();
-  const stories = feedStore<Story>(hacklet.context("primary"), FEEDS.stories, { persist: true, scheduler });
+  const stories = feedStore<Story>(hacklet.context("primary"), FEEDS.stories, { scheduler });
   return {
     stories,
     close() {
@@ -69,6 +69,18 @@ const top = derived(scheduler, () => stories.getSnapshot().items.slice(0, 10), s
 ```
 
 ## Feed stores
+
+Define one scope per context, document, account epoch, route, query and filter. Give each entity a stable key. Repeated placements can use separate row keys over that entity. Recheck scope after each await, including A → B → A. Keep one canonical entity and field-specific pending overlays. Reuse unchanged references.
+
+| Incoming observation | Update |
+| --- | --- |
+| Complete replacement, including explicit empty | Replace membership and ordering for exactly that scope. Drop removed rows. |
+| Partial, virtualized or loading | Merge present fields by key. Hold previously confirmed rows. A missing root is inconclusive. |
+| Next page | Admit the expected cursor once, deduplicate by placement and append in order. Ignore late pages from the previous refresh. |
+| Concurrent edit or prepend | Preserve the reader’s anchor. Hold new rows above it behind a count. A chat follows the tail only while already pinned. |
+| Lost predecessor or retired scope | Keep eligible rows stale while the SDK resynchronizes. Discard old continuations. Account changes clear rows and feedback immediately. |
+
+Bound row memory and keyed stores. Evict idle entries first. Track mounted consumers separately from internal subscriptions and close every watch on retirement.
 
 `feedStore<R, V>(context, name, options?)` opens a watch of the page module's feed `name` in `context` and returns a `FeedStore`: a store with `close()`, which closes the watch, and `watch`, the watch itself.
 
@@ -102,7 +114,7 @@ What a screen draws in each status is in [native feel](native-feel.md#screen-sta
 
 - **Lists never empty under the reader.** While the watch has nothing from the current page, the store keeps its last items and value, so a list does not blank between pages.
 - **Identity is stable.** `keys` and `items` keep their array identity while their items are the same objects, and a record keeps its identity while its JSON is unchanged, so memoized rows skip. Key rows by `keys[i]`.
-- **Persist what a screen opens on.** Open the feeds of the first screen and of often-opened screens with `persist: true` ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
+- **Keep an explicit lifetime.** Default to memory. Enable persistence in both reader and store only when the whole record is safe across accounts, including a cold start before identity arrives.
 - **Keyed feeds.** Open one store per entity the screen shows, such as `feedStore(context, FEEDS.thread, { key: postId, scheduler })`. Close the stores of entities the person has left behind, and keep a small least-recently-used set open so Back is instant.
 
 ## Entities
@@ -143,7 +155,7 @@ Hacklet keeps the last value of every watch while the applet runs and shows it a
 | Largest value kept | 256 KiB of JSON; a larger value is followed but not kept, so size each feed's `max` well under it |
 | Age of a persisted value | 7 days |
 
-- Persist the feeds of the first screen and of screens the person opens often. Leave `persist` off for private content the person would not expect to see before the site loads, such as messages.
+- Keep overlays, drafts, read markers and account-specific fields out of shared replay. Clear in-memory views immediately on sign-out or switch, even if the next identity is still unknown.
 - A value that read nothing never replaces a kept value with data, so a page that is still loading never blanks a cached list.
 - When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Hacklet erases kept values itself when the user clears the website's data.
 
@@ -268,3 +280,7 @@ npx hacklet applet service stop . --local                       # data is preser
 With the Hacklet developer build, add `--application hacklet.nirvana.computer.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Hacklet menu.
 
 Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node hacklet/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.
+
+## Account changes
+
+An account change invalidates pending actions and derived rows. Keep local drafts separate by verified owner. Preserve data of unknown ownership without displaying it under the next account. Retire pages that can republish the previous account’s rows with [forget](sdk-reference.md).

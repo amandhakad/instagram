@@ -1,7 +1,7 @@
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
-import { FEEDS, profileKey, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
+import { FEEDS, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
 import { createSettings, type SettingsStore } from "../settings.ts";
@@ -11,13 +11,7 @@ export type { FeedSnapshot } from "hacklet/sdk/data";
 /** The website contexts: Home and profiles, Search and Explore, and Messages. */
 export const CONTEXTS = ["primary", "explore", "direct"] as const;
 
-/**
- * Feeds whose watches persist, so the last copy shows at once on the next start, in Home's context
- * only: Home's For you and the stories tray (kept pending the product owner's acceptance, see
- * `.specs/current.md`), and the profile and posts grid of the applet's own account or of an account
- * an answer said is public. A private account's profile, activity, Direct and every other list
- * reload and never reach the disk.
- */
+/** Eligibility alone is insufficient. All watches stay in memory until ownership is verified. */
 export function persisted(context: string, name: string, key: string | undefined, publicUser: (user: string) => boolean): boolean {
   if (context !== "primary") return false;
   if (name === FEEDS.home) return key === "foryou";
@@ -95,7 +89,7 @@ export interface AppData {
    * kept while used recently.
    */
   feed<R = unknown, V = unknown>(name: string, key: string | undefined, context: string): FeedStore<R, V>;
-  /** The account Instagram's navigation shows, or false signed out; persisted. */
+  /** The account Instagram's navigation shows, or false signed out. */
   session: FeedStore<never, SessionValue>;
   /** Posts, tiles and profiles seen already, so a tap draws its destination at once. */
   known: Known;
@@ -124,11 +118,8 @@ export function createAppData(hacklet: Hacklet): AppData {
   const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
-  const actions = createActions(hacklet);
   const settings = createSettings(hacklet);
   const learning = new Map<string, () => void>();
-  /** Accounts whose profile answer said public, by profile key; memory only. */
-  const publicUsers = new Set<string>();
 
   // Posts, tiles and profiles the stores deliver fill the table of known ones.
   const learn = (id: string, name: string, store: FeedStore<any, any>) => {
@@ -140,9 +131,6 @@ export function createAppData(hacklet: Hacklet): AppData {
         const header = snapshot().value as ProfileHeader | null;
         if (!header) return;
         known.learnProfile(header);
-        // Only an answer says public: the DOM cannot tell a followed private account from a public one.
-        if (header.private === false && header.id) publicUsers.add(profileKey(header.user));
-        else publicUsers.delete(profileKey(header.user));
       }
       : name === FEEDS.people ? () => known.learnPeople(snapshot().items as PersonRow[])
       : name === FEEDS.search ? () => { const found = snapshot().value as SearchValue | null; if (found) known.learnPeople(found.people); }
@@ -161,11 +149,14 @@ export function createAppData(hacklet: Hacklet): AppData {
     open.clear();
   };
 
-  const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { persist: true, scheduler });
+  const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { scheduler });
   const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
   let account = nameOf(session.getSnapshot().value);
-  const isPublic = (user: string) => (typeof account === "string" && account === user) || publicUsers.has(user);
   let epoch = 0;
+  const actions = createActions(hacklet, () => {
+    const current = session.getSnapshot();
+    return current.status === "ready" && typeof account === "string" ? account : null;
+  });
   const epochListeners = new Set<() => void>();
   const unwatchSession = session.subscribe(() => {
     const snapshot = session.getSnapshot();
@@ -177,10 +168,16 @@ export function createAppData(hacklet: Hacklet): AppData {
     shutAll();
     known.clear();
     actions.clear();
-    publicUsers.clear();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
-    for (const id of CONTEXTS) hacklet.context(id).forget({ keepInputs: false });
+    const paths = { primary: "/", explore: "/explore/", direct: "/direct/inbox/" };
+    for (const id of CONTEXTS) {
+      const context = hacklet.context(id);
+      const started = context.state.generation > 0 || context.state.loading;
+      context.forget({ keepInputs: false, retireSource: true });
+      if (started) void context.navigate("https://www.instagram.com" + paths[id], { mode: "replace" })
+        .catch(() => { /* Keep the old document retired until the next navigation. */ });
+    }
     epoch += 1;
     for (const listener of epochListeners) listener();
   });
@@ -195,7 +192,7 @@ export function createAppData(hacklet: Hacklet): AppData {
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, persist: persisted(context, name, key, isPublic), scheduler }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, windowed: name === FEEDS.grid }));
         learn(id, name, store);
       }
       stores.set(id, store);

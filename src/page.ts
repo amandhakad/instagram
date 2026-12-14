@@ -1,9 +1,9 @@
-import { definePageModule, feed, value, type Command } from "hacklet/sdk/page";
+import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
-import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
+import { act, actResult, comment, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
 import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
@@ -27,10 +27,21 @@ const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null
  */
 const SIGN_IN = new Set(["https://accounts.spotify.com", "https://accounts.google.com", "https://accounts.youtube.com", "https://consent.youtube.com"]);
 const signIn = (doc: Document | undefined) => SIGN_IN.has(doc?.location?.origin ?? "");
+const scoped = new Set(["act", "comment", "sendMessage"]);
+function sameAccount(doc: Document, args: unknown) {
+  const owner = (args as { account?: unknown } | null)?.account;
+  const live = accountEvidence(doc);
+  return doc.location.origin === ORIGIN && typeof live === "string" && live.toLowerCase() === owner;
+}
 const notOnSignIn = (commands: Record<string, Command>): Record<string, Command> =>
   Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (context, args) => {
     if (signIn(context.document)) throw new Error("Nothing runs on a sign-in page");
-    return command(context, args);
+    const plan = command(context, args);
+    if (!scoped.has(name) || !plan || typeof plan !== "object" || !("steps" in plan)) return plan;
+    const previous = (plan as CommandSteps).guard;
+    return { ...plan, guard: (element: Element | null, completed: number) =>
+      sameAccount(context.document, args) && (!previous || previous(element, completed)) };
+
   }]));
 
 /**
@@ -44,21 +55,21 @@ const notOnSignIn = (commands: Record<string, Command>): Record<string, Command>
  */
 export default definePageModule({
   readers: {
-    [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX, persist: true }),
-    [FEEDS.stories]: feed({ persist: true }),
+    [FEEDS.home]: feed({ keyed: true, max: POSTS_MAX }),
+    [FEEDS.stories]: feed({}),
     [FEEDS.storyMedia]: feed({ max: STORY_MEDIA_MAX }),
     [FEEDS.post]: feed({ shape: "value", keyed: true }),
     [FEEDS.comments]: feed({ keyed: true }),
     [FEEDS.commentCount]: feed({ shape: "value", keyed: true }),
-    [FEEDS.profile]: feed({ shape: "value", keyed: true, persist: true }),
-    [FEEDS.grid]: feed({ keyed: true, persist: true }),
+    [FEEDS.profile]: feed({ shape: "value", keyed: true }),
+    [FEEDS.grid]: feed({ keyed: true }),
     [FEEDS.people]: feed({ keyed: true }),
     [FEEDS.search]: feed({ shape: "value", keyed: true }),
     [FEEDS.activity]: feed(),
     [FEEDS.threads]: feed(),
     [FEEDS.messages]: feed({ keyed: true }),
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
-    [FEEDS.session]: feed({ shape: "value", persist: true }),
+    [FEEDS.session]: feed({ shape: "value" }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     [FEEDS.badges]: feed({ shape: "value" }),
     // The native Reels (decision-0021, `src/page/reels.ts`).
@@ -85,12 +96,14 @@ export default definePageModule({
     [MUSIC_FEEDS.playlists]: feed({ shape: "value" }),
     [MUSIC_FEEDS.writes]: feed({ max: MUSIC_WRITES_MAX }),
   },
+  allowCommand(doc, name, args) {
+    return !scoped.has(name) || sameAccount(doc, args) || (args as { dryRun?: unknown } | null)?.dryRun === true;
+  },
   commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
-    actResult: ({ document }) => actResult(document),
+    actResult: ({ document }, args) => actResult(document, args?.write),
     reveal: ({ document }, args) => reveal(document, args),
-    confirmUnfollow: ({ document }) => confirmUnfollow(document),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),

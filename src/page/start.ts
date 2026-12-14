@@ -10,6 +10,7 @@
  * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
  * profile answer gives that id; the page's DOM names it only until an answer does.
  */
+import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
 import {
@@ -594,17 +595,18 @@ export function startPage(page: PageRuntime) {
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json);
   };
 
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancelRead: (() => void) | undefined;
   let observer: MutationObserver | null = null;
   page.onDocument(doc => {
     try { seed(doc); } catch (error) { console.warn("Instagram applet: could not read the page's first posts", error); }
     const run = () => {
-      timer = null;
+      if (doc !== page.document) return;
       try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
     };
-    // One read waits at a time, at the pace the page's lists call for (`paceOf`).
-    wakeDom = () => { if (!timer) timer = setTimeout(run, paceOf(doc)); };
-    if (timer) { clearTimeout(timer); timer = null; }
+    cancelRead?.();
+    const batch = readBatch(run, () => paceOf(doc), DOM_SLOW_MS);
+    wakeDom = batch.schedule;
+    cancelRead = batch.cancel;
     pageAt = Date.now();
     run();
     observer?.disconnect();

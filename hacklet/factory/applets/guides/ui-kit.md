@@ -9,7 +9,7 @@ Copy the foundation before writing the first screen, then change the tokens to t
 | [`src/theme.css`](#theme) | Color, layout and motion tokens in light and dark, base element styles, and the classes the components use |
 | [`src/ui/feedback.tsx`](#feedback) | `ToastProvider`, `useToast`, `ToastRegion`, `ProgressBar`, `useBusy` and `RetryButton` |
 | [`src/ui/states.tsx`](#states) | `Skeleton` shapes, `useSawLoading`, `Notice`, `LoadError` and `WebsiteCue` |
-| [`src/ui/pull.tsx`](#pull-to-refresh) | `usePullToRefresh` and `PullIndicator` |
+| [Optional pull](#pull-to-refresh) | `usePullGesture` from the React SDK |
 | [`src/app.tsx`](#wiring) | The shell that wires the screen stack, the tabs and the toast region |
 
 Screen motion is not copied: `ScreenStack` and `SheetHost` from `hacklet/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](native-feel.md#the-screen-stack)).
@@ -139,13 +139,9 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 .inline-error { margin: 8px var(--edge); padding: 10px 12px; border-radius: var(--radius); background: var(--surface); color: var(--ink-2); font-size: 14px; }
 .website-cue { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
 
-/* Pull to refresh: a disc that follows the finger, turns with the pull and spins while loading. */
-.pull-indicator { position: absolute; top: -44px; left: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--canvas); color: var(--ink-3); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); pointer-events: none; }
-.pull-indicator.armed, .pull-indicator.active { color: var(--accent); }
-.pull-indicator.active { transition: transform .25s var(--ease-out); }
-.pull-indicator span { display: block; width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
-.pull-indicator.active span { animation: spin .8s linear infinite; }
-.pull-indicator svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.pull-indicator { position: absolute; top: 0; left: calc(50% - 24px); width: 48px; height: 48px; opacity: 0; pointer-events: none; }
+.pull-indicator[data-armed=true] { color: var(--accent); }
+
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
@@ -342,69 +338,26 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 
 ## Pull to refresh
 
-`reload()` returns nothing, so the hook watches the route: it spins until the page has gone to loading and come back, with a 10 second limit.
+Use ordinary scrolling by default. When refresh belongs on this screen, give the button and pull gesture the same guarded callback. Pass the actual refresh state. Keep the footer, header and rows mounted. This optional indicator lives inside a positioned scroll owner.
 
 ```tsx
-// src/ui/pull.tsx
-import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
-import { useRouter } from "hacklet/sdk/react";
+import { useRef } from "react";
+import { usePullGesture } from "hacklet/sdk/react";
 
-const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
-const PULL_MAX = 112;
-
-export interface PullState {
-  pull: number; active: boolean;
-  handlers: { onTouchStart(event: TouchEvent<HTMLElement>): void; onTouchMove(event: TouchEvent<HTMLElement>): void; onTouchEnd(): void; onTouchCancel(): void };
-}
-
-/** Spread `handlers` on the screen's scroller. `loading` is `status.status === "loading" || status.stale`. */
-export function usePullToRefresh(loading: boolean, contextId?: string): PullState {
-  const { reload } = useRouter();
-  const [pull, setPull] = useState(0);
-  const [active, setActive] = useState(false);
-  const origin = useRef<number | null>(null);
-  const started = useRef(false);
-
-  useEffect(() => {
-    if (!active) return;
-    if (loading) started.current = true;
-    else if (started.current) { setActive(false); return; }
-    const limit = window.setTimeout(() => setActive(false), 10000);
-    return () => window.clearTimeout(limit);
-  }, [active, loading]);
-
-  const run = () => { if (active) return; setActive(true); started.current = false; reload(contextId); };
-  const reset = () => { origin.current = null; setPull(0); };
-  return {
-    pull, active,
-    handlers: {
-      onTouchStart: event => { origin.current = event.currentTarget.scrollTop <= 0 && !active ? event.touches[0]!.clientY : null; },
-      onTouchMove: event => {
-        if (origin.current === null) return;
-        const dy = event.touches[0]!.clientY - origin.current;
-        if (dy <= 0 || event.currentTarget.scrollTop > 0) { reset(); return; }
-        setPull(Math.min(PULL_MAX, dy * 0.5));
-      },
-      onTouchEnd: () => { if (origin.current !== null && pull >= PULL_TRIGGER) run(); reset(); },
-      onTouchCancel: reset,
-    },
-  };
-}
-
-export function PullIndicator({ state }: { state: PullState }) {
-  const { pull, active } = state;
-  if (!pull && !active) return null;
-  const turn = Math.min(1, pull / PULL_TRIGGER);
-  return <div className={`pull-indicator${active ? " active" : ""}${pull >= PULL_TRIGGER ? " armed" : ""}`} aria-hidden="true"
-    style={{ transform: `translate(-50%, ${active ? 56 : pull}px)`, opacity: active ? 1 : turn }}>
-    <span style={{ "--turn": `${(active ? 1 : turn) * 270}deg` } as CSSProperties}>
-      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 0-2.3 5.7M20 5v7h-7" /></svg>
-    </span>
-  </div>;
+function usePull(busy: boolean, refresh: () => void) {
+  const indicator = useRef<HTMLDivElement>(null);
+  const handlers = usePullGesture(busy, px => {
+    const node = indicator.current;
+    if (!node) return;
+    node.style.transform = `translateY(${px - 48}px)`;
+    node.style.opacity = px ? "1" : "0";
+    node.dataset.armed = String(px >= 72);
+  }, refresh);
+  return { indicator, handlers };
 }
 ```
 
-Keep a labeled Refresh control as well, for people who do not pull ([native feel](native-feel.md#pull-to-refresh)).
+Attach `handlers` to the vertical scroller only. Position the 48 px indicator absolutely at the top, initially transparent, with `pointer-events: none` and `aria-hidden`. Let the ordinary progress status announce loading after release. Skip the gesture for nested scrollers, text editing, modal content and signed-out prompts. Avoid any React state change per move.
 
 ## Wiring
 
@@ -454,17 +407,17 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 
 ```tsx
 // src/screens/feed.tsx
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { ScrollMemory, useRouter, useStore } from "hacklet/sdk/react";
 import type { Post } from "../shared/types";
 import { useData } from "../ui/data";
 import { ProgressBar } from "../ui/feedback";
 import { LoadError, Notice, Skeleton, useSawLoading } from "../ui/states";
-import { PullIndicator, usePullToRefresh } from "../ui/pull";
+import { tap } from "hacklet/sdk/react";
 
 const PostRow = memo(function PostRow({ post, open }: { post: Post; open: (url: string) => void }) {
   // Open the detail from its URL: the router shows the item screen and its skeleton at once.
-  return <li><button type="button" className="row" onClick={() => open(post.url)}>{post.title}</button></li>;
+  return <li><button type="button" className="row" {...tap(() => open(post.url))}>{post.title}</button></li>;
 });
 
 export function FeedScreen() {
@@ -472,22 +425,20 @@ export function FeedScreen() {
   const page = status();
   const posts = useStore(useData().posts);
   const refreshing = page.status === "loading" || posts.status === "stale";
-  const pull = usePullToRefresh(refreshing);
   const none = posts.items.length === 0;
   const fadeIn = useSawLoading(none);
-  const open = (url: string) => navigate({ url });
+  const open = useCallback((url: string) => navigate({ url }), [navigate]);
 
   if (none) {
     if (posts.status === "error") return <LoadError error={posts.error} site="Example" />;
-    if (posts.status === "ready") return <Notice title="No posts yet">
+    if (posts.status === "ready" && posts.complete && !posts.truncated) return <Notice title="No posts yet">
       <button type="button" className="button secondary" onClick={() => reload()}>Refresh</button>
     </Notice>;
     return <Skeleton label="Loading posts" />;
   }
   return <>
     <ProgressBar active={refreshing} />
-    <ScrollMemory className="screen" aria-busy={refreshing} {...pull.handlers}>
-      <PullIndicator state={pull} />
+    <ScrollMemory className="screen" aria-busy={refreshing}>
       <span className="menu-corner" aria-hidden="true" />
       {page.status === "error" && <p className="inline-error" role="alert">Couldn't refresh. Showing the last copy.</p>}
       <ul className={fadeIn ? "reveal" : undefined}>
@@ -498,4 +449,8 @@ export function FeedScreen() {
 }
 ```
 
-`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](services-and-data.md#feed-stores). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).
+`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](services-and-data.md#feed-stores). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write needs independent current owner and target evidence ([interactions](interactions.md#writes)).
+
+## Stable interaction targets
+
+Attach `tap(open)` to a stable row target. Keep nested buttons independent and key recycled interactive content by occurrence. Use [pager](sdk-reference.md#receipts-and-gestures) with CSS scroll snap and previous and next buttons.

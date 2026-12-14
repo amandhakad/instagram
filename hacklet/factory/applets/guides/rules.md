@@ -14,7 +14,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 
 | ID | Obligation | Owner |
 | --- | --- | --- |
-| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`) | [SDK reference](sdk-reference.md) |
+| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`, `/gestures`) | [SDK reference](sdk-reference.md) |
 | requirement-session-projection | Data comes only from the site's own responses and documents, normalized by the page module into bounded feeds; the applet never sends its own requests to the site and acts only through the site's controls | [Session projection](#session-projection) |
 | requirement-data-layer | `src/page`, `src/shared` and `src/data` import no UI framework; screens reach data only through the renderer seam | [Getting started](getting-started.md#project-layout) |
 | requirement-route-policy | Exact origins, a route table in code and an explicit `decide`; a routed page shows its screen while loading, ready and on error; the website never shows on a timer, a slow page or an error | [Navigation](navigation.md#when-the-website-shows) |
@@ -48,7 +48,7 @@ Apply these to new apps. When customizing, keep existing explicit choices and ch
 | default-instant-destination | A destination shows its screen and skeleton at once while its page loads | [Native feel](native-feel.md#screen-states) |
 | default-motion-and-feedback | Directional screen changes, pressed states, optimistic toggles, toasts with Undo, delayed progress | [Native feel](native-feel.md#motion) |
 | default-website-cue | Controls that show the website carry the external-arrow cue | [Native feel](native-feel.md#controls-and-feedback) |
-| default-refresh | Pull to refresh where the product has it, plus a labeled Refresh control | [Native feel](native-feel.md#pull-to-refresh) |
+| default-refresh | Native scrolling. Opt in to pull when the product needs refresh, and give it a labeled button too | [Native feel](native-feel.md#pull-to-refresh) |
 | default-transient-dismissal | Back closes the open menu, sheet or dialog first | [Native feel](native-feel.md#sheets-drawers-and-modals) |
 | default-keyboard-safe-sheets | Close, Cancel and the confirming action stay reachable with the keyboard open | [Native feel](native-feel.md#sheets-drawers-and-modals) |
 | default-attachment-preview | Picked files show as thumbnails with Remove, the count and the site's limit | [Native feel](native-feel.md#composers-and-attachments) |
@@ -65,6 +65,8 @@ A user may turn a skeleton into a spinner or reduce screen motion; the accessibl
 | practice-scoped-diagnosis | Inspect evidence, find the owning component, verify the changed journeys; `hacklet.debug` fields carry names, counts, durations and codes, never user content | [Verification](verification.md#diagnosing) |
 
 ## Session projection
+
+Choose the owner before the source. A public story and the viewer’s vote have different lifetimes even when they appear in the same row. Keep account fields in memory and discard them at an account boundary. The page provides evidence, the framework-free data layer reconciles it, and the screen owns only presentation state. Use [feed updates](services-and-data.md#feed-stores) for identity and coverage and [writes](interactions.md#writes) for recovery.
 
 - Each context is a live website session the user could also see directly. The page module (`build.page`) copies the responses the site's own page receives and parses the documents it loads, normalizes them into records and publishes them as feeds; the data layer holds them in feed stores, and the UI renders them ([page modules](page-modules.md#the-data-path)). Pages without a route, sign-in, and pages the person asked to see show as the website itself.
 - The applet never sends its own requests to the site. It reads only what the site's page fetched for itself, so the site sees the same traffic as from its own website.

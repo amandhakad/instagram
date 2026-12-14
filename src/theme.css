@@ -251,3 +251,6 @@ svg.filled { fill: currentColor; }
 .switch:disabled { opacity: .5; cursor: default; }
 .switch:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
+.action-review { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px; font-size: 14px; }
+.action-review button { flex-shrink: 0; min-height: 48px; }

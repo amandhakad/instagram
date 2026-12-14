@@ -50,6 +50,10 @@ const FOLLOW = /^(Follow|Follow Back)$/;
 const FOLLOWING = /^(Following|Requested)$/;
 
 let tokens = 0;
+let lastToken = "";
+function tokenOf(write: unknown) {
+  return typeof write === "string" && /^[a-f0-9-]{36}$/.test(write) ? write : undefined;
+}
 
 const pathOf = (doc: Document) => doc.location?.pathname ?? "";
 
@@ -118,7 +122,7 @@ function clearMark(doc: Document, mark?: string) {
   for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
 }
 
-interface ActArgs { action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
+interface ActArgs { write?: unknown; action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
 
 const report = (base: Partial<ActReport> & Pick<ActReport, "status" | "dryRun" | "path">): ActReport => ({
   action: null, target: null, on: null, proven: 0, controls: 0, state: "unknown", wouldClick: [], ...base,
@@ -169,12 +173,29 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   const { report: found, control } = locate(doc, args);
   if (found.dryRun || found.status !== "would-click" || !control) return found;
   clearMark(doc);
-  const token = `act.${++tokens}`;
+  const token = lastToken = tokenOf(args.write) ?? `act.${++tokens}`;
   control.setAttribute(MARK, token);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: found.action as ActAction, on: found.on!, id });
   setTimeout(() => clearMark(doc, token), WRITE_MS + CONFIRM_MS);
   const unfollow = found.action === "follow" && !found.on;
+  if (unfollow && tokenOf(args.write)) {
+    // Keep the optional dialog under the same live call and grant. A direct
+    // withdrawal may answer without a dialog. Read that answer on timeout.
+    return {
+      guard: (element, completed) => {
+        if (!completed) return element === control && control.isConnected && locate(doc, args).control === control;
+        const confirmation = confirmUnfollow(doc, args.user, token);
+        return "steps" in confirmation && confirmation.guard?.(element, completed) === true;
+      },
+      steps: [
+        { op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } },
+        { op: "click", target: { css: `${CONFIRM} :is(${BUTTONS})`, text: "Unfollow", exact: true, strict: true }, timeoutMs: CONFIRM_MS },
+      ],
+      until: () => resultOf(token) !== null,
+      deadlineMs: WRITE_MS + CONFIRM_MS,
+    };
+  }
   const settled = (now: Document) => {
     const done = resultOf(token) !== null;
     if (done) clearMark(now, token);
@@ -183,6 +204,7 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
     return done || (unfollow && unfollowButton(now) !== null);
   };
   return {
+    guard: element => element === control && control.isConnected && locate(doc, args).control === control,
     steps: [{ op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } }],
     until: settled,
     deadlineMs: WRITE_MS,
@@ -206,11 +228,18 @@ function unfollowButton(doc: Document): Element | null {
  * A report when the answer came already (`answered`) or no dialog asks (`no-dialog`): a withdrawn
  * request ends without one, and its outcome is the tapped answer (`actResult`).
  */
-export function confirmUnfollow(doc: Document): { status: "answered" | "no-dialog" } | CommandSteps {
-  const token = `act.${tokens}`;
-  if (!tokens || resultOf(token) !== null) return { status: "answered" };
-  if (!unfollowButton(doc)) return { status: "no-dialog" };
+export function confirmUnfollow(doc: Document, user?: unknown, write?: unknown): { status: "answered" | "no-dialog" } | CommandSteps {
+  const token = tokenOf(write) ?? lastToken;
+  if (!token || token !== lastToken || resultOf(token) !== null) return { status: "answered" };
+  const control = unfollowButton(doc);
+  const dialog = control?.closest(CONFIRM);
+  const owns = () => typeof user === "string" && !!user && !!dialog && dialog.isConnected &&
+    doc.location.pathname.toLowerCase() === "/" + user.toLowerCase() + "/" &&
+    [...dialog.querySelectorAll("a[href]")].some(link => link.getAttribute("href")?.toLowerCase() === doc.location.pathname.toLowerCase()) &&
+    unfollowButton(doc) === control;
+  if (user !== undefined && !owns() || !control) return { status: "no-dialog" };
   return {
+    guard: target => target === control && owns(),
     steps: [{ op: "click", target: { css: `${CONFIRM} :is(${BUTTONS})`, text: "Unfollow", exact: true }, timeoutMs: CONFIRM_MS }],
     until: () => resultOf(token) !== null,
     deadlineMs: WRITE_MS,
@@ -259,13 +288,15 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'section button "Post"'] });
   if (dryRun) return out;
   clearMark(doc);
-  const token = `act.${++tokens}`;
+  const token = lastToken = tokenOf(args.write) ?? `act.${++tokens}`;
   holder.setAttribute(MARK, token);
   setTimeout(() => clearMark(doc, token), 15_000);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: "comment", on: true, id });
   const scope = `[${MARK}="${token}"]`;
   return {
+    guard: element => !!element && holder.isConnected && holder.contains(element) &&
+      postRef(doc.location.pathname.replace(/comments\/$/, ""))?.code === code,
     steps: [
       { op: "fill", target: { css: `${scope} ${BOX}`, strict: true }, value: text },
       { op: "click", target: { css: `${scope} :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
@@ -309,8 +340,8 @@ export function reveal(doc: Document, args: { code?: unknown } | undefined, orde
 }
 
 /** The answer to the last write started, and clears any mark left. */
-export function actResult(doc: Document) {
-  clearMark(doc);
-  const token = `act.${tokens}`;
-  return { token, mutation: tokens ? resultOf(token) : null, roots: takeRoots() };
+export function actResult(doc: Document, write?: unknown) {
+  const token = tokenOf(write) ?? lastToken;
+  if (token) clearMark(doc, token);
+  return { token, mutation: token ? resultOf(token) : null, roots: takeRoots() };
 }

@@ -17,106 +17,39 @@ Everything an applet does to a website lives here: writes, commands, page input,
 | Camera or microphone | The website, from an explicit control such as "Record in *website*" |
 
 - Applet code never fills credentials, never solves challenges and never submits anything the user did not ask for in that moment.
-- During development you sign in to test accounts yourself on the website's own form ([test accounts skill](../skills/hacklet-test-accounts/SKILL.md)). That never becomes applet behavior.
+- When an account is required, let the user sign in on the website. Keep credentials and protected fields out of logs, probes and the applet.
 - List every control of each screen in `.specs/current.md`: what it does, where it happens (write, command, input, navigation, website or applet data), its optimistic, failed and unknown behavior, and how it was exercised on the device ([verification](verification.md#writes)).
 
 ## Writes
 
-A write changes the person's account: a like, a vote, a follow, a post. Every write takes one path:
-
-1. The tap sets an optimistic overlay in the data layer. Every row that shows the record draws the new state within a frame.
-2. The data layer queues the write with its own write id. It runs one write at a time, in tap order.
-3. The page module command proves its target, then clicks the site's own control. The site sends its own request with its own tokens; the applet never sends one.
-4. The site's tapped response, or the command's evidence, settles the write: `ok`, `failed` or `unknown`.
-
-Rules:
-
-- **A tap never waits on the hidden page.** Feedback comes from the overlay, not from the command ([opening a screen](navigation.md#opening-a-screen)).
-- **A dry run clicks nothing.** With `dryRun: true` the command proves the target and reports what it would click and the state the page shows.
-- **A write runs once.** A second tap on the same control before its write starts replaces it, so only the last state is written. A write that started is never sent again.
-- **No automatic retries.** The data layer never retries a write and never sends one from a timer. After `failed`, the user may tap again.
-- **`unknown` is never success.** An outcome the site did not confirm is `unknown`: keep the overlay, roll nothing back, and offer to check on the website.
-- **Run it where the target is**: in the context whose page shows the target, or in a lazy context sent to the target's own page ([lazy contexts](navigation.md#lazy-contexts)). The person never sees that context.
-- **Keep the screen usable.** Other rows, scrolling and navigation work while a write runs. Leaving the screen does not cancel it.
-
-Verify every write with a dry run before any real click, and click for real only on a throwaway account ([verification](verification.md#writes)).
+A user decision owns one submission. A reversible toggle can show an immediate pending overlay keyed by owner, entity and field. A message or form submission keeps its draft until confirmed. Disable duplicate submissions synchronously. Coalesce only unsent changes to the same reversible field. Never coalesce text or replay an uncertain effect.
 
 ### The page module command
 
-A write command follows four rules:
-
-1. **Prove the target.** Click only when exactly one element proves, by the site's own ids or permalinks, that it is the thing the person tapped, and the click's selector resolves to that element alone. A selector that also reaches a quoted copy of the post, or two candidates, is a refusal.
-2. **Fail closed.** When any proof fails, return a report that says why and click nothing. The data layer may try another page that shows the target, never a guess.
-3. **Offer a dry run.** The report holds ids, selectors, counts and states, never page text.
-4. **Confirm by the response.** After the click, wait for the site's own response to the write, copied by a tap. Changed markup is weak evidence: a site may draw the new state at once and roll it back when its server refuses.
-
-```ts
-import { definePageModule, feed, type CommandContext, type CommandSteps } from "hacklet/sdk/page";
-
-interface LikeArgs { id?: unknown; on?: unknown; writeId?: unknown; dryRun?: unknown }
-type Status = "would-click" | "satisfied" | "not-found" | "ambiguous" | "no-control" | "bad-args";
-
-let started: { writeId: string; id: string } | null = null; // the write the last click started
-let answer: { writeId: string; ok: boolean } | null = null; // the site's answer to it
-const POST = (id: string) => `article[data-post-id="${id}"]`;
-
-function like({ document }: CommandContext<LikeArgs>, args: LikeArgs) {
-  const dryRun = args?.dryRun === true;
-  const report = (status: Status) => ({ status, dryRun });
-  const id = typeof args?.id === "string" && /^\d{1,25}$/.test(args.id) ? args.id : null;
-  const writeId = typeof args?.writeId === "string" ? args.writeId : null;
-  if (id === null || writeId === null || typeof args?.on !== "boolean") return report("bad-args");
-  const posts = document.querySelectorAll(POST(id)).length;
-  if (posts !== 1) return report(posts === 0 ? "not-found" : "ambiguous");
-  const control = `${POST(id)} [data-action="${args.on ? "like" : "unlike"}"]`;
-  if (document.querySelectorAll(`${POST(id)} [data-action="${args.on ? "unlike" : "like"}"]`).length === 1) {
-    return dryRun ? report("satisfied") : { satisfied: true };
-  }
-  if (document.querySelectorAll(control).length !== 1) return report("no-control");
-  if (dryRun) return report("would-click");
-  started = { writeId, id };
-  return { steps: [{ op: "click", target: { css: control, strict: true } }], until: () => answer?.writeId === writeId, deadlineMs: 8000 } satisfies CommandSteps;
-}
-
-export default definePageModule({
-  readers: { mutations: feed({ max: 20 }) },
-  commands: { like, likeResult: () => answer },
-  start(page) {
-    page.net.tap(["/api/like", "/api/unlike"], response => {
-      if (!started || new URL(response.url).searchParams.get("id") !== started.id) return;
-      answer = { writeId: started.writeId, ok: response.status === 200 };
-      page.feed("mutations").publish([{ key: answer.writeId, value: answer }], { replace: false });
-    });
-  },
-});
-```
-
-- `likeResult` reads the answer back after the click. The `mutations` feed keeps the last 20 answers, merged with `replace: false`, so the data layer and a debug screen see every one.
-- The command takes the wanted state (`on`), never "toggle", so a repeated call is harmless.
+1. Validate the command at entry. Check current account, document, route and exact entity using page evidence. Reject empty, duplicate or ambiguous matches. A portal dialog needs an unambiguous relationship with the original trigger.
+2. Return a dry-run report without typing, clicking or disclosing content. When already satisfied, report that only if the current control proves it.
+3. For real effects include the grant’s `submission` as `receipt` in the command arguments. Recheck identity and target in the step guard, including after asynchronous preparation and before confirmation. Disable unverified writes and offer the website.
+4. Correlate independent evidence with owner, target, operation, desired state and this attempt. An HTTP success code, a menu closing, a navigation, optimistic markup or the next response to a similar call is insufficient. A late answer to A must never settle B.
 
 ### The write queue
 
-The queue, the overlay and the outcomes live in the applet's own `src/data/actions.ts`; none of them is an SDK export. The overlay sits over the entity table ([entities](services-and-data.md#entities)):
+Declare `capabilities.storage: true`. Check [action support](sdk-reference.md#receipts-and-gestures) before enabling a control. Keep only identifiers in the journal. The following adapter takes a captured account epoch, a target and an evidence reader. Its `run` invokes the command once and reads the result for the same submission.
 
-| Event | Overlay |
-| --- | --- |
-| Tap | Set at once (`liked: true`); every row that shows the record draws it, with counts moved by one from the stored state |
-| A copy of the record arrives while the write runs | The stored record updates; the overlay stays |
-| `ok`: the site's response succeeded | Stays until a fresh copy of the record agrees, then drops |
-| `failed`: the command refused, nothing reached the page, or the response failed | Rolls back. Say the action did not go through ("Couldn't like this post. Try again.") |
-| `unknown`: the click ran and no answer came within the deadline | Stays. Offer "Check on the website" |
+```ts
+const result = await hacklet.actions.perform(
+  owner, `post:${id}:liked`, desired,
+  () => currentOwner() === owner && currentEpoch() === epoch,
+  submission => run({ account: owner, id, on: desired, receipt: submission }),
+  evidence => evidence.matched ? "confirm" : evidence.refused ? "reject" : "unknown",
+);
+```
 
-The queue sends each write with `invoke("like", { id, on, writeId })` on the context that shows the post, and settles it from the result:
+- `confirm` reconciles only the affected field. Ignore stale reads and preserve unrelated pending fields.
+- `reject` removes this submission’s overlay. Offer a new tap when the original request definitely failed or never ran.
+- `unknown` leaves an explicit unresolved state. Show how to check on the website. Only call `result.checked` after the user checks that exact submission. Keep recovery accessible beyond the toast, including after restart. A second tap cannot stand in for checking.
+- For durable work such as a draft, use `lookup` and `begin` directly. Reconcile the saved draft revision before consuming a confirmed receipt. Preserve later edits, even if they have the same title.
 
-| `invoke` result | Write |
-| --- | --- |
-| `observed` with `noop: true` | `ok`: the page already showed the wanted state |
-| `observed` after steps | Read `likeResult`: `ok` or `failed` from the site's answer for this `writeId`, `unknown` when there is none |
-| `observed` with a refusal report, `failed` or `cancelled` | `failed` |
-| `unknown` | `unknown` |
-
-- The overlay is the one place a write's requested state lives. Every screen reads it, so a like on the timeline shows on the thread too. Never write the requested value into a feed, applet storage or a servelet, and keep no second optimistic copy in component state.
-- Animate the control the person touched ([native feel](native-feel.md#controls-and-feedback)).
+Check outcomes with the [verification levels](verification.md#writes).
 
 ## Commands
 
@@ -662,3 +595,9 @@ A row whose video record carries a file the applet can play has three tap target
 | A menu opens only on CSS `:hover` | `hover` with `input: "trusted"` |
 | The website refuses an attached file | The site's error shows on the page and `until` does not hold: `unknown` with `DEADLINE`. Read the site's message and show it |
 | The website's scripts try to call Hacklet | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
+
+## Checking effects
+
+Check the current account and exact connected target again inside a command sequence’s synchronous `guard(element, completed)`. A guard runs after asynchronous target preparation and before each effect. Treat a lost result after a possible effect as unknown. Use [action records](protocol.md#action-records) for recovery.
+
+A page module can require `allowCommand(document, name, args)` to return true before the agent calls a command. Check the verified owner and required arguments here, including for commands that can report an already satisfied state. Keep the per-step guard as well because target lookup may yield.

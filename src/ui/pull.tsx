@@ -1,10 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type TouchEvent } from "react";
-import { useRouterActions } from "hacklet/sdk/react";
+import { usePullGesture, useRouterActions } from "hacklet/sdk/react";
 
 const PULL_TRIGGER = 72; // px of travel that arms a refresh
-const PULL_MAX = 112;
-/** The list moves half as far as the finger: Instagram's heavy damping. */
-const DAMPING = 0.5;
 /** Where the list rests while it refreshes: the gap the spinner turns in. */
 const HOLD = 56;
 const RING = 30;
@@ -73,7 +70,6 @@ export function usePullToRefresh(loading: boolean, contextId?: string): PullStat
   const pull = useRef(0);
   // The handlers read this, not `active`: the lift that starts a refresh resets the pull before the render.
   const refreshing = useRef(false);
-  const origin = useRef<number | null>(null);
   const started = useRef(false);
 
   // Before the paint, so a refresh starting as the finger lifts holds the list in the same frame.
@@ -106,36 +102,12 @@ export function usePullToRefresh(loading: boolean, contextId?: string): PullStat
     setActive(true);
     reload(contextId);
   };
-  /** The finger left: a refresh past the threshold, else the list springs back. */
-  const lift = (armed: boolean) => {
-    const pulled = origin.current !== null && pull.current > 0;
-    origin.current = null;
-    if (armed && pulled) {
-      pull.current = 0;
-      run();
-    } else if (pulled) {
-      pull.current = 0;
-      if (refreshing.current) drawPull(indicator.current, body.current, 0, true, true);
-      else endPull(indicator.current, body.current);
-    }
-  };
-  return {
-    active, indicator, body,
-    handlers: {
-      onTouchStart: event => { origin.current = event.currentTarget.scrollTop <= 0 && !refreshing.current ? event.touches[0]!.clientY : null; },
-      onTouchMove: event => {
-        if (origin.current === null) return;
-        const dy = event.touches[0]!.clientY - origin.current;
-        if (dy <= 0 || event.currentTarget.scrollTop > 0) {
-          move(0);
-          return;
-        }
-        move(Math.min(PULL_MAX, dy * DAMPING));
-      },
-      onTouchEnd: () => lift(pull.current >= PULL_TRIGGER),
-      onTouchCancel: () => lift(false),
-    },
-  };
+  const handlers = usePullGesture(active || loading, distance => {
+    if (distance || !pull.current) return move(distance);
+    pull.current = 0;
+    endPull(indicator.current, body.current);
+  }, run);
+  return { active, indicator, body, handlers };
 }
 
 /** The spinner in the pull's gap, always mounted and hidden at rest, so a pull moves it without a render. */

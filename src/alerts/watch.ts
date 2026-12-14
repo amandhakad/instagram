@@ -61,7 +61,7 @@ export function lookingAt(router: Pick<Router, "screen" | "revealed" | "status">
 export interface AlertsInput {
   hacklet: Hacklet;
   router: Router;
-  /** The account Instagram shows; persisted. */
+  /** The account Instagram shows. */
   session: FeedStore<never, SessionValue>;
 }
 

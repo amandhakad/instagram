@@ -27,9 +27,9 @@ export function useWrite(action: WriteAction, target: string, id: string | null 
   // This target's entry only: a write on another post does not render this one again.
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
-  const shown = entry && entry.phase !== "failed" && entry.phase !== "dry" ? entry.on : value;
+  const shown = entry && (entry.phase === "pending" || entry.phase === "done") ? entry.on : value;
   const toggle = () => void actions.write({ action, target, id, on: !shown, context });
-  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", dry: entry?.phase === "dry", toggle };
+  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", uncertain: entry?.phase === "unknown", dry: entry?.phase === "dry", toggle };
 }
 
 /** A post's slides: Instagram's answer's media when the post came from one, else the pictures the page showed. */
@@ -79,18 +79,23 @@ function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void 
  * control plays a video in place, the media opens the full-screen viewer, and the rest of the
  * card opens the post; links and controls in it keep their own action.
  */
-export const PostCard = memo(function PostCard({ post, actionable, context, focus = false, seed = false }: {
-  post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
+export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, seed = false }: {
+  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
   const { navigate, viewWebsite } = useRouterActions();
-  const [slide, setSlide] = useState(0);
+  const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
+  const setSlide = (next: number) => {
+    positions?.set(post.code, next);
+    selectSlide(next);
+  };
   const like = useWrite("like", post.code, post.id, post.liked, context);
   const save = useWrite("save", post.code, post.id, post.saved, context);
   const slides = slidesOf(post);
   const count = Math.max(post.slides, slides.length);
   const index = Math.min(slide, Math.max(0, slides.length - 1));
   const shown = slides[index];
+  const firstDot = Math.max(0, Math.min(index - 4, count - 10));
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
   const website = () => { if (!focus) open(post.url); viewWebsite(); };
@@ -127,9 +132,9 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
       slide={at => {
         const item = slides[at];
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
-        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} decoding="async" referrerPolicy="no-referrer" />;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
-          {item.src ? <FadeImage src={item.src} alt={item.alt} loading={at === index ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" />
+          {item.src ? <FadeImage src={item.src} alt={item.alt} loading="lazy" fetchPriority={at === index ? "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
           {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
         </>;
@@ -141,7 +146,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
       </>}
     </SwipeMedia>
     {count > 1 && <div className="dots" aria-hidden="true">
-      {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index ? "dot on" : "dot"} />)}
+      {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index - firstDot ? "dot on" : "dot"} />)}
     </div>}
 
     <div className="post-actions">
@@ -157,6 +162,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
     {(like.dry || save.dry) && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
+    {(like.uncertain || save.uncertain) && <InlineError>Instagram didn't confirm the change. Check the post before trying again.</InlineError>}
     {(like.failed || save.failed) && <InlineError>
       That didn't go through on Instagram.{!focus && <> <button type="button" className="link" onClick={() => open(post.url)}>Open the post</button> to try again.</>}
     </InlineError>}

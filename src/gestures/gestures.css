@@ -4,7 +4,8 @@
 /* ---- The carousel: slides side by side, moved by a transform of the track. Vertical pans stay
    the page's scroll; horizontal ones and pinches come to the carousel. */
 .media.swipe { overflow: hidden; touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
-.media.swipe:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.media-open { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; border: 0; pointer-events: none; }
+.media.swipe:has(.media-open:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px; }
 .media-track { display: flex; height: 100%; }
 .media-slide { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; }
 .media-slide > img, .media-slide > video { display: block; width: 100%; height: 100%; max-height: 80vh; object-fit: cover; background: #000; -webkit-user-drag: none; }

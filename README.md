@@ -7,13 +7,13 @@ A Hacklet applet over https://www\.instagram\.com: native-feeling screens for th
 No backend and no keys. Install the applet, open it and sign in on Instagram's own page; Instagram may ask to confirm the sign-in on another device.
 
 ```sh
-npm install
+npm ci
 npm run check
 npm run build
 npx hacklet applet dev install . --device <serial>
 ```
 
-Hacklet setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md). Until the `hacklet` package is on npm, install it from a Hacklet checkout instead of the registry: in a workspace, `node hacklet/scripts/link-framework.mjs applets/<repository>` from the workspace folder.
+Hacklet setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md).
 
 ## Known limits
 

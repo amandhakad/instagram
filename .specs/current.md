@@ -12,9 +12,9 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Bundle format | 3 |
 | Protocol | 3 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| Applet version | 0.3.0 (alpha); `published/` holds 0.3.0, built with hacklet 0.0.2 |
-| SDK and tools | `hacklet` 0.0.1 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
-| Kit | 0.0.1 (see `hacklet/kit.json`) |
+| Applet version | 0.4.0 |
+| SDK and tools | `hacklet` 0.0.3 |
+| Kit | 0.0.3 (see `hacklet/kit.json`) |
 
 ## Product scope
 
@@ -91,7 +91,7 @@ Status is implementation status. Evidence is in **Verification**.
 
 ### Data authority
 
-Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Hacklet keeps the persisted feeds of the primary context for the next start (decision-0014); the applet stores only the dry-run switch, its settings (notifications on or off and by kind), the Reels auto scroll switch (decision-0021) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
+Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. The applet copies none of it. Hacklet keeps no feed across launches. The applet stores only the dry-run switch, its settings (notifications on or off and by kind), the Reels auto scroll switch (decision-0021) and the notification marks: ids, hashes of an inbox row's title and preview, and times, never content (decision-0015).
 
 ### Open questions
 
@@ -108,8 +108,8 @@ Decision-0007.
 | Context | Start URL | Tabs |
 | --- | --- | --- |
 | primary | https://www\.instagram\.com/ | Home, Reels (its hidden page serves the native pager, decision-0021), Profile; Notifications |
-| explore | https://www\.instagram\.com/explore/ | Search |
-| direct | https://www\.instagram\.com/direct/inbox/ | Messages |
+| explore (lazy) | https://www\.instagram\.com/explore/ | Search |
+| direct (lazy) | https://www\.instagram\.com/direct/inbox/ | Messages |
 | spotify (lazy) | https://open\.spotify\.com/ | none: the add-to-playlist sheet (decision-0017) |
 | ytmusic (lazy) | https://music\.youtube\.com/ | none: the add-to-playlist sheet (decision-0017) |
 
@@ -232,7 +232,7 @@ Shapes and selectors not yet confirmed on a device are listed in the changelog r
 
 ## Data
 
-`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Hacklet's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. Only the primary context's For you feed, the story tray, the session, and the profile and posts grid of the own account or of an account an answer said is public are persisted; activity and Direct never are. Keeping For you and the tray on the phone, which can hold private accounts' posts, awaits the product owner's acceptance. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
+`src/data/` holds the feeds in stores (`feedStore`) without React. Each context opens a feed's store on first use and keeps the recently used ones, within Hacklet's watch limit; a store a mounted screen reads is never closed, and when every store is held a new one reads as an error. All personalized feeds stay in memory and start from live evidence. Another account settles pending writes as unknown. `known.ts` keeps the posts, tiles and profiles seen, so a tap draws its destination at once as a seed. `actions.ts` runs likes, saves, follows and comments one at a time through `act` and `comment`, shows them at once, and shows the record again with an error when a write fails; a context running a write is held running. The session feed sets an epoch: another account (or none) closes every store and forgets every context's kept pages. `localStorage["instagram.dryRun"] = "1"` makes every write a dry run.
 
 The page module publishes a list only when a row, the order or `complete` changed, and a DOM value only when it changed. It reads the DOM at once while a list the page shows is empty (for 10 s after a page starts), every 400 ms otherwise, and every 2 s once Instagram's answers fill every list on the page; the navigation badges are read only when the navigation bar changed. Home's first posts and tray come from the timeline Instagram embeds in the document's JSON scripts when present. Videos that start in the hidden page with no touch of the person's in the last 8 s are muted and paused, except on Reels pages (decision-0021); on story pages a video with no recent touch is muted and keeps playing, behind the native story viewer (decision-0020).
 
@@ -301,3 +301,21 @@ Device: AVD `Hacklet_Verify_API_37_1`, serial `emulator-5554`, Hacklet debug bui
 - "+" opens Instagram's Post and Story menu; Done returns Home.
 
 Not verified: signing in from the signed-out state (the session was kept), switching accounts, dark mode, large text, posting through the create flow, and video playback beyond opening the website player. Avatars from Instagram's CDN sometimes fail to load and show a letter instead.
+
+## Development candidate, 14 December 2026
+
+Use `npm ci` to install Hacklet 0.0.3 from the lockfile. Shared tap and pull recognition own gesture cancellation. Defer Explore and Direct until first use. Coalesce DOM reads at the pace of the active page. Bound the action queue, drop obsolete work on account changes and check the live account again before each guarded effect.
+
+Local checks passed with 73 tests, typecheck, applet check and build. Device evidence is separate. No live write has been verified.
+
+## Ordered feeds and action recovery
+
+Retain a bounded timeline during incomplete reads and accept a complete empty feed. Reset screens on account changes. Combine rapid toggles and verify the original target before acting, including the unfollow dialog.
+
+## Feed carousels
+
+Render the current slide and adjacent slides. Keep the selected slide while its post remains in this account and feed. Cancelling a drag returns to the current slide. Arrow buttons remain separate from opening media. Signed-out Home has no pull refresh.
+
+## Visible data and idle work
+
+Explore and profile grids request a window of rows. Carousel neighbours use lazy decoding and lower fetch priority.
