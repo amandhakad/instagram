@@ -25,17 +25,17 @@ Speed comes from the shape of the applet, not from tuning at the end. Each rule 
 
 ### Start from kept data
 
-- Open the first screen's feeds, and the feeds of screens the person opens often, with `persist: true` in both the module's `feed()` and the data layer's `feedStore`, so a cold start draws the last copy before the website loads ([services and data](services-and-data.md#website-state-is-kept-by-hacklet)).
-- Report the first frame with `cachedOrAfter(store)` from the scaffold's `src/data/index.ts`: the renderer calls `hacklet.ready()` once the persisted copy is drawn or 150 ms have passed. Calling `ready()` earlier flashes a skeleton before the cached rows; waiting longer delays the first frame.
-- Show kept data at once as `stale` on Back and on return to the applet; never put a skeleton over content the person has seen ([native feel](native-feel.md#stale-data-and-errors)).
-- Open a detail with what the list already knows, so its first frame is drawn content, not a skeleton ([navigation](navigation.md#opening-a-screen)).
+Draw the first useful frame without waiting on a page. Use safe same-owner rows when available. Otherwise reserve real header, artwork and text geometry with a skeleton. Report readiness after layout. Keep private or personalized feeds in memory. Use disk replay only for records safe to expose before any account check. Align both ends of the [feed store](services-and-data.md#feed-stores).
+
+A detail can use a title and image already displayed in a row. Seed only the destination it identifies and disable owner-dependent actions until verified.
 
 ### Read the site's own data
 
-- Tap the site's own responses with `page.net.tap`, then embedded JSON, then the DOM, in that order ([page modules](page-modules.md#choosing-a-source)). A response is parsed once; a DOM read runs again on every mutation.
+- Follow [source selection](page-modules.md#choosing-a-source). Keep scroll, feedback, focus and motion entirely local. Publish normalized changes separately from input.
+
 - Normalizers keep only the fields the screens draw. Every feed has a `max` that fits its screen, and no record carries more than its row shows.
 - Publish only when the records changed. Do not republish an unchanged list from an observer or a timer.
-- Observe the list's container, never `document.body` with `subtree`, and read at most once per 100 ms ([page modules](page-modules.md#documents-as-a-source)).
+- Observe the list container and its replacement boundary. Use `readBatch` to read an isolated change on the next task. Space sustained full scans by at least 100 ms ([page modules](page-modules.md#documents-as-a-source)).
 - Share one scheduler between all stores, so a burst of publishes renders once per frame ([services and data](services-and-data.md#the-data-layer)).
 
 ### Keep the hidden page cheap
@@ -114,7 +114,7 @@ Use `run-as hacklet.nirvana.computer` on a debug build of Hacklet. Each line is 
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| A skeleton flashes before cached rows on a cold start | `hacklet.ready()` ran before the persisted copy was drawn, or the feed is not persisted | `persist` on both sides and `cachedOrAfter` |
+| A skeleton flashes during a warm return | The screen discarded its current rows while refreshing | Keep the account-scoped list mounted and show a small refresh indicator. On cold start draw a stable shell immediately. |
 | `screen.shown` over 100 ms with a small `longMs` | The tap handler awaited a command or a read before `navigate` | `navigate` first; run the command after |
 | `screen.shown` with a large `longMs` | The destination renders a long list or computes in render | `VirtualList`, memo rows, move the computation into a `derived` store |
 | A detail opens as a skeleton although the list showed it | The destination reads only its own feed | Seed it from the list's record ([navigation](navigation.md#opening-a-screen)) |

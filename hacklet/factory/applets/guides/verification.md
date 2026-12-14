@@ -27,7 +27,7 @@ npm run check
 npm run build
 ```
 
-`check` first compares `applet.json`'s schema version with the one the installed `hacklet` reads. A difference fails with `APPLET_INCOMPATIBLE`, names both numbers and says which side to update: `applet.json` when the applet is older, `hacklet` when it is newer. Update that side and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device. `check` and `build` also warn when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; a warning does not fail, but fix it before a release.
+`check` first compares `applet.json`'s schema version with the one the installed `hacklet` reads. A difference fails with `APPLET_INCOMPATIBLE`, names both numbers and says which side to update: `applet.json` when the applet is older, `hacklet` when it is newer. Update that side and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device. `check` and `build` also warn when the page script is over 100 KiB gzip, the UI's JavaScript is over 350 KiB gzip or `applet.json` declares more than 3 contexts; a warning does not fail, but fix it before a release.
 
 For the backend, run its own syntax or type check. Review the diff for requests the applet issues to the site itself (it must issue none), tap patterns broader than the site's own data endpoints, feeds without a `max`, records that carry more than the screen shows, selectors that depend on visual class names, missing states and secrets.
 
@@ -42,7 +42,7 @@ Install on the Hacklet developer build ([getting started](getting-started.md#ins
 1. Install with `dev install . --device <serial> --application hacklet.nirvana.computer.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
 2. Open the applet from the Hacklet launcher.
 3. For each affected journey: open the screen, watch its loading state, wait for content, perform the action, see the outcome, press Back, and confirm the previous entry returns at once with its scroll position.
-4. Exercise loading, empty, sign-in and failure on purpose where you can: a slow network, a signed-out session, airplane mode, a page with no results. When a journey needs an account and the device is signed out, sign in with the operator's test accounts through the [test accounts skill](../skills/hacklet-test-accounts/SKILL.md) instead of waiting for the user. When the applet works with several accounts on one site, sign in to two numbered accounts and walk the journeys with both, as that skill describes. Never read the accounts file yourself.
+4. Check loading, empty, sign-in and failure where safe. If signed out, the user controls sign-in. Verify Done and Back. Use isolated sample rows for additional rendering checks, restore the normal bundle and record its revision. Keep authenticated coverage marked blocked.
    The developer build can also take a laptop browser's sign-in with `dev cookies` (see [getting started](getting-started.md)); it carries the warnings listed there.
 5. Walk the presentation scenarios below on the changed routes.
 6. For links: share a link from another app and confirm the chooser, the screen it opens and that Back returns to that app. Tap a `target="_blank"` link on the revealed website for each case of links that open a new window in [navigation](navigation.md) the applet can reach.
@@ -101,8 +101,8 @@ A write acts on the person's account, so it is verified at three levels, each wi
 
 | Level | What it proves | Device and account |
 | --- | --- | --- |
-| V-locate | The command called with `{ dryRun: true }` finds the site's control for a real target, reports it actionable and reports its current state, and clicks nothing | The device and account the person uses, only when they asked for this check in the current task; otherwise an emulator with a test account |
-| V-live | The real action and its undo: like then unlike, save then remove, post then delete. The tapped response confirms each, and the screen settles on it | An emulator, with a throwaway account from the [test accounts skill](../skills/hacklet-test-accounts/SKILL.md) that the operator allows for writes |
+| V-locate | A dry run identifies one actionable target and its state without acting | Authorized device and account |
+| V-live | A specifically authorized write and its authorized undo each have matched evidence | Dedicated test account under explicit user authorization |
 | V-user | The person taps the action once and its undo once on their own device while you only read the debug log | The person's own device and account, only when they offer it; use it when V-live is blocked |
 
 Run V-locate for several targets per action, from a debug control in the applet or the inspector, never by tapping the action. Then check, at V-live or V-user:
@@ -169,6 +169,16 @@ To look at the page itself, open the context's page on the developer build or a 
 
 When the platform is at fault, write down the capability or contract that is missing and a sanitized reproduction; do not work around host internals.
 
+## Measuring a change
+
+Separate cold launch, warm navigation, steady scrolling and idle. Use the same device, screen, content where possible, build mode, gesture direction and pace. Record applet revision, sampling window, sample size and data source. For cumulative counters subtract both starts from their respective ends, then divide janky frames by total frames. Discard counter resets. A short feed may not scroll enough to compare. Record repeated runs and variation before claiming an improvement.
+
+A frame counter cannot prove tap latency, first paint or correct content. Report missing evidence explicitly. Compare the visible row before and after prepends, appends, account switches, rebinding and Back. Use a local sequence number or a synthetic row instead of recording private text.
+
 ## Reporting
 
 For each requirement in the current spec, report one of: implemented, verified (with the evidence kind), failed, blocked (with the reason and what would unblock it) or deferred by the user. Record the result in the change record and the current spec. A missing account, device or service blocks the affected acceptance; it does not shrink the app. Do not call the app complete while a core journey is unmet.
+
+## Recovery and gesture checks
+
+Exercise a recycled row during contact, diagonal pull, second pointer, cancelled swipe, Back and a keyboard click. Simulate lost acknowledgements, a dropped final update, a switch away and back, a failed draft deletion and an ambiguous write. Verify zero repeated effects. Measure presented frames separately from app process counters.

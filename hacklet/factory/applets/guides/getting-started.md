@@ -47,10 +47,10 @@ Lay out every applet this way. `create` writes the files marked in the last colu
 | `applet.json` | The manifest, schema 6: origins, contexts, capabilities, and a `build` section that names the UI entry and the page module | One context `primary` at the origin |
 | `src/main.ts` | Connects, creates the router with `decide`, creates the data layer, calls the renderer, and cleans up in `hacklet.onRetired` | Yes |
 | `src/routes.ts` | The router's routes and overlay screens ([navigation](navigation.md#routes-in-code)) | One route `home` at `/` to screen `home` |
-| `src/page.ts` | `definePageModule`: feeds, value readers, commands and `start` ([page modules](page-modules.md)) | One persisted list feed `links`, published by `start` from each document |
+| `src/page.ts` | `definePageModule`: feeds, value readers, commands and `start` ([page modules](page-modules.md)) | One memory-only list feed `links`, published by `start` from each document |
 | `src/page/*.ts` | Normalizers and commands, one file per source or sort of page | `links.ts`, the feed's normalizer |
 | `src/shared/*.ts` | Feed names, record types and pure helpers the page module and the data layer share | `types.ts` |
-| `src/data/index.ts` | `createAppData`: the feed stores, derived stores and entity tables the screens read ([services and data](services-and-data.md#the-data-layer)) | One feed store over `links`, and `cachedOrAfter` |
+| `src/data/index.ts` | `createAppData`: the feed stores, derived stores and entity tables the screens read ([services and data](services-and-data.md#the-data-layer)) | One feed store over `links` |
 | `src/data/presentation.ts` | `decide`: when the website shows ([navigation](navigation.md#when-the-website-shows)) | Yes |
 | `src/data/actions.ts` | Writes: the queue, the overlays and the outcomes ([interactions](interactions.md#writes)) | No |
 | `src/view/renderer.ts` | The renderer seam: the one input every UI takes | Yes |
@@ -94,8 +94,8 @@ import { FEEDS } from "./shared/types";
 
 export default definePageModule({
   readers: {
-    // persist: Hacklet keeps the last copy and replays it at the next start, so the screen opens with it.
-    [FEEDS.links]: feed({ persist: true, max: 100 }),
+    // Keep the starter feed in memory.
+    [FEEDS.links]: feed({ max: 100 }),
   },
   start(page) {
     page.onDocument(doc => page.feed(FEEDS.links).publish(readLinks(doc), { complete: true }));
@@ -105,7 +105,7 @@ export default definePageModule({
 
 Where a site loads its records with its own requests, as most apps do, the module copies those responses instead with `page.net.tap`, and parses them with the same kind of pure normalizer ([page modules](page-modules.md#responses-as-a-source)).
 
-The data layer opens a store over the feed, `feedStore<Link>(hacklet.context("primary"), FEEDS.links, { persist: true, scheduler })` in `src/data/index.ts` ([feed stores](services-and-data.md#feed-stores)), and the screen reads it:
+The data layer opens a store over the feed, `feedStore<Link>(hacklet.context("primary"), FEEDS.links, { scheduler })` in `src/data/index.ts` ([feed stores](services-and-data.md#feed-stores)), and the screen reads it:
 
 ```tsx
 // src/screens/home.tsx

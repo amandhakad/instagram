@@ -24,7 +24,7 @@ import { FEEDS } from "./shared/feeds";
 
 export default definePageModule({
   readers: {
-    [FEEDS.home]: feed({ persist: true, max: 400 }),
+    [FEEDS.home]: feed({ max: 400 }),
     account: value(readAccount),
   },
   start(page) {
@@ -46,17 +46,20 @@ export default definePageModule({
 });
 ```
 
-The data layer then opens the feed with `feedStore(hacklet.context("primary"), FEEDS.home, { persist: true })`. Keep normalizers in `src/page/` and feed names and record types in `src/shared/` ([project layout](getting-started.md#project-layout)).
+The data layer then opens the feed with `feedStore(hacklet.context("primary"), FEEDS.home)`. Keep normalizers in `src/page/` and feed names and record types in `src/shared/` ([project layout](getting-started.md#project-layout)).
 
 ## Choosing a source
 
-Take each feed from the first source on this ladder that carries its records:
+Prefer the rendered DOM for a new read. Verify that the page actually shows the intended entity, query and owner. A changed URL alone cannot prove the old markup has gone. Use narrow readers and observe the container and its replacement boundary.
 
-| Rung | Source | Read it with |
-| --- | --- | --- |
-| 1 | The site's own `fetch` and `XMLHttpRequest` responses | `page.net.tap` in `start` ([responses](#responses-as-a-source)) |
-| 2 | JSON the site embeds in the document for its own scripts, such as `<script type="application/json">` or `script#__NEXT_DATA__` | `page.onDocument`, parsing the element's text ([documents](#documents-as-a-source)) |
-| 3 | The rendered DOM, for a site that renders on the server | `page.onDocument`, plus one `MutationObserver` for changes in place ([documents](#documents-as-a-source)) |
+| Situation | Source and behavior |
+| --- | --- |
+| The page renders the fields | Read the smallest stable subtree. Register [document handling](#documents-as-a-source) and coalesce later edits with `readBatch`. |
+| The page provides structured document data | Parse only the fields the screen needs. Validate their identity against the rendered page. |
+| An existing feed needs rows the site removes or never draws | Keep its passive [response reader](#responses-as-a-source). Accept only replies the site already received for this scope. No direct API calls. |
+| Sources overlap | Assign field ownership. A partial DOM row may fill missing fields. Absence from a virtualized list cannot delete an item. An unrelated reply cannot confirm a write. |
+
+The timeline example above illustrates the passive case. For a new dynamic DOM feed, import `readBatch` from `hacklet/sdk/page`. Schedule on relevant mutations, disconnect the observer and cancel queued work on replacement. Verify the document and scope again after each asynchronous yield.
 
 - Parse every source with a pure normalizer: a function from parsed JSON or a document to `{ key, value }` records and a `more` flag, with no access to anything else.
 - Use a `value()` reader only for a small single value the DOM states and no response carries, such as the signed-in account ([when a value reader is still right](#when-a-value-reader-is-still-right)).
@@ -204,7 +207,7 @@ The normalizer reads one parsed document and returns records, by the same rules 
 When the site changes the list in place after a person's action, such as a vote count, observe it with one `MutationObserver`:
 
 - Observe the element that contains the list's rows, never `document.body` or `document.documentElement` with `subtree`.
-- Read and publish at most once per 100 ms, and skip the publish when nothing changed.
+- Use `readBatch(read)` from `hacklet/sdk/page`. Call `schedule()` on mutation and `cancel()` on teardown. It coalesces isolated changes into the next task and spaces repeated scans by at least 100 ms. Skip publication when nothing changed.
 - Attach the observer again from `onDocument`, since a same-document navigation can replace the container.
 
 ```ts

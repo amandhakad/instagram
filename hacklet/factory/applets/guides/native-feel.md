@@ -208,17 +208,13 @@ Every action ends in a visible outcome, chosen from its result ([evidence and ou
 
 ## Pull to refresh
 
-Where the product has pull to refresh, add it to the scrolling list (`usePullToRefresh` and `PullIndicator` in the [UI kit](ui-kit.md#pull-to-refresh)), and keep a labeled Refresh control too, at the end of the list or in the empty state.
+Default to ordinary scrolling. The applet chooses whether refreshing the screen is useful. An opt-in pull and a labeled button share one refresh operation. Preserve the current query, filters, rows and anchor. Finish on real readiness or a bounded failure. Avoid handling a pull over an input, carousel, inner scroller, media or sheet.
 
-1. Only with the scroller at the top, follow a downward touch at half the finger's distance, up to about 112 px, with a round indicator that turns with the pull.
-2. Past about 72 px, mark it armed (accent color). Releasing before that springs it back.
-3. On release when armed, call `reload()` (or `reload(contextId)`) and keep the indicator spinning at its rest position until the page has started loading and finished, or 10 seconds pass. Show the progress bar meanwhile.
-4. **The indicator keeps its angle when it hands over from pulling to spinning:** the spin starts from the angle the pull reached (the kit's `--turn`), never from zero.
-
-- Keep the current query and filter. Wait for the real result and allow failure.
-- Never handle the pull on inputs, horizontal scrollers, nested scrollers, media or dialogs, and never during a swipe on a row.
+Use the [SDK gesture example](ui-kit.md#pull-to-refresh). Show resistance and a clear armed state. On release, hand the indicator over to progress. Respect reduced motion. Cancellation, a second contact or a horizontal turn must leave no stuck indicator.
 
 ## Gestures
+
+Give one surface ownership of a pointer at a time. Use browser scrolling, scroll snap and [SDK bindings](sdk-reference.md#receipts-and-gestures) where possible. On cancellation or capture loss, return to rest without selecting or submitting. Cancel pending tap timers when a row changes identity. Remount interactive children by placement key. Expose previous and next buttons separately from the media opener and remember the selected slide by item within a bounded feed.
 
 - Follow the finger exactly while dragging: turn transitions off with a dragging class, set the transform from the touch, and turn them back on for the settle.
 - Decide the direction after a few pixels. A mostly vertical move scrolls and cancels a horizontal gesture.
@@ -293,7 +289,7 @@ Copy this list into the current spec's Native feel section and mark each item ve
 - [ ] Busy controls stay busy at least 800 ms; every action ends in a visible outcome; removals offer Undo; `unknown` is never shown as success.
 - [ ] Back closes overlays first, restores the previous screen at once with its scroll position, and the system gesture works.
 - [ ] Screen changes push, pop, fade through, rise and grow as [motion](#motion) describes; no leaving screen stays after rapid Back.
-- [ ] Pull to refresh follows, arms, spins from its pulled angle and clears when the page is ready; a labeled Refresh control exists where the product has refresh.
+- [ ] Where enabled, pull to refresh follows, arms, spins from its pulled angle and clears when the page is ready; a labeled Refresh control exists where the product has refresh.
 - [ ] Sheets keep Close, Cancel and the confirming action reachable with the keyboard open.
 - [ ] Controls that show the website carry the cue; the website appears nowhere else in the journeys.
 - [ ] Light and dark, 200% text, the narrowest width and Remove animations checked on the changed screens.
