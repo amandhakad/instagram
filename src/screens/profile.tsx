@@ -47,8 +47,8 @@ export function ProfileScreen() {
   if (profile?.private && grid.items.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
   else if (postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
   else if (gridView === "content" && grid.items.length > 0) content = <>
-    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} onOpen={reelsUser ? openReel : undefined} />
-    <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} onOpen={reelsUser ? openReel : undefined} />
+    <LoadMore context={context} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </>;
   else if (gridView === "empty" || gridView === "content") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;
   else content = <Skeleton label="Loading posts" kind="grid" />;

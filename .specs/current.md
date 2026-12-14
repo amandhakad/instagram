@@ -315,3 +315,7 @@ Retain a bounded timeline during incomplete reads and accept a complete empty fe
 ## Feed carousels
 
 Render the current slide and adjacent slides. Keep the selected slide while its post remains in this account and feed. Cancelling a drag returns to the current slide. Arrow buttons remain separate from opening media. Signed-out Home has no pull refresh.
+
+## Visible data and idle work
+
+Explore and profile grids request a window of rows. Carousel neighbours use lazy decoding and lower fetch priority.

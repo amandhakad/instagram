@@ -132,9 +132,9 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       slide={at => {
         const item = slides[at];
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
-        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} decoding="async" referrerPolicy="no-referrer" />;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
-          {item.src ? <FadeImage src={item.src} alt={item.alt} loading={at === index ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" />
+          {item.src ? <FadeImage src={item.src} alt={item.alt} loading="lazy" fetchPriority={at === index ? "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
           {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
         </>;

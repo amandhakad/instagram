@@ -159,3 +159,7 @@ Use shared tap and pull arbitration. Keep the refresh operation and visuals loca
 ## Account and delivery boundaries, 2026-12-14
 
 Use the SDK's ordered watch stream. A slow UI must not skip intermediate dependent patches. Keep account changes separate from refreshes. Only a result tied to the same operation and owner may clear a pending action. Uncertain actions require checking the site before trying again.
+
+## 2026-12-14 · Foreground work
+
+Keep the carousel position stable across recycled cards and limit offscreen media work.
