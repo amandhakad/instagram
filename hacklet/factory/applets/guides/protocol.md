@@ -130,9 +130,11 @@ Params and results use the field names shown.
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
 | `page.call` | `{ context, generation, op, args, timeoutMs? }` | The operation's value (see [Page operations](#page-operations)). |
 | `page.cancel` | `{ context, callId? }` | `{}` |
+| `context.idle` | `{ id, enabled }` | With `features.idleRest`, allow this covered reader to rest after 12 quiet seconds. Keep a running hold during real-time work. |
+| `watch.range` | `{ context, id, incarnation, generation, turn, seq, start, end, offset? }` | With `features.watchRanges`, read up to 80 rows in [start, end). Each reply contains a contiguous dictionary chunk from start + offset (default zero), or null for an unavailable revision. Advance offset by the returned count at the same revision and commit only the complete range. An empty chunk means a row exceeds 256 KiB. |
 | `watch.ack` | `{ context, id, incarnation, generation, turn, seq }` | `{}` for the matching watch delivery. Stale acknowledgements have no effect. |
 | `action.record` | `ActionRecordParams` | `ActionReceipt` or, for lookup, `ActionLookup`. See [action records](#action-records). |
-| `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered? }` | `{ incarnation }` for ordered subscriptions and `{}` otherwise. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
+| `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered?, windowed? }` | `{ incarnation }` for ordered subscriptions and `{}` otherwise. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
 | `watch.unsubscribe` | `{ context, id }` | `{}`. Ends the subscription and closes the page's watch. |
 | `store.forget` | `{ context? }` | `{}`. Forgets the watch values the host kept, in memory and on the phone, of one context or every context. |
 | `debug.log` | `{ entries }` | `{}`. Writes events to the applet's debug log (see [Debug log](#debug-log)). |
@@ -689,7 +691,13 @@ Only the Hacklet developer changes these numbers. A change that alters a message
 
 When the binding advertises `features.orderedWatches`, subscribe with `ordered: true`. Check every incoming incarnation against the subscribe reply, including after yielding before applying a snapshot. The page echoes the incarnation from `watch.open` in every emit. The host checks the subscription, document, view and sequence. A patch requires its predecessor. Request a snapshot on a gap. Cached messages have no live document and need no acknowledgement.
 
-Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation, turn (`view.n`) and sequence. The ordered page producer awaits the matching foreground commit before sending the next part. A long list can arrive as an incomplete head and dependent patches. Apply the final order and coverage together. The host can retain one successor up to 32 KiB. When it cannot preserve the chain, it requests a fresh snapshot. On the normal host tick, missed acknowledgements trigger snapshot requests after 500, 1000 and 2000 ms minimum delays. After a further 2000 ms the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale and offer refresh. These timers never replay inputs.
+Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation, turn (`view.n`) and sequence. The ordered page producer awaits the matching foreground commit before sending the next part. A long list can arrive as an incomplete head and dependent patches. Apply the final order and coverage together. The host can retain one successor up to 32 KiB. When it cannot preserve the chain, it requests a fresh snapshot. Each dispatched part gets at least two seconds for acknowledgement. A missed acknowledgement requests a snapshot, up to three times. Waiting for the page to produce a snapshot consumes no acknowledgement budget. After a fourth missed acknowledgement the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale, request one fresh snapshot and offer refresh. After a send rejection the page schedules one delayed snapshot if the same watch and view are still live. Clearing the store requests a fresh snapshot for each affected open ordered watch. These timers never replay inputs.
+
+### Windowed reads
+
+Use `windowed: true` only for ordered, memory-only lists with stable keys. The first snapshot carries the order and up to 24 bodies. Patches carry changes to loaded bodies and the new order when it changes. The SDK requests up to 80 records at a time and discards replies if the page, owner, subscription, sequence or desired range changed. A fresh snapshot replaces the window. The host caps each table at 4096 records and 2 MiB of keyed record data.
+
+In React pass `snapshot.window?.keys ?? snapshot.keys` to VirtualList and `snapshot.window?.range` to onRange. Build the lookup from the aligned snapshot.keys and snapshot.items. Reserve the estimated height for a missing row and disable its actions. Paging uses the last key of the full order. Keep full lists when alerts, local search or client-side ordering depend on every record. Older runtimes return a regular feed.
 
 ## Action records
 

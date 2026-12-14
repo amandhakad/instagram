@@ -48,7 +48,7 @@ The tools are tested on macOS. Linux is expected to work. Windows is untested.
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx hacklet@0.0.1 applet create my-applet --origin https://news.ycombinator.com
+   npx hacklet@0.0.3 applet create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx hacklet applet check .

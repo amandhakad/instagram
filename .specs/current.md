@@ -12,9 +12,9 @@ Name Instagram, id `instagram`, origin https://www\.instagram\.com. Created 2026
 | Bundle format | 3 |
 | Protocol | 3 (a bundle built before it shows "Needs update" until rebuilt) |
 | Page control API (`adapterApi`) | 1 |
-| Applet version | 0.3.0 (alpha); `published/` holds 0.3.0, built with hacklet 0.0.2 |
-| SDK and tools | `hacklet` 0.0.1 (not on npm yet: built against the local Hacklet with `link-framework.mjs`) |
-| Kit | 0.0.1 (see `hacklet/kit.json`) |
+| Applet version | 0.4.0 |
+| SDK and tools | `hacklet` 0.0.3 |
+| Kit | 0.0.3 (see `hacklet/kit.json`) |
 
 ## Product scope
 
@@ -304,7 +304,7 @@ Not verified: signing in from the signed-out state (the session was kept), switc
 
 ## Development candidate, 14 December 2026
 
-Use Hacklet 0.0.3 from the local build for verification. The released dependency stays pinned until the new package is published. Shared tap and pull recognition own gesture cancellation. Defer Explore and Direct until first use. Coalesce DOM reads at the pace of the active page. Bound the action queue, drop obsolete work on account changes and check the live account again before each guarded effect.
+Use `npm ci` to install Hacklet 0.0.3 from the lockfile. Shared tap and pull recognition own gesture cancellation. Defer Explore and Direct until first use. Coalesce DOM reads at the pace of the active page. Bound the action queue, drop obsolete work on account changes and check the live account again before each guarded effect.
 
 Local checks passed with 73 tests, typecheck, applet check and build. Device evidence is separate. No live write has been verified.
 

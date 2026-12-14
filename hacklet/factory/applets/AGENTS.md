@@ -1,7 +1,5 @@
 # Applet builder instructions
 
-These development instructions target Hacklet 0.0.3. The bundled kit metadata and dependency lock still describe the previous release. Use the matching local framework checkout for this branch until the registry version is available. Follow [local framework setup](guides/getting-started.md) and never publish from a local override.
-
 Build the user's application from a website address and an ordinary description of the features and design they want. The user does not need to know Hacklet internals or list every screen.
 
 ## What an applet is
