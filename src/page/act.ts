@@ -179,6 +179,23 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   expect({ token, action: found.action as ActAction, on: found.on!, id });
   setTimeout(() => clearMark(doc, token), WRITE_MS + CONFIRM_MS);
   const unfollow = found.action === "follow" && !found.on;
+  if (unfollow && tokenOf(args.write)) {
+    // Keep the optional dialog under the same live call and grant. A direct
+    // withdrawal may answer without a dialog. Read that answer on timeout.
+    return {
+      guard: (element, completed) => {
+        if (!completed) return element === control && control.isConnected && locate(doc, args).control === control;
+        const confirmation = confirmUnfollow(doc, args.user, token);
+        return "steps" in confirmation && confirmation.guard?.(element, completed) === true;
+      },
+      steps: [
+        { op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } },
+        { op: "click", target: { css: `${CONFIRM} :is(${BUTTONS})`, text: "Unfollow", exact: true, strict: true }, timeoutMs: CONFIRM_MS },
+      ],
+      until: () => resultOf(token) !== null,
+      deadlineMs: WRITE_MS + CONFIRM_MS,
+    };
+  }
   const settled = (now: Document) => {
     const done = resultOf(token) !== null;
     if (done) clearMark(now, token);

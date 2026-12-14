@@ -156,13 +156,6 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
     return false;
   }
 
-  /** Clicks the Unfollow dialog's button when one asks; the outcome is read after (`confirmed`). */
-  async function confirmUnfollow(context: string, user: unknown): Promise<void> {
-    try {
-      await hacklet.context(context).invoke("confirmUnfollow", { user, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs: 14_000 });
-    } catch { /* the answer, or its absence, decides */ }
-  }
-
   /** Runs one `act` or `comment` invoke and reads its outcome. */
   async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number, again = true): Promise<Outcome> {
     const dryRun = dryRunAll();
@@ -186,8 +179,6 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
         return "failed";
       }
-      // An unfollow's click may have opened the confirm dialog: confirm there, when it asks.
-      if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context, args.user);
       // The clicks ran and the answer came: read it back. One that cannot be read stays unknown.
       return confirmed(context, "unknown");
     }

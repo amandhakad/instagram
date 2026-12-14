@@ -3,7 +3,7 @@ import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
-import { act, actResult, comment, confirmUnfollow, locate, reveal } from "./page/act.ts";
+import { act, actResult, comment, locate, reveal } from "./page/act.ts";
 import { startPage } from "./page/start.ts";
 import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
@@ -27,7 +27,7 @@ const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null
  */
 const SIGN_IN = new Set(["https://accounts.spotify.com", "https://accounts.google.com", "https://accounts.youtube.com", "https://consent.youtube.com"]);
 const signIn = (doc: Document | undefined) => SIGN_IN.has(doc?.location?.origin ?? "");
-const scoped = new Set(["act", "comment", "sendMessage", "confirmUnfollow"]);
+const scoped = new Set(["act", "comment", "sendMessage"]);
 function sameAccount(doc: Document, args: unknown) {
   const owner = (args as { account?: unknown } | null)?.account;
   const live = accountEvidence(doc);
@@ -104,7 +104,6 @@ export default definePageModule({
     comment: ({ document }, args) => comment(document, args),
     actResult: ({ document }, args) => actResult(document, args?.write),
     reveal: ({ document }, args) => reveal(document, args),
-    confirmUnfollow: ({ document }, args) => confirmUnfollow(document, args.user, args.write),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     loadMore: ({ document }, args) => loadMore(document, args),
