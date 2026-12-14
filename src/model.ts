@@ -1,4 +1,5 @@
 /** Data the page module reads from instagram.com and the screens render. Website text stays plain strings. */
+import type { AudioInfo } from "./shared/music.ts";
 
 export const ORIGIN = "https://www.instagram.com";
 
@@ -36,6 +37,8 @@ export interface PostView {
   verified: boolean;
   /** "Original audio", a place or "Suggested for you" under the username. */
   subtitle: string | null;
+  /** The post's song or original audio, structured (`src/page/audio.ts`); absent when it has none. */
+  audio?: AudioInfo | null;
   subtitleUrl: string | null;
   suggested: boolean;
   /** Images the website has loaded, in slide order. */
@@ -68,6 +71,38 @@ export interface StoryRing {
   /** The website's label, which the open command looks for. */
   label: string;
 }
+
+/** One story picture or video, from Instagram's own answer (decision-0020). */
+export interface StoryItem {
+  /** The media id (`pk`), which the story's URL names. */
+  id: string;
+  kind: "image" | "video";
+  src: string | null;
+  video: string | null;
+  width: number | null;
+  height: number | null;
+  /** Seconds since the epoch. */
+  taken: number | null;
+  /** A video's length in seconds. */
+  duration: number | null;
+  alt: string;
+}
+
+/** A user's story or a highlight, as the native viewer plays it. */
+export interface StoryReel {
+  /** The username in lower case, or `highlight:<id>`. */
+  key: string;
+  user: string;
+  avatar: string | null;
+  /** A highlight's title. */
+  title: string | null;
+  /** When the account last saw this reel, in seconds: the viewer starts at the first item after it. */
+  seen: number | null;
+  items: StoryItem[];
+}
+
+/** The story viewer's key of a user's story. */
+export const reelKey = (user: string) => user.toLowerCase();
 
 export interface CommentView {
   id: string;
@@ -270,4 +305,15 @@ export function imageUrl(src: string | null | undefined): string | null {
  */
 export function postsShowNone(posts: string | null | undefined, section: string): boolean {
   return section === "" && typeof posts === "string" && posts.trim() === "0";
+}
+
+/** "now", "5m", "3h", "2d", "4w", or a date for older times. */
+export function ago(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
+  if (s < 52 * 7 * 86_400) return `${Math.floor(s / (7 * 86_400))}w`;
+  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

@@ -30,7 +30,6 @@ Example request to an agent:
 | Implement a client in another language from the message format | [Protocol](guides/protocol.md) |
 | Keep applet specs and change records | [Applet records](guides/applet-records.md) |
 | Publish versions that people add from GitHub | [Publishing](guides/publishing.md) |
-| Sign in to test accounts during checks | [Test accounts skill](skills/hacklet-test-accounts/SKILL.md) |
 | Pick an agent skill | [Skills](skills/README.md) |
 
 Agents work from an ordinary product request. They ask focused questions when unresolved intent would change the result and choose routine implementation details themselves. These instructions reduce avoidable mistakes; they cannot overcome missing website access or a capability the host does not have.

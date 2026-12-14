@@ -7,10 +7,11 @@
  * the page's DOM stays the source for that page.
  */
 import { hash } from "../shared/feeds.ts";
+import { audioOf } from "./audio.ts";
 import {
-  ORIGIN, imageUrl, safeLink, validCode, validUser, videoUrl,
+  ORIGIN, ago, imageUrl, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
-  type StoryRing, type TagRow, type TextPart,
+  type StoryItem, type StoryReel, type StoryRing, type TagRow, type TextPart,
 } from "../model.ts";
 
 type Json = Record<string, unknown>;
@@ -166,16 +167,7 @@ export function timeOf(seconds: number | null, now = Date.now()): { time: string
   return { time: ago(ms, now), dateTime: date.toISOString() };
 }
 
-/** "now", "5m", "3h", "2d", "4w", or a date for older times. */
-export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
-  if (s < 52 * 7 * 86_400) return `${Math.floor(s / (7 * 86_400))}w`;
-  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
+export { ago };
 
 // ---- Text -------------------------------------------------------------------------------------
 
@@ -324,6 +316,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
     avatar: imageUrl(stringAt(owner, "profile_pic_url")),
     verified: boolAt(owner, "is_verified"),
     subtitle: location ? text(stringAt(location, "name"), 80) || null : audio ?? original,
+    audio: audioOf(media),
     subtitleUrl: location && stringAt(location, "pk") ? `${ORIGIN}/explore/locations/${stringAt(location, "pk")}/` : null,
     suggested: false,
     images: own.filter(slide => slide.src).map(slide => ({ src: slide.src!, alt: slide.alt })),
@@ -409,6 +402,70 @@ export function storiesOf(json: unknown, me: string | null, meId: string | null 
   return rings;
 }
 
+/** Items a reel keeps: Instagram allows 100 stories a day; the byte cap trims further. */
+const STORY_ITEMS_MAX = 60;
+
+/** One story item of an answer, or null. */
+export function storyItemOf(media: unknown): StoryItem | null {
+  const id = idAt(media, "pk", "id")?.replace(/_.*$/, "") ?? null;
+  const slide = slideOf(media);
+  if (!id || !/^\d{1,30}$/.test(id) || !slide) return null;
+  return {
+    id,
+    kind: slide.kind,
+    src: slide.src,
+    video: slide.video,
+    width: slide.width,
+    height: slide.height,
+    taken: numberAt(media, "taken_at"),
+    duration: numberAt(media, "video_duration"),
+    alt: slide.alt,
+  };
+}
+
+/** A reel (a user's story or a highlight) with items, or null: tray rows without items are rings only. */
+export function reelOf(raw: unknown): StoryReel | null {
+  const owner = objectAt(raw, "user") ?? objectAt(raw, "owner");
+  const user = stringAt(owner, "username");
+  if (!validUser(user)) return null;
+  const items = arrayAt(raw, "items").map(storyItemOf).filter((item): item is StoryItem => item !== null).slice(0, STORY_ITEMS_MAX);
+  if (!items.length) return null;
+  const id = stringAt(raw, "id") ?? "";
+  const highlight = /^highlight:(\d{1,30})$/.exec(id);
+  return {
+    key: highlight ? `highlight:${highlight[1]}` : user.toLowerCase(),
+    user,
+    avatar: imageUrl(stringAt(owner, "profile_pic_url")),
+    title: highlight ? text(stringAt(raw, "title"), 60) || null : null,
+    seen: numberAt(raw, "seen"),
+    items,
+  };
+}
+
+/**
+ * The reels with items in an answer, wherever they sit: the tray's first rows, `reels_media` (a
+ * list, or `reels` as a map), and GraphQL connections of reels. Read from the shape, not the
+ * envelope's name, which Instagram changes.
+ */
+export function reelsOf(json: unknown): StoryReel[] {
+  const found = new Map<string, StoryReel>();
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 7 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const entry of value) visit(entry, depth + 1);
+      return;
+    }
+    if (Array.isArray((value as Json).items) && (objectAt(value, "user") ?? objectAt(value, "owner"))) {
+      const reel = reelOf(value);
+      if (reel && !found.has(reel.key)) found.set(reel.key, reel);
+      return;
+    }
+    for (const entry of Object.values(value as Json)) visit(entry, depth + 1);
+  };
+  visit(json, 0);
+  return [...found.values()];
+}
+
 // ---- Comments ---------------------------------------------------------------------------------
 
 export function commentOf(raw: unknown, now = Date.now()): CommentView | null {
@@ -435,14 +492,15 @@ export function commentOf(raw: unknown, now = Date.now()): CommentView | null {
 export const isCommentsRoot = (name: string) => /comments/.test(name) && !/child|repl/.test(name) && !isWriteRoot(name);
 
 /** The comments of a v1 answer (`comments`) or a GraphQL comments connection. */
-export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null } {
+export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null; count: number | null } {
   const roots = graphqlRoots(json);
   const connection = Object.keys(roots).find(key => isCommentsRoot(key) && isObject(roots[key]));
   const raw = connection ? nodesOf(roots[connection]) : arrayAt(json, "comments");
   const page = connection ? roots[connection] : json;
   const comments = raw.map(comment => commentOf(comment, now)).filter((comment): comment is CommentView => comment !== null);
   const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id");
-  return { comments, more: hasMore(page), mediaId };
+  const count = numberAt(page, "comment_count") ?? numberAt(page, "count") ?? numberAt(json, "comment_count");
+  return { comments, more: hasMore(page), mediaId, count };
 }
 
 // ---- Profiles ---------------------------------------------------------------------------------
@@ -639,6 +697,12 @@ export function writeOfPath(path: string): WriteAnswer | null {
  * missing here leaves the write's outcome unknown, never wrong.
  */
 export const GRAPHQL_WRITES: Readonly<Record<string, Omit<WriteAnswer, "id">>> = {
+  // Seen on a phone (2026-12): the mobile website's like, save and comment.
+  xig_media_like: { action: "like", on: true },
+  xig_media_unlike: { action: "like", on: false },
+  xig_media_save: { action: "save", on: true },
+  xig_media_unsave: { action: "save", on: false },
+  xig_comment_create: { action: "comment", on: true },
   xdt_mark_media_like: { action: "like", on: true },
   xdt_mark_media_unlike: { action: "like", on: false },
   xdt_unmark_media_like: { action: "like", on: false },
@@ -678,12 +742,26 @@ function writeIdOf(root: unknown): string | null {
 export function writeOfGraphql(roots: Json): WriteAnswer | null {
   for (const key of Object.keys(roots)) {
     const found = GRAPHQL_WRITES[key];
-    if (found && Object.hasOwn(GRAPHQL_WRITES, key)) return { ...found, id: writeIdOf(roots[key]) };
+    // The `xig_` answers' shapes are unconfirmed: an id read from them could be the new comment's,
+    // so they name none and confirm only the one write of their kind waiting (`answerOf`).
+    if (found && Object.hasOwn(GRAPHQL_WRITES, key)) return { ...found, id: key.startsWith("xig_") ? null : writeIdOf(roots[key]) };
   }
   return null;
 }
 
 /** Whether a write's answer says it took: a 200 whose JSON has no failure status. */
+/** A direct message the website sends: a story reply is one (UNCONFIRMED names). */
+export const isSendPath = (path: string) => /^\/direct_v2\/threads\/broadcast\/[a-z_]{1,40}\/$/.test(path);
+export const isSendRoot = (name: string) => /direct.*(send|broadcast)|reel_share|send_message|story_reply/i.test(name);
+
+/** A comment like or unlike the website sends, with the comment's id. */
+export function commentLikeOfPath(path: string): { id: string; on: boolean } | null {
+  const match = /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
+  if (!match) return null;
+  const [word, id] = match[1] === "like" || match[1] === "unlike" ? [match[1], match[2]!] : [match[2]!, match[1]!];
+  return { id, on: word === "like" };
+}
+
 export function writeOk(status: number, json: unknown): boolean {
   if (status < 200 || status >= 300) return false;
   if (!isObject(json)) return status === 200;

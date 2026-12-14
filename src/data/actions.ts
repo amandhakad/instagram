@@ -27,7 +27,7 @@ export type Outcome = "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
 export interface Shown {
   on: boolean;
   /** `dry`: a dry run found the control and clicked nothing; the record's state shows. */
-  phase: "pending" | "done" | "failed" | "dry";
+  phase: "pending" | "done" | "failed" | "dry" | "unknown";
   at: number;
 }
 
@@ -54,6 +54,7 @@ export interface Actions {
   send(input: { thread: string; text: string; context: string }): Promise<{ outcome: Outcome; message?: string }>;
   /** The context a write runs in, or null: the shell keeps it running meanwhile. */
   running: Store<string | null>;
+  review: Store<{ label: string; checked: () => Promise<void> } | null>;
   clear(): void;
 }
 
@@ -77,7 +78,11 @@ function dryRunAll(): boolean {
 }
 
 interface Job {
+  changedAt: number;
+  submission?: string;
   key: string;
+  account: string;
+  epoch: number;
   run: () => Promise<Outcome>;
   started: boolean;
   done: (outcome: Outcome) => void;
@@ -103,20 +108,30 @@ function signal<T>(initial: T) {
   };
 }
 
-export function createActions(hacklet: Hacklet): Actions {
+export function createActions(hacklet: Hacklet, owner: () => string | null): Actions {
   const overlay = new Map<string, Shown>();
   const version = signal(0);
+  const review = signal<{ label: string; checked: () => Promise<void> } | null>(null);
   const running = signal<string | null>(null);
   const queue: Job[] = [];
   let draining = false;
-  const keyOf = (action: WriteAction, target: string) => `${action}:${target.toLowerCase()}`;
+  let epoch = 0;
+  const current = (job: Job) => job.epoch === epoch && job.account === owner();
+  const accountForStep = () => {
+    const job = queue[0];
+    if (!job || !current(job)) throw new Error("Account changed");
+    return job.account;
+  };
+  const keyOf = (action: WriteAction, target: string) => `${action}:${action === "follow" ? target.toLowerCase() : target}`;
   const bump = () => version.set(version.get() + 1);
 
   /** The answer to the write just started in `context`, or `otherwise` when none came. */
   async function confirmed(context: string, otherwise: Outcome): Promise<Outcome> {
     try {
-      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null }>("actResult", {}, { deadlineMs: 3000 });
+      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: queue[0]?.submission }, { deadlineMs: 3000 });
       const mutation = result.value?.mutation;
+      // The answer names no reader knew while the write waited: a new write answer shows here.
+      if (!mutation && result.value?.roots?.length) hacklet.debug("act.roots", { names: result.value.roots.join(",") });
       if (mutation) return mutation.ok ? "ok" : "failed";
     } catch { /* below */ }
     return otherwise;
@@ -141,22 +156,15 @@ export function createActions(hacklet: Hacklet): Actions {
     return false;
   }
 
-  /** Clicks the Unfollow dialog's button when one asks; the outcome is read after (`confirmed`). */
-  async function confirmUnfollow(context: string): Promise<void> {
-    try {
-      await hacklet.context(context).invoke("confirmUnfollow", {}, { deadlineMs: 14_000 });
-    } catch { /* the answer, or its absence, decides */ }
-  }
-
   /** Runs one `act` or `comment` invoke and reads its outcome. */
   async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number, again = true): Promise<Outcome> {
     const dryRun = dryRunAll();
     let result;
     try {
-      result = await hacklet.context(context).invoke<ActReport>(command, { ...args, dryRun }, { deadlineMs });
+      result = await hacklet.context(context).invoke<ActReport>(command, { ...args, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs });
     } catch (error) {
       hacklet.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
-      return "failed";
+      return "unknown";
     }
     const value = result.value;
     if (result.outcome === "observed") {
@@ -171,15 +179,12 @@ export function createActions(hacklet: Hacklet): Actions {
         // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
         return "failed";
       }
-      // An unfollow's click may have opened the confirm dialog: confirm there, when it asks.
-      if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
       // The clicks ran and the answer came: read it back. One that cannot be read stays unknown.
       return confirmed(context, "unknown");
     }
     // Refused before any click, or cancelled by a navigation: nothing was written.
     if (result.outcome === "failed" || result.outcome === "cancelled") return "failed";
-    // Clicked, then the answer did not come in time; an unfollow's dialog may still ask.
-    if (command === "act" && args.action === "follow" && args.on === false) await confirmUnfollow(context);
+    // After a timeout the dialog may now belong to another target. Never click again.
     return confirmed(context, "unknown");
   }
 
@@ -189,10 +194,37 @@ export function createActions(hacklet: Hacklet): Actions {
     try {
       while (queue.length) {
         const job = queue[0]!;
+        while (job.input && current(job) && performance.now() - job.changedAt < 200) {
+          await new Promise(resolve => setTimeout(resolve, Math.ceil(200 - (performance.now() - job.changedAt))));
+        }
         job.started = true;
         running.set(job.context);
         let outcome: Outcome;
-        try { outcome = await job.run(); } catch { outcome = "failed"; }
+        try {
+          if (!current(job)) outcome = "failed";
+          else if (dryRunAll()) outcome = await job.run();
+          else {
+            const result = await hacklet.actions.perform(job.account, job.key, job.input?.on ?? true,
+              () => current(job), submission => {
+                job.submission = submission;
+                return job.run();
+              }, answer => answer === "unknown" ? "unknown" : answer === "ok" || answer === "satisfied" ? "confirm" : "reject");
+            outcome = result.value ?? (result.state === "reject" ? "failed" : "unknown");
+            const checked = result.checked;
+            if (current(job) && checked) {
+              const item = { label: job.key.split(":")[0]!, checked: async () => {
+                if (!current(job) || review.get() !== item) return;
+                await checked();
+                if (!current(job) || review.get() !== item) return;
+                review.set(null);
+                if (overlay.get(job.key)?.phase === "unknown") { overlay.delete(job.key); bump(); }
+                hacklet.context(job.context).resync();
+              } };
+              review.set(item);
+            }
+          }
+        } catch { outcome = "unknown"; }
+        if (!current(job)) outcome = "unknown";
         queue.shift();
         if (outcome === "failed" || outcome === "unknown") hacklet.debug("act.write", { key: job.key.split(":")[0], outcome });
         job.done(outcome);
@@ -205,7 +237,9 @@ export function createActions(hacklet: Hacklet): Actions {
 
   function enqueue(key: string, context: string, run: () => Promise<Outcome>, input?: WriteInput): Promise<Outcome> {
     return new Promise(resolve => {
-      queue.push({ key, context, run, started: false, done: resolve, input });
+      const account = owner();
+      if (!account || queue.length >= 64) return resolve("failed");
+      queue.push({ key, context, account, epoch, changedAt: performance.now(), run, started: false, done: resolve, input });
       void drain();
     });
   }
@@ -213,6 +247,7 @@ export function createActions(hacklet: Hacklet): Actions {
   return {
     version: version.store,
     running: running.store,
+    review: review.store,
     shown(action, target) {
       const entry = overlay.get(keyOf(action, target));
       if (entry && entry.phase === "done" && Date.now() - entry.at > KEEP_MS) return undefined;
@@ -220,11 +255,13 @@ export function createActions(hacklet: Hacklet): Actions {
     },
     write(input) {
       const key = keyOf(input.action, input.target);
+      const startedIn = epoch;
       overlay.set(key, { on: input.on, phase: "pending", at: Date.now() });
       bump();
       // A tap on a write that has not started yet replaces it.
       const waiting = queue.find(job => job.key === key && !job.started);
       if (waiting?.input) {
+        waiting.changedAt = performance.now();
         waiting.input.on = input.on;
         return new Promise(resolve => {
           const before = waiting.done;
@@ -237,9 +274,9 @@ export function createActions(hacklet: Hacklet): Actions {
       const job: WriteInput = { ...input };
       return enqueue(key, job.context, () => invoke("act", job.context, args(job), ACT_DEADLINE_MS), job).then(outcome => {
         const now = overlay.get(key);
-        if (now && now.on === job.on) {
+        if (epoch === startedIn && now && now.on === job.on && !queue.some(entry => entry.key === key)) {
           // A dry run changed nothing: the record's state shows again, with a notice.
-          overlay.set(key, { on: job.on, phase: outcome === "failed" ? "failed" : outcome === "dry-run" ? "dry" : "done", at: Date.now() });
+          overlay.set(key, { on: job.on, phase: outcome === "unknown" ? "unknown" : outcome === "failed" ? "failed" : outcome === "dry-run" ? "dry" : "done", at: Date.now() });
           bump();
         }
         return outcome;
@@ -249,32 +286,34 @@ export function createActions(hacklet: Hacklet): Actions {
       const args = { code: input.code, text: input.text, id: input.id ?? undefined };
       return enqueue(`comment:${input.code}`, input.context, () => invoke("comment", input.context, args, COMMENT_DEADLINE_MS));
     },
-    send(input) {
-      return new Promise(resolve => {
-        void enqueue(`send:${input.thread}`, input.context, async () => {
-          const dryRun = dryRunAll();
-          let result;
-          try {
-            result = await hacklet.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun }, { deadlineMs: SEND_DEADLINE_MS });
-          } catch (error) {
-            hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
-            resolve({ outcome: "failed" });
-            return "failed";
-          }
-          const value = result.value;
-          let outcome: Outcome;
-          if (result.outcome === "observed" && isSendReport(value)) {
-            hacklet.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
-            outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
-          } else if (result.outcome === "observed") outcome = "ok";
-          else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
-          else outcome = "unknown";
-          resolve({ outcome, ...(result.outcome === "failed" && result.message ? { message: result.message } : {}) });
-          return outcome;
-        });
+    async send(input) {
+      let message: string | undefined;
+      const outcome = await enqueue(`send:${input.thread}`, input.context, async () => {
+        const dryRun = dryRunAll();
+        let result;
+        try {
+          result = await hacklet.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs: SEND_DEADLINE_MS });
+        } catch (error) {
+          hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+          return "unknown";
+        }
+        const value = result.value;
+        let outcome: Outcome;
+        if (result.outcome === "observed" && isSendReport(value)) {
+          hacklet.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
+          outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
+        } else if (result.outcome === "observed") outcome = "ok";
+        else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
+        else outcome = "unknown";
+        if (result.outcome === "failed" && result.message) message = result.message;
+        return outcome;
       });
+      return { outcome, ...(message ? { message } : {}) };
     },
     clear() {
+      epoch++;
+      review.set(null);
+      for (const job of queue.splice(draining ? 1 : 0)) job.done("failed");
       overlay.clear();
       bump();
     },

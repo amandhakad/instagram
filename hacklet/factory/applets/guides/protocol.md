@@ -130,7 +130,11 @@ Params and results use the field names shown.
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
 | `page.call` | `{ context, generation, op, args, timeoutMs? }` | The operation's value (see [Page operations](#page-operations)). |
 | `page.cancel` | `{ context, callId? }` | `{}` |
-| `watch.subscribe` | `{ context, id, spec, when?, persist? }` | `{}` at once. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
+| `context.idle` | `{ id, enabled }` | With `features.idleRest`, allow this covered reader to rest after 12 quiet seconds. Keep a running hold during real-time work. |
+| `watch.range` | `{ context, id, incarnation, generation, turn, seq, start, end, offset? }` | With `features.watchRanges`, read up to 80 rows in [start, end). Each reply contains a contiguous dictionary chunk from start + offset (default zero), or null for an unavailable revision. Advance offset by the returned count at the same revision and commit only the complete range. An empty chunk means a row exceeds 256 KiB. |
+| `watch.ack` | `{ context, id, incarnation, generation, turn, seq }` | `{}` for the matching watch delivery. Stale acknowledgements have no effect. |
+| `action.record` | `ActionRecordParams` | `ActionReceipt` or, for lookup, `ActionLookup`. See [action records](#action-records). |
+| `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered?, windowed? }` | `{ incarnation }` for ordered subscriptions and `{}` otherwise. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
 | `watch.unsubscribe` | `{ context, id }` | `{}`. Ends the subscription and closes the page's watch. |
 | `store.forget` | `{ context? }` | `{}`. Forgets the watch values the host kept, in memory and on the phone, of one context or every context. |
 | `debug.log` | `{ entries }` | `{}`. Writes events to the applet's debug log (see [Debug log](#debug-log)). |
@@ -159,7 +163,7 @@ Only a context document sends these. All but `page.share` and `debug.log` are ab
 | --- | --- | --- |
 | `page.result` | `{ callId, ok, value?, error? }` | `{}`. Answers one call. |
 | `page.progress` | `{ callId, state, completedSteps? }` | `{}`. `state` is `dispatched` or `navigating`. |
-| `page.emit` | `{ stream, kind, seq, view, url, data }` | `{}`. One message of a watch stream. |
+| `page.emit` | `{ stream, kind, seq, view, url, data, incarnation? }` | `{}`. One message of a watch stream. |
 | `page.input` | `{ callId, events }` | `{}` once the shell dispatched the events. |
 | `page.files` | `{ callId, ids }` | `{ count }` once the shell posted the files to the page (see [User actions](#user-actions)). |
 | `page.share` | `{ title?, text?, url?, active }` | `{ shown: true }`. The website's own `navigator.share` (see [User actions](#user-actions)). |
@@ -190,7 +194,7 @@ Events the foreground receives:
 | `context.grantEnded` | `{ id, grant, used }`. A grant from `context.grant` was used, or ended unused (see [Grants](#grants)). |
 | `back` | `{}`. The user pressed Back; answer with `back.handled` or `back.leave`. |
 | `retired` | `{}`. The document will get no more answers. |
-| `page.emit` | `{ context, generation, stream, kind, seq, view, url, data, cached?, at? }` |
+| `page.emit` | `{ context, generation, stream, kind, seq, view, url, data, cached?, at?, incarnation?, deliveryFailed? }` |
 | `page.progress` | `{ context, callId, state, completedSteps? }` |
 
 Events a context document receives:
@@ -682,3 +686,23 @@ The current values are those in `compat.ts`. What each mismatch does today:
 - `session.save` with another `version` answers `INVALID_ARGUMENT`.
 
 Only the Hacklet developer changes these numbers. A change that alters a message, an operation, a locator or read key, or an error code's meaning in a way an existing client or page agent would misread needs a new number, and this file changes with it.
+
+## Ordered delivery
+
+When the binding advertises `features.orderedWatches`, subscribe with `ordered: true`. Check every incoming incarnation against the subscribe reply, including after yielding before applying a snapshot. The page echoes the incarnation from `watch.open` in every emit. The host checks the subscription, document, view and sequence. A patch requires its predecessor. Request a snapshot on a gap. Cached messages have no live document and need no acknowledgement.
+
+Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation, turn (`view.n`) and sequence. The ordered page producer awaits the matching foreground commit before sending the next part. A long list can arrive as an incomplete head and dependent patches. Apply the final order and coverage together. The host can retain one successor up to 32 KiB. When it cannot preserve the chain, it requests a fresh snapshot. Each dispatched part gets at least two seconds for acknowledgement. A missed acknowledgement requests a snapshot, up to three times. Waiting for the page to produce a snapshot consumes no acknowledgement budget. After a fourth missed acknowledgement the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale, request one fresh snapshot and offer refresh. After a send rejection the page schedules one delayed snapshot if the same watch and view are still live. Clearing the store requests a fresh snapshot for each affected open ordered watch. These timers never replay inputs.
+
+### Windowed reads
+
+Use `windowed: true` only for ordered, memory-only lists with stable keys. The first snapshot carries the order and up to 24 bodies. Patches carry changes to loaded bodies and the new order when it changes. The SDK requests up to 80 records at a time and discards replies if the page, owner, subscription, sequence or desired range changed. A fresh snapshot replaces the window. The host caps each table at 4096 records and 2 MiB of keyed record data.
+
+In React pass `snapshot.window?.keys ?? snapshot.keys` to VirtualList and `snapshot.window?.range` to onRange. Build the lookup from the aligned snapshot.keys and snapshot.items. Reserve the estimated height for a missing row and disable its actions. Paging uses the last key of the full order. Keep full lists when alerts, local search or client-side ordering depend on every record. Older runtimes return a regular feed.
+
+## Action records
+
+The foreground can use `action.record` with `features.actionJournal`. Send `scope` (verified account), `key` (entity and field), unique `submission`, positive safe integer `sequence` increasing within the foreground, boolean `desired` and `transition`. Identifiers contain 1–160 ASCII letters, digits, underscores, hyphens, periods or colons. Keep content out of identifiers.
+
+`begin` returns a string id, state and boolean execute. Only execute on a fresh true grant. For a journaled invoke pass its submission as `args.receipt`. Await the first progress response before running a step. The host consumes the live foreground grant at that boundary. Retirement or suspension invalidates executable ownership. Recheck the account and target in the page. Send the same decision with `confirm`, `reject` or `unknown`. A lost reply never authorizes a retry. The host serializes journal transitions. The foreground still runs the page command.
+
+For `lookup`, use the same scope and key with submission "lookup", sequence 1 and desired false. Each unconsumed receipt returns id, state, submission, sequence and desired. A new foreground sees abandoned dispatches as unknown. Reconcile the exact receipt and send `consume` for its original decision after handling it. Never consume a dispatching record. The SDK contracts define these JSON shapes independently of React.

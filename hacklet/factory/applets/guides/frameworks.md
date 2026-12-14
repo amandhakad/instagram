@@ -17,6 +17,8 @@ Both templates use `build.foreground: { entry }`, so the tool bundles the UI wit
 
 ## The renderer seam
 
+Keep normalized records and action outcomes serializable. Page readers and stores own no components, DOM references or callbacks in their record values. A renderer subscribes, reads stable snapshots and sends user intents. Keep framework and language bindings out of the wire format. See [ordered delivery](protocol.md#ordered-delivery) when implementing a binding.
+
 Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ hacklet, router, data }`, and `src/main.ts` calls it ([patterns](getting-started.md#project-layout)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
 
 A renderer subscribes to the stores it draws (`subscribe` and `getSnapshot`, the shape React's `useSyncExternalStore` and most frameworks' external stores take) and to the router. Stores that share the data layer's scheduler change together once per frame, so a renderer draws at most once per frame.

@@ -19,8 +19,8 @@ function GridBody({ screen, empty }: { screen: string; empty: string }) {
   if (view === "loading") return <Skeleton label="Loading posts" kind="grid" />;
   if (view === "empty") return <Notice title={empty}><p>Try another word or hashtag.</p></Notice>;
   return <>
-    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} items={grid.items} />
-    <LoadMore context={context} grid after={grid.status === "ready" ? grid.keys.at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} />
+    <LoadMore context={context} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </>;
 }
 
@@ -86,6 +86,7 @@ export function SearchScreen() {
       <span className="round-icon"><Icon name="search" /></span><span>Search posts for “{q.trim()}”</span>
     </button>}
     {page.status === "error" && <LoadError error={page.error} />}
+    {query && !value && found.status === "loading" && page.status !== "error" && <Skeleton label="Searching" kind="search" rows={6} />}
     {value && value.tags.length > 0 && <div className="rows">
       {value.tags.map(row => <div key={row.tag} className="row" role="link" tabIndex={0} {...tap(() => navigate({ url: tagUrl(row.tag), context: "explore" }))}>
         <span className="round-icon" aria-hidden="true">#</span>
