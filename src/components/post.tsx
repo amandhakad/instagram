@@ -79,18 +79,23 @@ function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void 
  * control plays a video in place, the media opens the full-screen viewer, and the rest of the
  * card opens the post; links and controls in it keep their own action.
  */
-export const PostCard = memo(function PostCard({ post, actionable, context, focus = false, seed = false }: {
-  post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
+export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, seed = false }: {
+  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
   const { navigate, viewWebsite } = useRouterActions();
-  const [slide, setSlide] = useState(0);
+  const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
+  const setSlide = (next: number) => {
+    positions?.set(post.code, next);
+    selectSlide(next);
+  };
   const like = useWrite("like", post.code, post.id, post.liked, context);
   const save = useWrite("save", post.code, post.id, post.saved, context);
   const slides = slidesOf(post);
   const count = Math.max(post.slides, slides.length);
   const index = Math.min(slide, Math.max(0, slides.length - 1));
   const shown = slides[index];
+  const firstDot = Math.max(0, Math.min(index - 4, count - 10));
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
   const website = () => { if (!focus) open(post.url); viewWebsite(); };
@@ -141,7 +146,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, focu
       </>}
     </SwipeMedia>
     {count > 1 && <div className="dots" aria-hidden="true">
-      {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index ? "dot on" : "dot"} />)}
+      {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index - firstDot ? "dot on" : "dot"} />)}
     </div>}
 
     <div className="post-actions">

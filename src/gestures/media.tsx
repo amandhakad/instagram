@@ -43,6 +43,8 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
   style?: CSSProperties;
   children?: ReactNode;
 }) {
+  const first = Math.max(0, index - 1);
+  const visible = Math.min(Math.max(1, count), index + 2) - first;
   const box = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
@@ -65,7 +67,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if (press.current?.mode === "drag") return;
     place(0, shownIndex.current !== index);
     shownIndex.current = index;
-  });
+  }, [index]);
   useEffect(() => () => { window.clearTimeout(single.current); pinch.current?.end(); }, []);
 
   const tapAt = (x: number, y: number) => {
@@ -89,14 +91,16 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if ((event.target as Element).closest?.("button, a") && event.target !== event.currentTarget) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (fingers.current.size === 2 && press.current?.mode !== "drag") {
+    if (fingers.current.size === 2) {
+      window.clearTimeout(single.current);
+      lastTap.current = null;
+      if (press.current?.mode === "drag") place(0, true);
+      if (press.current) press.current.mode = "none";
       // Pictures only: a copied <video> starts unloaded and would zoom a blank frame.
-      const slide = track.current?.children[index];
+      const slide = track.current?.children[index - first];
       const picture = slide && !slide.querySelector("video") ? slide.querySelector("img") : null;
       const [a, b] = [...fingers.current.values()];
       if (picture && a && b) {
-        window.clearTimeout(single.current);
-        lastTap.current = null;
         pinch.current = startPinch(picture, a, b);
         for (const id of fingers.current.keys()) event.currentTarget.setPointerCapture?.(id);
         if (press.current) press.current.mode = "pinch";
@@ -152,6 +156,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if (!p || p.id !== event.pointerId) return;
     press.current = null;
     if (p.mode === "drag") {
+      if (event.type !== "pointerup") { place(0, true); return; }
       let to = index;
       if ((p.dx < -p.width * TURN_SHARE || p.speed < -FLICK) && index < count - 1) to = index + 1;
       else if ((p.dx > p.width * TURN_SHARE || p.speed > FLICK) && index > 0) to = index - 1;
@@ -168,13 +173,17 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if (event.detail === 0) onOpen();
   };
 
-  return <div ref={box} className="media swipe" role="button" tabIndex={0} aria-label={label} data-viewer-source={source} style={style}
-    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClick={onClick}
-    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }}>
+  return <div ref={box} className="media swipe" role="group" aria-label={count > 1 ? `${label}, slide ${index + 1} of ${count}` : label} data-viewer-source={source} style={style}
+    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={event => { if (event.target === event.currentTarget) onPointerEnd(event); }} onClick={onClick}>
+    <button type="button" className="media-open" aria-label={label} onClick={onOpen} />
     <div className="media-track" ref={track}>
-      {Array.from({ length: Math.max(1, count) }, (_, at) => <div className="media-slide" key={at} aria-hidden={at !== index || undefined}>
-        {Math.abs(at - index) <= 1 ? slide(at) : null}
-      </div>)}
+      {Array.from({ length: visible }, (_, offset) => {
+        const at = first + offset;
+        return <div className="media-slide" key={at} aria-hidden={at !== index || undefined}
+          style={offset === 0 && first ? { marginLeft: `${first * 100}%` } : undefined}>
+          {slide(at)}
+        </div>;
+      })}
     </div>
     {children}
   </div>;

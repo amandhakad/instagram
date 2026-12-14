@@ -50,18 +50,21 @@ export function HomeScreen() {
   const stable = useStableKeys(feed.keys, scope, scroller, POSTS_MAX * 2, feed.complete && !feed.truncated && feed.status === "ready");
   const memory = useRef<{ scope: string; posts: Map<string, PostView> }>({ scope, posts: new Map() });
   if (memory.current.scope !== scope) memory.current = { scope, posts: new Map() };
+  const slides = useMemo(() => new Map<string, number>(), [scope, epoch]);
   const byKey = useMemo(() => {
     const posts = memory.current.posts;
     feed.items.forEach((post, index) => posts.set(feed.keys[index]!, post));
     const visible = new Set(stable.keys);
     for (const key of posts.keys()) if (!visible.has(key)) posts.delete(key);
+    const retained = new Set([...posts.values()].map(post => post.code));
+    for (const code of slides.keys()) if (!retained.has(code)) slides.delete(code);
     return new Map(posts);
-  }, [feed.items, feed.keys, scope, stable.keys]);
+  }, [feed.items, feed.keys, scope, stable.keys, slides]);
   const reveal = useReveal(feed.keys.length > 0);
   const render = useCallback((postKey: string) => {
     const post = byKey.get(postKey);
-    return post ? <PostCard post={post} actionable={actionable} context={context} /> : null;
-  }, [actionable, byKey, context]);
+    return post ? <PostCard positions={slides} post={post} actionable={actionable} context={context} /> : null;
+  }, [actionable, byKey, context, slides]);
 
   let body;
   const signedOut = page.status === "auth" || page.signedIn === false;
@@ -99,7 +102,7 @@ export function HomeScreen() {
     viewWebsite("primary");
   };
 
-  return <PageScroller busy={refresh.busy} context={context}>
+  return <PageScroller busy={refresh.busy} context={context} pull={!signedOut}>
     <header className="home-bar" ref={bar}>
       <button type="button" className="icon-button" aria-label="Create on Instagram" onClick={create}>
         <Icon name="plus" />

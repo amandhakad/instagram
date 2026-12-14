@@ -311,3 +311,7 @@ Local checks passed with 73 tests, typecheck, applet check and build. Device evi
 ## Ordered feeds and action recovery
 
 Retain a bounded timeline during incomplete reads and accept a complete empty feed. Reset screens on account changes. Combine rapid toggles and verify the original target before acting, including the unfollow dialog.
+
+## Feed carousels
+
+Render the current slide and adjacent slides. Keep the selected slide while its post remains in this account and feed. Cancelling a drag returns to the current slide. Arrow buttons remain separate from opening media. Signed-out Home has no pull refresh.

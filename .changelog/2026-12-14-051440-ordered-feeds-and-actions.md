@@ -3,3 +3,5 @@
 Retain a bounded timeline during incomplete reads and accept a complete empty feed. Reset screens on account changes. Combine rapid toggles and verify the original target before acting, including the unfollow dialog.
 
 Typecheck, existing tests, applet check and build passed with the local 0.0.3 SDK. Installed in the developer build on the phone. No live writes.
+
+Phone follow-up. The developer install was signed out. A temporary sample used 80 local cards with 14 slides each. Android reported 460/1504 janky frames before windowing and 246/1478 afterward. Slide 5 survived scrolling 17 rows away and back. Arrows became separately accessible. Restored the normal bundle at revision 6. Typecheck, 73 tests, check and build passed. Live authenticated journeys remain unverified.
