@@ -445,3 +445,7 @@ Check app.more for ready, end, stalled, failed or retired, the added count and t
 ### Recover Instagram writes after restart
 
 Decision 0043. The receipts collection holds a versioned random journal key per account and action target while a decision is outstanding. No text enters the pointer. An old receipt still opens Needs checking. Back leaves it unresolved. Check app.write for JOURNAL on a storage or grant refusal and PRIOR_RECEIPT for review. A phone restart and delivery check remain pending.
+
+### Wait for visible paging results
+
+Decision 0044. Home and grids wait for a fresh route. A missing layout gets three more measurements over 1.5 seconds. One scroll releases the queue for writes. New foreground keys count as ready even after trimming. An explicit end stops requests. No growth after ten seconds offers Try again. Compare app.more added and total on a phone.

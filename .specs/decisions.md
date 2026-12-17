@@ -251,3 +251,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0043: Keep a durable pointer to each unfinished write
 
 2026-12-18, native parity phone follow-up. W1 showed superseded receipts after a restart on Hacklet 0.0.3. Use a fresh journal field for every Instagram decision. Before granting it, look up the previous field for this account and target, including the original stable key on upgrade. Save the new field with a revision check before dispatch. Keep decision 0036 and require review of unresolved or unacknowledged receipts. Never replay the effect.
+
+## decision-0044: Finish paging when the visible list grows
+
+2026-12-18, native parity phone follow-up. W3 and W5 showed a grid failure on open and stalls during successful deliveries. A profile header can precede tile layout. The website's last element can change before the foreground receives rows. Replace the 400 ms grace in decision 0041 with one bounded command and a separate delivery deadline. Use the SDK's bounded command directly so the page queue covers only the scroll. A missing layout can be measured again before scrolling.

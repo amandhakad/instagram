@@ -2,7 +2,7 @@ import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
   accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
-  ownProfile, permalinkOf, personKey, personRow, postKey, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
+  ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
 
@@ -98,13 +98,6 @@ export const query = value(doc => doc.querySelector<HTMLInputElement>('input[pla
 
 // ---- Commands ---------------------------------------------------------------------------------
 
-/** The key of the last item a list shows. */
-const lastOf = (doc: Document, selector: string) => {
-  const items = doc.querySelectorAll(selector);
-  const last = items[items.length - 1];
-  return last ? last.getAttribute("href") ?? postKey(last) : null;
-};
-
 /**
  * Where `loadMore` scrolls: just past the last item, so it leaves the view, as does every item
  * above it, and Instagram's loader below it comes in. Never the document's very end, where
@@ -126,19 +119,11 @@ export function stepTo(doc: Document, selector: string): number | null {
   return Math.max(0, Math.min(below, end));
 }
 
-/**
- * Scrolls the page past its last item, which makes Instagram load the next posts. A new last item
- * is the evidence; a page whose last item stays put has nothing more right now.
- */
-export function loadMore(doc: Document, args?: Record<string, unknown>): CommandResult {
-  const selector = args?.grid ? `main :is(${GRID})` : "main article";
-  const before = lastOf(doc, selector);
-  const y = stepTo(doc, selector);
-  if (y === null) throw new Error("No next page to measure");
-  return { steps: [{ op: "scroll", to: { y } }], until: now => {
-    const last = lastOf(now, selector);
-    return last !== null && last !== before;
-  }, deadlineMs: 10_000 };
+/** A missing layout permits a later measurement. Only the feed proves growth. */
+export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false } {
+  const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
+  if (y === null) return { layout: false };
+  return { steps: [{ op: "scroll", to: { y } }] };
 }
 
 /** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */

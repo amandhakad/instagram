@@ -18,7 +18,7 @@ function GridBody({ screen, empty }: { screen: string; empty: string }) {
   return <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
     empty={<Notice title={empty}><p>Try another word or hashtag.</p></Notice>}>
     <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} />
-    <LoadMore context={context} keys={grid.window?.keys ?? grid.keys} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+    <LoadMore key={key(FEEDS.grid)} context={context} keys={grid.window?.keys ?? grid.keys} grid after={here && page.status === "ready" && !page.stale && grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </ScreenState>;
 }
 
