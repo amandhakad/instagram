@@ -535,7 +535,7 @@ export function startPage(page: PageRuntime) {
         // post (as `feedReady` reads it). The empty list is published, once, so the screen says so
         // instead of loading for good.
         if (key && !tapped.has(idOf(name, key)) && !lists.get(idOf(name, key))?.rows.length && emptyVariant(doc, main)) {
-          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true });
+          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true, complete: true });
         }
         if (!tapped.has(FEEDS.stories)) {
           domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);

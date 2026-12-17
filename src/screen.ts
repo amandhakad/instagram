@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useHacklet, useRouter, useRouterActions, useScreen, useScreenActive, type DataStatus, type RouteStatus } from "hacklet/sdk/react";
-import type { FeedSnapshot } from "./data/index.ts";
+import { useEffect, useRef, useState } from "react";
+import { useHacklet, useRouter, useScreen, useScreenActive, type RouteStatus } from "hacklet/sdk/react";
+import { watchdog } from "./data/state.ts";
 import { ROUTES } from "./routes";
 import { pageKeys, type FeedName } from "./shared/feeds.ts";
 
@@ -51,56 +51,16 @@ export function useScreenPage(screen: string) {
   return { page, context, here, key };
 }
 
-/**
- * The data state of a feed, in the terms of `viewOf`: `loading` while the page belongs to another
- * screen or nothing came yet, `empty` once the page published nothing, `stale` for a kept copy.
- */
-export function dataOf(here: boolean, feed: FeedSnapshot<unknown, unknown>): DataStatus {
-  if (!here) return "loading";
-  const has = feed.items.length > 0 || feed.value !== null;
-  switch (feed.status) {
-    case "ready": return has ? "fresh" : "empty";
-    case "stale": return has ? "stale" : "loading";
-    case "error": return has ? "stale" : "failed";
-    default: return has ? "stale" : "loading";
-  }
-}
-
-/** What a routed screen draws, in the native-feel order of precedence. */
-export type View = "error" | "empty" | "loading" | "content";
-
-/**
- * Picks the state to draw. Content, fresh or kept (`stale`), always wins, so a refresh or a cold
- * start with kept data never shows a skeleton. Empty only once every feed read this page and the
- * page is ready. Signed out, the router shows Instagram's sign-in page instead.
- */
-export function viewOf(page: RouteStatus, data: readonly DataStatus[]): View {
-  if (data.some(status => status === "fresh" || status === "stale")) return "content";
-  if (page.status === "error" || data.includes("failed")) return "error";
-  if (page.status === "ready" && !page.stale && data.every(status => status === "empty")) return "empty";
-  return "loading";
-}
-
-/** How long a reload may turn before the screen calls it failed and offers Retry. */
-export const REFRESH_LIMIT_MS = 10_000;
-
-/**
- * The refresh state of a routed screen: `busy` while the page loads, at most `REFRESH_LIMIT_MS`
- * per reload; `failed` shows "Couldn't refresh" over the kept copy, and `retry` reloads.
- */
-export function useRefresh(page: RouteStatus, context: string): { busy: boolean; failed: boolean; retry: () => void } {
-  const { reload } = useRouterActions();
-  const loading = page.status === "loading";
+/** Keep the pull indicator bounded even if the website stops answering. */
+export function useRefresh(page: RouteStatus, context: string) {
   const [late, setLate] = useState(false);
-  const [round, setRound] = useState(0);
+  const active = useScreenActive();
+  const loading = page.status === "loading";
   useEffect(() => {
     setLate(false);
-    if (!loading) return;
-    const timer = window.setTimeout(() => setLate(true), REFRESH_LIMIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [loading, round, page.url]);
-  const retry = useCallback(() => { setRound(value => value + 1); reload(context); }, [reload, context]);
-  return { busy: loading && !late, failed: page.status === "error" || (loading && late), retry };
+    if (active && loading) return watchdog(context, () => setLate(true));
+  }, [active, loading, page.url, context]);
+  return { busy: loading && !late };
 }
 
 /** True while the screen is the one in front: a covered or hidden screen pauses its videos. */

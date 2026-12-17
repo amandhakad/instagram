@@ -1,12 +1,13 @@
+import { ScreenState } from "../components/state";
 import { openWebsite } from "../navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCommand, usePending } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
-import { Avatar, Icon, InlineError, LoadError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { Avatar, Icon, InlineError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
 import { useData, useFeed, useList } from "../ui/data";
-import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
+import { useRefresh, useScreenPage } from "../screen";
 
 /**
  * The inbox, read from Instagram's page (its chats come over a socket, not an answer the page
@@ -17,7 +18,6 @@ export function InboxScreen() {
   const threads = useList<ThreadRow>(FEEDS.threads, context, here);
   const open = useCommand<{ key: string }>("openThread", context);
   const opening = usePending(undefined, context).map(input => invoked<{ key: string }>(input, "openThread")?.key).find(Boolean);
-  const view = viewOf(page, [dataOf(here, threads)]);
   const refresh = useRefresh(page, context);
   const website = (path: string) => openWebsite(ORIGIN + path);
 
@@ -28,22 +28,22 @@ export function InboxScreen() {
       <button type="button" className="icon-button" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><span className="website-cue" aria-hidden="true">↗</span></button>
     </header>
     <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests <Icon name="external" /></button></div>
-    {view === "content" ? <ul className="rows">
-      {threads.items.map((row, index) => {
-        const key = threads.keys[index]!;
-        return <li key={key}>
-          <button type="button" className="row" disabled={opening !== undefined} onClick={() => void open({ key })}>
-            <Avatar src={row.avatar} size={56} name={row.title} />
-            <span className="row-text">
-              <span className="username">{row.title}{row.verified && <Verified />}</span>
-              <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
-            </span>
-          </button>
-        </li>;
-      })}
-    </ul>
-      : view === "empty" ? <Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>
-      : view === "error" ? <LoadError error={page.error ?? threads.error} /> : <Skeleton label="Loading messages" kind="inbox" />}
+    <ScreenState name="threads" feed={threads} loading={<Skeleton label="Loading messages" kind="inbox" />} empty={<Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>}>
+      <ul className="rows">
+        {threads.items.map((row, index) => {
+          const key = threads.keys[index]!;
+          return <li key={key}>
+            <button type="button" className="row" disabled={opening !== undefined} onClick={() => void open({ key })}>
+              <Avatar src={row.avatar} size={56} name={row.title} />
+              <span className="row-text">
+                <span className="username">{row.title}{row.verified && <Verified />}</span>
+                <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
+              </span>
+            </button>
+          </li>;
+        })}
+      </ul>
+    </ScreenState>
   </PageScroller>;
 }
 
@@ -54,7 +54,6 @@ export function ThreadScreen() {
   const messages = useFeed<MessageView>(FEEDS.messages, key(FEEDS.messages), context);
   const openUrl = useOpenUrl();
   const rows = here ? messages.items : [];
-  const view = viewOf(page, [dataOf(here, messages)]);
   const refresh = useRefresh(page, context);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [rows.length]);
@@ -64,14 +63,14 @@ export function ThreadScreen() {
       <TopBar title={here && header ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
         <Avatar src={header.avatar} size={28} name={header.title} />{header.title}
       </button> : "Chat"} />
-      {view === "content" ? <ol className="messages">
-        {rows.map(message => <li key={message.id} className={message.mine ? "bubble mine" : "bubble"}>
-          {message.image && <img src={message.image} alt="" referrerPolicy="no-referrer" />}
-          {message.text && <p dir="auto">{message.text}</p>}
-        </li>)}
-      </ol>
-        : view === "empty" ? <Notice title="Say hi" />
-        : view === "error" ? <LoadError error={page.error ?? messages.error} /> : <Skeleton label="Loading chat" kind="thread" />}
+      <ScreenState name="messages" feed={messages} loading={<Skeleton label="Loading chat" kind="thread" />} empty={<Notice title="Say hi" />}>
+        <ol className="messages">
+          {rows.map(message => <li key={message.id} className={message.mine ? "bubble mine" : "bubble"}>
+            {message.image && <img src={message.image} alt="" referrerPolicy="no-referrer" />}
+            {message.text && <p dir="auto">{message.text}</p>}
+          </li>)}
+        </ol>
+      </ScreenState>
       <div ref={end} />
     </PageScroller>
     {here && key(FEEDS.thread) && <Composer thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}

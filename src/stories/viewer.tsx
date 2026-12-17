@@ -3,6 +3,7 @@ import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } 
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { useList } from "../ui/data.ts";
+import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
 import { RingSpinner } from "../motion/loader.tsx";
 import { STORY_CONTEXT, storyUrl } from "./open.ts";
@@ -25,8 +26,6 @@ const CLOSE_FLICK = 0.6;
 const CLOSE_MS = 250;
 /** How long the page behind gets to leave the story before the viewer leaves another way. */
 const LEAVE_MS = 1200;
-/** How long a reel may take to arrive before the viewer offers Instagram's own viewer. */
-const SLOW_MS = 9000;
 /** How long after a same-document move to another account its stories may take before its page loads as a document. */
 const FULL_LOAD_MS = 2000;
 /** Instagram's quick reactions, as its reply box shows them. */
@@ -333,14 +332,6 @@ export function StoryScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [backward, close, forward]);
 
-  // The reel never came: offer Instagram's own viewer, which the page behind shows.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (reel) return void setSlow(false);
-    const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => clearTimeout(timer);
-  }, [reel]);
-
   const paused = held || dragging || typing || closing || !front;
   const faces = [-1, 0, 1].map(offset => ({ offset, key: order[reelIndex + offset] })).filter((face): face is { offset: number; key: string } => Boolean(face.key));
   const nameOf = (faceKey: string) => byKey.get(faceKey)?.user ?? ringOf.get(faceKey)?.user ?? (faceKey === params.key ? params.user : "") ?? "";
@@ -355,7 +346,11 @@ export function StoryScreen() {
           const active = face.offset === 0;
           return <Face key={face.key} offset={face.offset} reel={faceReel} index={itemOf(faceReel)} active={active} paused={!active || paused}
             name={nameOf(face.key)} avatar={faceReel?.avatar ?? ringOf.get(face.key)?.avatar ?? null}
-            slow={active && slow} onEnd={forward} onClose={() => close()} onWebsite={toWebsite}
+            onEnd={forward} onClose={() => close()}
+            missing={active && !faceReel && <ScreenState name="stories.media"
+              feed={{ ...reels, items: [], complete: false }} loading={<RingSpinner light />} empty={null} onWebsite={toWebsite}>
+              {null}
+            </ScreenState>}
             nextItem={active ? (faceReel?.items[itemOf(faceReel) + 1] ?? byKey.get(order[reelIndex + 1] ?? "")?.items[0] ?? null) : null} />;
         })}
       </div>
@@ -401,9 +396,9 @@ function placeDismiss(frame: HTMLElement | null, backdrop: HTMLElement | null, d
 }
 
 /** One account's face of the cube: its progress bars, header and current story. */
-function Face({ offset, reel, index, active, paused, name, avatar, slow, nextItem, onEnd, onClose, onWebsite }: {
+function Face({ offset, reel, index, active, paused, name, avatar, missing, nextItem, onEnd, onClose }: {
   offset: number; reel: StoryReel | null; index: number; active: boolean; paused: boolean; name: string; avatar: string | null;
-  slow: boolean; nextItem: StoryItem | null; onEnd(): void; onClose(): void; onWebsite(): void;
+  missing: React.ReactNode; nextItem: StoryItem | null; onEnd(): void; onClose(): void;
 }) {
   const item = reel?.items[index] ?? null;
   const fill = useRef<HTMLElement | null>(null);
@@ -495,10 +490,10 @@ function Face({ offset, reel, index, active, paused, name, avatar, slow, nextIte
             onLoad={setReady} onError={setReady} />
           : null}
       {active && nextItem?.kind === "video" && nextItem.video && <video className="sv-preload" src={nextItem.video} preload="auto" muted playsInline aria-hidden="true" />}
-      {active && (!item || !ready || buffering) && <span className="sv-wait">{item ? <RingSpinner light /> : <>
+      {active && (!item || !ready || buffering) && <div className="sv-wait">{item ? <RingSpinner light /> : <>
         <Avatar src={avatar} size={72} name={name} />
-        {slow ? <button type="button" className="sv-website" onClick={onWebsite}>Open on Instagram</button> : <RingSpinner light />}
-      </>}</span>}
+        {missing}
+      </>}</div>}
       <div className="sv-shade" aria-hidden="true" />
       <div className="sv-top">
         <div className="sv-bars" aria-hidden="true">

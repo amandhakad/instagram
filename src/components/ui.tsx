@@ -4,7 +4,6 @@ import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import { FadeImage, TopProgress } from "../motion/loader";
 import { SkeletonView, type SkeletonKind } from "../motion/skeletons";
-import type { ErrorBody } from "hacklet/sdk";
 import { ORIGIN, type TextPart } from "../model";
 import { storyTargetOf, useOpenStory } from "../stories/open.ts";
 
@@ -105,15 +104,6 @@ export function OpenOnWebsite({ url, label = "Open on Instagram", className = "s
   }}>
     {label} <Icon name="external" />
   </button>;
-}
-
-export function LoadError({ error }: { error: ErrorBody | null }) {
-  const message = error?.code === "NOT_READY" || error?.code === "DEADLINE" ? "Instagram did not answer in time."
-    : error?.message || "This page could not be read.";
-  return <Notice title="Couldn't load this page" role="alert">
-    <p>{message}</p>
-    <OpenOnWebsite />
-  </Notice>;
 }
 
 /** Sign-in happens on Instagram's own page. Hacklet opens it by itself for pages that need the account. */

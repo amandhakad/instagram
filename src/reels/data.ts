@@ -51,7 +51,7 @@ const kept = new Map<string, Rows>();
  * The pager's reels: the source's feed in order, a link's or a tile's reel first. A page loaded
  * again publishes a new list; the rows keep the reels already shown and append the new ones.
  */
-export function useReelRows(params: PagerParams): { rows: ReelView[]; status: string; complete: boolean } {
+export function useReelRows(params: PagerParams) {
   const { known } = useData();
   const feed = useFeed<ReelView>(REELS_FEEDS.reels, feedKeyOf(params), params.context);
   const seedCode = params.source === "code" || params.source === "grid" ? params.code ?? null : null;
@@ -87,7 +87,7 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
     }
     return order.map(code => by.get(code)).filter((reel): reel is ReelView => !!reel);
   }, [key, feed.items, post.value, seedCode, params.source, known]);
-  return { rows, status: feed.status, complete: feed.complete };
+  return { rows, snapshot: params.source === "code" && !feed.items.length ? post : feed, complete: feed.complete };
 }
 
 // ---- Writes ---------------------------------------------------------------------------------

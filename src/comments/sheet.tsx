@@ -14,6 +14,7 @@ import { useHacklet, useRouterActions } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
+import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
 import { useData, useFeed } from "../ui/data.ts";
 import "./comments.css";
@@ -203,8 +204,6 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     });
   }, [code, context, prepare, hacklet]);
 
-  const loading = comments.items.length === 0 && (place === "going" || comments.status === "loading" || comments.status === "stale");
-  const empty = !loading && comments.items.length === 0 && pending.length === 0;
   const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
@@ -223,13 +222,12 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   return <BottomSheet open={open} onClose={onClose} onClosed={onClosed} label="Comments" header={title} tone={tone}
     low={0.6} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
     <div className="cm-list" ref={list}>
-      {place === "failed" && comments.items.length === 0 ? <div className="cm-note">
-        <p>Couldn't load comments.</p>
-        <button type="button" className="cm-retry" onClick={() => setAttempt(value => value + 1)}>Try again</button>
-      </div>
-        : loading ? <div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>
-        : empty ? <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>
-        : comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
+      {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed"}
+        onRetry={() => setAttempt(value => value + 1)}
+        loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>}
+        empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
+        {comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
+      </ScreenState>}
       {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.id)} onDrop={() => setPending(rows => rows.filter(item => item.id !== row.id))} />)}
     </div>
   </BottomSheet>;

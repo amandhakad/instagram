@@ -350,3 +350,9 @@ Step 1, Direct. A refused send keeps the draft and shows a reason and Retry belo
 Step 2, Reels. Like, Save and Follow first try the current player. If it cannot be located or aligned, use the individual page with a 15 second readiness budget. Hold paging through the write. The four checks passed with 73 tests. Synthetic checks covered adjacent reels, changed targets and ambiguous controls. Verify first tap, timing and mutation confirmation on the phone. Follow remains dry run only.
 
 Step 3, navigation. Local checks passed with 73 tests. The route table has no duplicate patterns. The coordinator's pin behavior explains how a website could remain visible after Back. Repeat each return on the phone to verify history, overlay restoration and retained scroll.
+
+### Screen states and recovery
+
+Home, profile and grid, search, post, comments, inbox, chat, people, activity, Reels, audio and missing story media share the same state rules. Signed out takes precedence. Only a ready page with a complete, ready feed can show an empty result. While loading, show a seed when available or the destination loader. Keep content during refresh and show the failure alongside the last copy if refresh fails.
+
+A required feed on the front screen gets 12 seconds to answer, including when its page binds first. Failure or timeout offers Retry and View website. Retry reloads the context once. A second stall explains when to reopen the app. The applet never restarts the website process or opens it on a timer. State and cancellation probes passed locally. Phone recovery and normal journeys remain unverified.

@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRevealed, useRouterActions, useScreenActive } from "hacklet/sdk/react";
+import type { FeedSnapshot } from "../data";
+import { stateOf, watchdog } from "../data/state";
+import { usePageStatus, useScreenContext } from "../screen";
+import { OpenOnWebsite, SignInPrompt } from "./ui";
+
+interface Props {
+  name: string;
+  feed: FeedSnapshot;
+  loading: ReactNode;
+  empty: ReactNode;
+  children: ReactNode;
+  seeded?: boolean;
+  failed?: boolean;
+  onRetry?: () => void;
+  onWebsite?: () => void;
+}
+
+/** Only the front screen can time out. Keep content mounted through refresh and failure. */
+export function ScreenState({ name, feed, loading, empty, children, seeded, failed, onRetry, onWebsite }: Props) {
+  const context = useScreenContext();
+  const page = usePageStatus();
+  const active = useScreenActive();
+  const revealed = useRevealed();
+  const { reload } = useRouterActions();
+  const [attempt, setAttempt] = useState(0);
+  const [stalled, setStalled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const phase = stateOf(feed, page, seeded, failed);
+  const waiting = phase === "loading" || phase === "seeded" || (phase === "refreshing" && page.status === "loading");
+  useEffect(() => {
+    setStalled(false);
+    if (!active || revealed || !waiting) return;
+    return watchdog(context, () => setStalled(true));
+  }, [context, name, page.url, active, revealed, waiting, attempt, feed.updatedAt]);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => { lock.current = false; setBusy(false); }, 800);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  useEffect(() => {
+    if (phase === "content" || phase === "empty") setAttempt(0);
+  }, [phase]);
+  const retry = () => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setStalled(false);
+    setAttempt(n => n + 1);
+    reload(context);
+    onRetry?.();
+  };
+
+  if (phase === "signed-out") return <SignInPrompt reason="Sign in to see this page." />;
+  const late = waiting && stalled;
+  const problem = late || phase === "error" || phase === "refresh-failed";
+  const message = late ? attempt ? "Instagram still isn't answering. You may need to reopen the app." : "Instagram isn't answering."
+    : phase === "refresh-failed" ? "Couldn't refresh. Showing the last copy." : "Couldn't load this page.";
+  return <>
+    {problem && <div className="load-error" role="alert">
+      <p>{message}</p>
+      <button type="button" className="primary" disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
+      {onWebsite ? <button type="button" className="secondary" onClick={onWebsite}>View website ↗</button>
+        : <OpenOnWebsite label="View website" />}
+    </div>}
+    {phase === "empty" ? empty : phase === "error" ? null : phase === "loading" ? !late && loading : children}
+  </>;
+}

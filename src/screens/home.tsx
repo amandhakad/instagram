@@ -1,17 +1,18 @@
+import { ScreenState } from "../components/state";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCommand, useRouterActions, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS, POSTS_MAX } from "../shared/feeds";
 import { PostCard } from "../components/post";
 import { LoadMore } from "../components/more";
-import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, PageScroller, SignInPrompt, Skeleton } from "../components/ui";
+import { Avatar, Icon, ModeTabs, Notice, PageScroller, Skeleton } from "../components/ui";
 import { useData, useFeed, useList } from "../ui/data";
 import { tap } from "../ui/press";
 import { useOpenStory } from "../stories/open.ts";
 import { TraySkeleton } from "../motion/skeletons";
 import { useStableKeys } from "../motion/stable";
 import { useReveal } from "../motion/loader";
-import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
+import { signedIn, useRefresh, useScreenPage } from "../screen";
 
 /** A tray ring's picture: 85 dp with its ring, as on Instagram. */
 const TRAY_AVATAR = 81;
@@ -38,7 +39,6 @@ export function HomeScreen() {
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
   const stories = useList<StoryRing>(FEEDS.stories, context, here);
   const variant = page.url ? new URL(page.url).searchParams.get("variant") ?? "" : "";
-  const view = viewOf(page, [dataOf(here, feed)]);
   const refresh = useRefresh(page, context);
   const actionable = signedIn(page);
 
@@ -66,22 +66,17 @@ export function HomeScreen() {
     return post ? <PostCard positions={slides} post={post} actionable={actionable} context={context} /> : null;
   }, [actionable, byKey, context, slides]);
 
-  let body;
   const signedOut = page.status === "auth" || page.signedIn === false;
-  if (signedOut) body = <SignInPrompt reason="Sign in to see your feed." />;
-  else if (view === "error") body = <LoadError error={page.error ?? feed.error} />;
-  else if (view === "loading") body = <Skeleton label="Loading feed" kind="posts" />;
-  else if (view === "empty") body = variant === "favorites"
+  const empty = variant === "favorites"
     ? <Notice title="No favorites yet"><p>Add accounts to your favorites on Instagram to see their posts here.</p></Notice>
     : <Notice title="No posts yet"><p>Posts from accounts you follow show up here.</p></Notice>;
-  else body = <>
-    {refresh.failed && <InlineError>Couldn't refresh. Showing the last copy. <button type="button" className="link" onClick={refresh.retry}>Retry</button></InlineError>}
+  const body = <ScreenState name="home" feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
     {stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
     <div className={reveal}>
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={640} renderItem={render} />
     </div>
     <LoadMore context={context} after={feed.status === "ready" ? feed.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
-  </>;
+  </ScreenState>;
 
   // instagram.com's mobile pages have no New post page; creating starts from the Post and Story
   // menu of the website's own Home, so "+" opens that menu and shows the page (decision-0010).
@@ -112,7 +107,7 @@ export function HomeScreen() {
         <Icon name="heart" />
       </button>
     </header>
-    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : stories.status === "loading" && view === "loading" ? <TraySkeleton /> : null)}
+    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : refresh.busy && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
     {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
       ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
     }))} />}

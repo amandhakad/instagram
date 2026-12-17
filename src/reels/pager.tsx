@@ -11,6 +11,7 @@ import { useHacklet, useRouterActions, useScreen, useScreenActive, useStore } fr
 import { ORIGIN, profileUrl } from "../model.ts";
 import type { ReelView } from "../shared/reels.ts";
 import type { AudioInfo } from "../shared/music.ts";
+import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, Verified } from "../components/ui.tsx";
 import { SongRow } from "../music/song-row.tsx";
 import { useMusic } from "../music/install.ts";
@@ -48,7 +49,7 @@ export function ReelsScreen() {
   const hacklet = useHacklet();
   const { navigate, back } = useRouterActions();
   const music = useMusic();
-  const { rows, complete } = useReelRows(params);
+  const { rows, complete, snapshot } = useReelRows(params);
 
   const [code, setCode] = useState<string | null>(() => (params.source === "code" ? params.code ?? null : placeOf(params) ?? params.code ?? null));
   const found = rows.findIndex(reel => reel.code === code);
@@ -300,11 +301,14 @@ export function ReelsScreen() {
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
       onContextMenu={event => event.preventDefault()}>
       <div ref={track} className="rl-track">
-        {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={Math.abs(i - index) <= 1}
-          playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
-          onEnded={onEnded} onComments={() => setSheet("comments")} onShare={() => setSheet("share")} onMore={() => setSheet("more")}
-          onAudio={openAudio} onProfile={openProfile} onAutoMuted={autoMuted} onUnfollow={askUnfollow} />)}
-        {rows.length === 0 && <div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
+        <ScreenState name="reels" feed={snapshot} seeded={rows.length > 0}
+          loading={<div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
+          empty={<div className="rl-empty">No reels yet</div>}>
+          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={Math.abs(i - index) <= 1}
+            playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
+            onEnded={onEnded} onComments={() => setSheet("comments")} onShare={() => setSheet("share")} onMore={() => setSheet("more")}
+            onAudio={openAudio} onProfile={openProfile} onAutoMuted={autoMuted} onUnfollow={askUnfollow} />)}
+        </ScreenState>
       </div>
       {atEnd && more.failures >= 3 && !more.asking
         ? <button type="button" className="rl-more" onClick={() => setMore({ asking: false, failures: 0 })}>Couldn't load more reels. Try again</button>

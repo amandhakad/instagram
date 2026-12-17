@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { REELS_FEEDS, type AudioPageValue } from "../shared/reels.ts";
 import { durationText } from "../shared/music.ts";
+import { ScreenState } from "../components/state";
 import { Icon } from "../components/ui.tsx";
 import { useMusic } from "../music/install.ts";
 import { useFeed } from "../ui/data.ts";
@@ -25,7 +26,7 @@ export function AudioScreen() {
   const page = useFeed<never, AudioPageValue>(REELS_FEEDS.audio, id || null, context);
   const params = useMemo<PagerParams>(() => ({ source: "audio", key: id, context }), [id, context]);
   useLayoutEffect(() => { noteOpened(context); }, [context]);
-  const { rows, complete } = useReelRows(params);
+  const { rows, complete, snapshot } = useReelRows(params);
   const [place, setPlace] = useState<"going" | "here" | "failed">("going");
   const [attempt, setAttempt] = useState(0);
 
@@ -74,18 +75,17 @@ export function AudioScreen() {
         <button type="button" className="au-button" disabled={!audio} onClick={() => audio && music.open(audio)}>Add to playlist</button>
         <button type="button" className="au-button primary" onClick={() => showWebsite("audio", { id, ...(context !== "primary" ? { context } : {}) }, context)}>Use audio</button>
       </div>
-      {place === "failed" && rows.length === 0 ? <div className="au-note">
-        <p>Couldn't load this audio's reels.</p>
-        <button type="button" className="au-button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
-      </div>
-        : <div className="au-grid">
+      <ScreenState name="reels.audio" feed={snapshot} seeded={rows.length > 0} failed={place === "failed"}
+        onRetry={() => setAttempt(value => value + 1)} empty={<p className="au-note">No reels yet</p>}
+        loading={<div className="au-grid">{Array.from({ length: 9 }, (_, index) => <span key={index} className="au-tile ghost" aria-hidden="true" />)}</div>}>
+        <div className="au-grid">
           {rows.map(reel => <button key={reel.code} type="button" className="au-tile" aria-label={`Reel by ${reel.user || "Instagram"}`}
             {...tap(() => navigate({ screen: "reels", params: pagerParams({ source: "audio", key: id, code: reel.code, context }) }))}>
             <img src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
             {reel.plays && <span className="au-plays"><Icon name="play" filled />{reel.plays}</span>}
           </button>)}
-          {rows.length === 0 && place !== "failed" && Array.from({ length: 9 }, (_, index) => <span key={index} className="au-tile ghost" aria-hidden="true" />)}
-        </div>}
+        </div>
+      </ScreenState>
       <div ref={sentinel} className="au-sentinel" />
     </div>
   </div>;

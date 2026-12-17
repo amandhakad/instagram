@@ -1,3 +1,4 @@
+import { ScreenState } from "../components/state";
 import { useCallback } from "react";
 import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
@@ -5,10 +6,10 @@ import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { invoking, useWrite } from "../components/post";
-import { Avatar, Icon, InlineError, LoadError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { Avatar, Icon, InlineError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
 import { useData, useFeed } from "../ui/data";
 import { tap } from "../ui/press";
-import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
+import { signedIn, useRefresh, useScreenPage } from "../screen";
 import { pagerParams } from "../reels/session";
 
 const SECTIONS = [
@@ -34,8 +35,6 @@ export function ProfileScreen() {
   const path = page.url ? new URL(page.url).pathname : "";
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";
   const sections = SECTIONS.filter(option => option.id !== "saved/" || profile?.own);
-  const headView = viewOf(page, [dataOf(here, header)]);
-  const gridView = viewOf(page, [dataOf(here, grid)]);
   const refresh = useRefresh(page, context);
   // A profile's reels open the Reels pager at the reel, paging through the profile's reels (decision-0021).
   const reelsUser = section === "reels/" ? profile?.user ?? user : "";
@@ -44,34 +43,31 @@ export function ProfileScreen() {
   }, [navigate, reelsUser, context]);
 
   let content;
-  if (profile?.private && grid.items.length === 0) content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
-  else if (postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
-  else if (gridView === "content" && grid.items.length > 0) content = <>
+  if (profile?.private && grid.items.length === 0 && grid.status !== "error") content = <Notice title="This account is private"><p>Follow this account to see their photos and videos.</p></Notice>;
+  else if (grid.status !== "error" && postsShowNone(profile?.posts, section)) content = <Notice title="No posts yet" />;
+  else content = <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
+    empty={<Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />}>
     <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} onOpen={reelsUser ? openReel : undefined} />
     <LoadMore context={context} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
-  </>;
-  else if (gridView === "empty" || gridView === "content") content = <Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />;
-  else content = <Skeleton label="Loading posts" kind="grid" />;
+  </ScreenState>;
 
   return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
       {profile?.own && <button type="button" className="icon-button" aria-label="Settings" onClick={() => navigate({ screen: "settings" })}><Icon name="menu" /></button>}
     </TopBar>
-    {profile ? <>
-      {refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
-      <Header profile={profile} context={context} actionable={signedIn(page)} />
-      <ModeTabs label="Profile sections" icons active={section} options={sections.map(option => ({
-        ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, context, mode: "replace" }),
-      }))} />
-      {content}
-    </> : headView === "error" ? <LoadError error={page.error ?? header.error} />
-      : <>
-        {seed ? <header className="profile">
-          <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /><Skeleton label="Loading profile" rows={1} /></div>
-          {seed.name && <p className="profile-name">{seed.name}</p>}
-        </header> : <Skeleton label="Loading profile" kind="profile" />}
-        <Skeleton label="Loading posts" kind="grid" />
-      </>}
+    <ScreenState name="profile" feed={header} seeded={!!seed} empty={<Notice title="Profile unavailable" />}
+      loading={<><Skeleton label="Loading profile" kind="profile" /><Skeleton label="Loading posts" kind="grid" /></>}>
+      {profile ? <>
+        <Header profile={profile} context={context} actionable={signedIn(page)} />
+        <ModeTabs label="Profile sections" icons active={section} options={sections.map(option => ({
+          ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, context, mode: "replace" }),
+        }))} />
+        {content}
+      </> : seed && <header className="profile">
+        <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /></div>
+        {seed.name && <p className="profile-name">{seed.name}</p>}
+      </header>}
+    </ScreenState>
   </PageScroller>;
 }
 

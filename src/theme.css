@@ -255,3 +255,8 @@ svg.filled { fill: currentColor; }
 
 .action-review { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px; font-size: 14px; }
 .action-review button { flex-shrink: 0; min-height: 48px; }
+
+.load-error { text-align: center; padding: 16px; background: var(--bg); color: var(--text); }
+.load-error p { margin: 0 0 8px; }
+.load-error button { min-height: 48px; margin: 4px; }
+.rl-track > .load-error { position: absolute; z-index: 4; inset: 15% 8px auto; border-radius: 12px; }
