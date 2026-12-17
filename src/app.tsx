@@ -102,7 +102,7 @@ function Tabs() {
   const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
   const lastPrimary = useRef<TabId>("home");
   const primary = primaryTabOf(path, account?.user ?? null);
-  // Home or Profile is where Home returns to; another tab's page shown here only marks that tab.
+  // Remember the highlight for details without a tab of their own.
   if (primary === "home" || primary === "profile") lastPrimary.current = primary;
   const top = state.overlay[state.overlay.length - 1];
   const reelsTab = top?.id === "reels" && (top.params.source ?? "tab") === "tab";
@@ -119,9 +119,9 @@ function Tabs() {
       return;
     }
     const own = account ? `/${account.user}/` : null;
-    const selectHome = path === "/" || lastPrimary.current === "home" && active !== "primary";
+    const selectHome = status("primary").routeId === "home";
     const selects = tab === "search" || tab === "messages" || (tab === "home" && selectHome) || (tab === "profile" && !own);
-    measureTab(tab, selects || tab === current ? "select" : "push");
+    measureTab(tab, tab === "home" && !selectHome ? "replace" : selects || tab === current ? "select" : "push");
     if (tab === "search") select("explore");
     else if (tab === "messages") select("direct");
     else if (tab === "reels") {
@@ -130,12 +130,12 @@ function Tabs() {
       if (!reelsTab) navigate({ url: `${ORIGIN}/reels/`, context: "primary" });
     } else if (tab === "home") {
       // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
-      if (active === "primary" && path === "/") {
+      if (active === "primary" && selectHome && !top) {
         scrollFrontToTop();
         refresh("primary", "tab");
         reload("primary");
       } else if (selectHome) select("primary");
-      else navigate({ url: `${ORIGIN}/`, context: "primary" });
+      else navigate({ url: `${ORIGIN}/`, context: "primary", mode: "replace" });
     } else if (!own) select("primary");
     else if (active === "primary" && path === own) scrollFrontToTop();
     else navigate({ url: `${ORIGIN}${own}`, context: "primary" });

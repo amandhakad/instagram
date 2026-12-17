@@ -195,3 +195,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0029: Measure pagination by the displayed tail
 
 2026-12-18, native parity verification. V4 showed 64 calls with zero growth. The website can change its last article while the feed discards the next page at its byte limit. Keep the newest end of an append within the wire budget. Preserve older rows in the screen and stop automatic attempts when the tail stays put. The phone evidence does not identify the size or shape of the lost answer.
+
+## decision-0030: Select Home only when its route is active
+
+2026-12-18, native parity verification. V9 followed a kept tab selection with a Reels host. The last Home or Profile label is a navigation hint. Only the actual primary route can establish that selecting the shared context will show Home. Replace an unrelated entry until the tab history work in step 11.
