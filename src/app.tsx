@@ -1,5 +1,5 @@
 import { WriteFeedback } from "./components/write-feedback";
-import { tab as measureTab } from "./data/metrics.ts";
+import { chooseTab, requestedTab, scrollFrontToTop } from "./tabs";
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
 import { ORIGIN } from "./model";
@@ -87,21 +87,13 @@ function AccountShell() {
   // The stack keeps the screens under the front one mounted and asleep, so a tap draws its
   // destination at once and Back shows the screen as it was.
   return <div className="app">
-    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
+    <main className="content"><ScreenStack motion={() => requestedTab.getSnapshot() ? "none" : undefined} screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
 
     <Tabs />
     <MusicSheet />
     <WriteFeedback />
   </div>;
 }
-
-/** Scrolls the front screen to its top, as a tab tapped again does. */
-const scrollFrontToTop = () => {
-  const list = document.querySelector(".nv-stack > .stage:not([inert]) .screen");
-  if (!list || list.scrollTop <= 8) return false;
-  list.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  return true;
-};
 
 /** The tab bar. Tabs use the same cancellable activation as rows. */
 function Tabs() {
@@ -113,7 +105,8 @@ function Tabs() {
   const account = signedOut || !session ? null : session;
   useForgetOnSignOut(status("primary").signedIn);
 
-  const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
+  const url = status("primary").url;
+  const path = url ? new URL(url).pathname : "/";
   const hacklet = useHacklet();
   const saved = (hacklet.saved?.app as { primary?: string } | undefined)?.primary;
   const lastPrimary = useRef<TabId>(saved === "profile" || saved === "reels" ? saved : "home");
@@ -130,8 +123,6 @@ function Tabs() {
     hacklet.save({ app: { primary: lastPrimary.current } });
   }, [current, reelsTab, signedOut, hacklet]);
 
-  // Search and Messages are contexts: selecting one returns to it, and reselecting it returns it to
-  // its start page. Home and Profile load their page in the primary context unless it shows it.
   const choose = (tab: TabId) => {
     if (signedOut) {
       if (tab === "home") {
@@ -140,30 +131,14 @@ function Tabs() {
       } else navigate({ url: `${ORIGIN}/accounts/login/`, context: "primary" });
       return;
     }
-    const own = account ? `/${account.user}/` : null;
-    const selectHome = status("primary").routeId === "home";
-    const selects = tab === "search" || tab === "messages" || (tab === "home" && selectHome) || (tab === "profile" && !own);
-    measureTab(tab, tab === "home" && !selectHome ? "replace" : selects || tab === current ? "select" : "push");
-    if (tab === "search") select("explore");
-    else if (tab === "messages") select("direct");
-    else if (tab === "reels") {
-      // The Reels page's host opens the pager; the tab's pager in front stays as it is.
-      clearLeaving();
-      if (!reelsTab) navigate({ url: `${ORIGIN}/reels/`, context: "primary" });
-    } else if (tab === "home") {
-      // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
-      if (active === "primary" && selectHome && !top) {
-        if (!scrollFrontToTop()) void data.refresh.run("primary", "tab");
-      } else if (selectHome) select("primary");
-      else navigate({ url: `${ORIGIN}/`, context: "primary", mode: "replace" });
-    } else if (!own) select("primary");
-    else if (active === "primary" && path === own) scrollFrontToTop();
-    else navigate({ url: `${ORIGIN}${own}`, context: "primary" });
+    if (tab === "reels") clearLeaving();
+    chooseTab(tab);
   };
+  const pending = useStore(requestedTab);
 
   return <nav className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
       {TABS.map(tab => {
-        const here = tab.id === current;
+        const here = tab.id === (pending ?? current);
         return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.label}
           aria-current={here ? "page" : undefined} {...tap(() => choose(tab.id))}>
           {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={26} name={account.user} /></span>

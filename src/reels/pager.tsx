@@ -6,10 +6,11 @@
  * Four slots at most are mounted (the reel before, the reel, the next two); three hold a video and
  * only the settled reel plays. Instagram's hidden page serves the rows and is never shown.
  */
-import { elapsed, measuring, metric, paging, tab } from "../data/metrics.ts";
+import { elapsed, measuring, metric, paging } from "../data/metrics.ts";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useHacklet, useRouterActions, useScreen, useScreenActive, useStore } from "hacklet/sdk/react";
-import { ORIGIN, profileUrl } from "../model.ts";
+import { chooseTab } from "../tabs";
+import { profileUrl } from "../model.ts";
 import type { ReelView } from "../shared/reels.ts";
 import type { AudioInfo } from "../shared/music.ts";
 import { ScreenState } from "../components/state";
@@ -42,7 +43,7 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
 interface Heart { id: number; x: number; y: number; tilt: number }
 
 export function ReelsScreen() {
-  const { actions } = useData();
+  const { actions, refresh } = useData();
   const screen = useScreen();
   const raw = screen?.params;
   const params = useMemo(() => paramsOf(raw), [raw?.source, raw?.key, raw?.code, raw?.context]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -262,15 +263,24 @@ export function ReelsScreen() {
   }, [active, complete, rows, index, params, more.asking, more.failures, wantsNext, autoScroll]);
   const atEnd = !complete && rows.length > 0 && index === rows.length - 1;
 
+  useEffect(() => {
+    if (!active || params.source !== "tab") return;
+    const reselect = () => {
+      if (indexRef.current > 0) setCode(rowsRef.current[0].code);
+      else void refresh.run(params.context, "tab");
+    };
+    window.addEventListener("instagram.reselectReels", reselect);
+    return () => window.removeEventListener("instagram.reselectReels", reselect);
+  }, [active, params.source, params.context, refresh]);
+
   // ---- Back -----------------------------------------------------------------------------------
 
   const close = useCallback(() => {
     if (lastReelsOverlay()) markLeaving(params.context);
     if (params.source === "tab") {
-      tab("home", "replace");
-      navigate({ url: ORIGIN + "/", context: "primary", mode: "replace" });
+      chooseTab("home");
     } else back();
-  }, [params.source, navigate, back]);
+  }, [params.source, params.context, back]);
 
   // The music sheet takes Back while it is open, even when this pager mounted again after it opened
   // (the newest Back handler runs first).

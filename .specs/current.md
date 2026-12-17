@@ -424,3 +424,7 @@ Check app.resume for skipped refreshes and app.refresh for the route, reason, ag
 The router restores navigation. The applet saves the primary tab and clears both on account replacement. Ready follows the first shell layout. Other screens initialize on demand or at idle after first Home data. A twelve second fallback covers stalled starts. The one foreground script exceeds the 350 KiB raw budget.
 
 Only public.profile on primary may persist. Reserve twenty fixed slots of at most 165,000 payload bytes each. Match the full profile name. Require explicit public evidence for the profile and each tile from its own first page. Private or unknown profiles clear the slot. The preview omits relationship fields and cannot enable actions. A collision loses a preview. Home, live headers, live grids and all personalized feeds stay in memory. The disk label in app.first.data identifies the replay feed. The SDK does not report the physical cache tier. Check cold and warm returns on a phone.
+
+### Tab history, step 11
+
+Home owns the original primary entry. Reels and Profile share the peer entry. Back from these roots, Search and the inbox uses the same return as Home. A restored route with no known Home can replace the current entry. Search and Messages keep their contexts. Reselect a root to scroll up, then refresh. Reselect Reels to return to its first kept reel. A fresh list appends behind the kept reels. Verify app.tab for the requested destination, elapsed time, history operation and kept content. A missed destination after 2.5 seconds reports missed.

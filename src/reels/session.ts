@@ -8,6 +8,7 @@
  * overlay, a host opens its overlay, or steps back when the person just closed one.
  */
 import { epoch as accountEpoch, scoped } from "../data/account.ts";
+import { requestedTab } from "../tabs.ts";
 import { measuring, type WriteClock } from "../data/metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { AppData } from "../data/index.ts";
@@ -153,6 +154,7 @@ export function stepsBack(context: string): boolean {
 export function resolveHost(key: string, target: { screen: string; params: Record<string, string> } | null) {
   const { router, hacklet } = binding();
   const screen = router.screen();
+  if (requestedTab.getSnapshot() && requestedTab.getSnapshot() !== "reels") return;
   if (screen?.key !== key || router.revealed() || router.state.overlay.length || router.state.leaveGuard) return;
   const context = screen.context;
   const resume = takeResume();
@@ -160,7 +162,7 @@ export function resolveHost(key: string, target: { screen: string; params: Recor
   const leave = stepsBack(context);
   if (measuring()) hacklet.debug("reels.host", { pop, leave, resume: !!resume, index: screen.index, fallback: !target });
   if (resume) router.navigate({ screen: resume.id, params: resume.params });
-  else if (target && !pop && !leave) router.navigate(target);
+  else if (target && (!pop || requestedTab.getSnapshot() === "reels") && !leave) router.navigate(target);
   else if (target && leave && router.state.contexts[context].canGoBack) router.back();
   else {
     clearLeaving();

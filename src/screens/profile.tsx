@@ -1,6 +1,6 @@
 import { ScreenState } from "../components/state";
 import { useCallback } from "react";
-import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
+import { useStore, useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey, previewSlot } from "../shared/feeds";
 import { Grid } from "../components/grid";
@@ -26,7 +26,8 @@ const SECTIONS = [
 export function ProfileScreen() {
   const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("profile");
-  const { known } = useData();
+  const { known, session } = useData();
+  const account = useStore(session).value;
   const header = useFeed<never, ProfileHeader>(FEEDS.profile, key(FEEDS.profile), context);
   const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
   const user = here ? page.params.user ?? "" : "";
@@ -34,7 +35,8 @@ export function ProfileScreen() {
     user && context === "primary" ? previewSlot(user) : null, context);
   const copy = !header.value && preview.value?.profile?.user.toLowerCase() === user.toLowerCase() ? preview.value : null;
   const profile = here ? header.value ?? copy?.profile : null;
-  const seed = !profile && user ? known.profile(user) : null;
+  const self = account && account.user.toLowerCase() === user.toLowerCase() ? account : null;
+  const seed = !profile && user ? known.profile(user) ?? (self && { ...self, name: null, verified: false }) : null;
   const path = page.url ? new URL(page.url).pathname : "";
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";
   const sections = SECTIONS.filter(option => option.id !== "saved/" || profile?.own);

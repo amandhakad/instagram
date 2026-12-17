@@ -235,3 +235,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0039: Replay only a public preview
 
 2026-12-18, native parity step 10. Hacklet 0.0.3 builds one script and restores its router through saved state. Defer screen initialization and optional work. Keep every live feed in memory. Only a separate preview can persist. Require explicit public account evidence, exclude relationships and restrict thumbnails to public media by that owner. Never use a preview to enable a write. Use twenty fixed keys because the SDK has no per-key disk eviction. Collisions cost a cache hit. Check the complete profile name before display and replace a revoked preview with an empty marker. This narrows the earlier blanket prohibition on replay.
+
+## decision-0040: Return to the original Home entry
+
+2026-12-18, native parity step 11. Replacing a profile with a new Home lost the kept screen. Record Home and the selected peer root by history index. Return with Back, replace peers at the same depth and push a peer only from Home. After a long history or restored deep link, replace the current entry if the destination is unknown. The request highlight lasts until the destination appears or the request expires. Android Back from a tab root takes the same route.

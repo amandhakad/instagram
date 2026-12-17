@@ -1,4 +1,4 @@
-import { tab } from "./data/metrics.ts";
+import { chooseTab, installTabs } from "./tabs";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
@@ -14,6 +14,7 @@ export function openWebsite(url: string, pin = false) {
 }
 
 export function installNavigation(hacklet: Hacklet, router: Router, data: AppData) {
+  const stopTabs = installTabs(hacklet, router, data);
   let origin: { context: string; url: string; index: number; pin: boolean } | null = null;
   const log = (event: string, ctx = router.state.active) => {
     if (!hacklet.limits.debugLog) return;
@@ -63,9 +64,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const own = page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase();
     if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore") || (active === "primary" && own)) {
       log("home");
-      tab("home", "back");
-      if (active !== "primary" && router.status("primary").url === home) router.select("primary");
-      else router.navigate({ url: home, context: "primary", mode: "replace" });
+      chooseTab("home");
       return true;
     }
     if (active !== "primary" || page.routeId !== "home") return false;
@@ -102,5 +101,5 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (change.kind === "cover" && origin && !origin.pin && router.status().url === origin.url) origin = null;
   });
   const reset = data.epoch.subscribe(() => { origin = null; viewer = null; takeResume(); });
-  return () => { back(); done(); observe(); reset(); };
+  return () => { stopTabs(); back(); done(); observe(); reset(); };
 }

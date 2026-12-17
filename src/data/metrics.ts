@@ -51,13 +51,20 @@ export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxi
   report(visit);
 }
 
-export function tab(to: TabId, how: "back" | "push" | "replace" | "select") {
+export function tab(to: TabId, how: "back" | "push" | "replace" | "select", arrived = () => true) {
   if (!client) return;
   const start = performance.now();
   const previous = visit;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (client) metric("tab", { to, how, ms: elapsed(start), kept: previous === visit || !!visit?.kept });
-  }));
+  const check = () => {
+    if (!client) return;
+    if (!arrived()) {
+      if (elapsed(start) < 2500) requestAnimationFrame(check);
+      else metric("tab", { to, how, ms: elapsed(start), kept: false, missed: true });
+      return;
+    }
+    requestAnimationFrame(() => metric("tab", { to, how, ms: elapsed(start), kept: previous === visit || !!visit?.kept }));
+  };
+  requestAnimationFrame(check);
 }
 
 export function installMetrics(hacklet: Hacklet, routes: Router, script: number, connected: number) {
