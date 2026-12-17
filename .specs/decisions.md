@@ -239,3 +239,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0040: Return to the original Home entry
 
 2026-12-18, native parity step 11. Replacing a profile with a new Home lost the kept screen. Record Home and the selected peer root by history index. Return with Back, replace peers at the same depth and push a peer only from Home. After a long history or restored deep link, replace the current entry if the destination is unknown. The request highlight lasts until the destination appears or the request expires. Android Back from a tab root takes the same route.
+
+## decision-0041: Preserve the last 150 rows across bounded deliveries
+
+2026-12-18, native parity step 12. The phone stopped near sixty media-heavy posts. Media URLs and carousel slides can fill the byte allowance before 150 posts. Keep overlapping batches in a foreground window of 150, trim the oldest rows when following the tail and compensate for their measured height. Keep slides and audio intact. Load a single second page at idle on Home, then use a three-screen margin. A waiting load yields to a write on the same page.

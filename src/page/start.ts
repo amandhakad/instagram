@@ -103,11 +103,28 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (!options.dom) tapped.add(id);
     const state = stateOf(id);
     const way = options.way ?? wayOf(state.rows, rows, options.cursor);
+    const previous = state.rows.at(-1)?.key;
     state.rows = joined(state.rows, rows, way);
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
-    if (!settle(state, options.max, BYTES_MAX, name === FEEDS.home && way === "append")) return;
-    if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
+    const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid);
+    const count = state.rows.length;
+    if (!settle(state, options.max, BYTES_MAX, tail)) return;
+    // Drop whole grid rows to keep the columns of the remaining tiles stable.
+    const partial = (count - state.rows.length) % 3;
+    if (tail && name === FEEDS.grid && partial && state.rows.length > 3) {
+      state.rows.splice(0, 3 - partial);
+      settle(state, options.max, BYTES_MAX, true);
+    }
+    if (name === FEEDS.home) {
+      const first = state.rows[0];
+      // A large carousel batch can consume the entire byte window. Identify the preceding row.
+      if (tail && previous && first && !state.rows.some(row => row.key === previous)) {
+        state.rows[0] = { ...first, value: { ...first.value as object, continues: previous } };
+        settle(state, options.max, BYTES_MAX + 256, true);
+      }
+      setFeedOrder(state.rows.map(row => row.key));
+    }
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
   const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));
@@ -128,7 +145,10 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       if (!post) continue;
       if (post.id) remember(codes, post.id, post.code);
       // The carousel reads media first. Do not send its image URLs twice.
-      if (post.media?.length) post.images = [];
+      if (post.media?.length) {
+        post.images = [];
+        if (post.poster === post.media[0].src) post.poster = null;
+      }
       rows.push({ key: post.code, value: embedded && !rows.length ? { ...post, embedded: true } : post });
     }
     if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
@@ -523,7 +543,13 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         rows.push({ key: rowKey, value });
       }
       if (!rows.length) return;
-      merge(name, key, rows, { way: merging && lists.get(idOf(name, key))?.rows.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
+      const kept = lists.get(idOf(name, key))?.rows;
+      if (kept?.length && (name === FEEDS.grid || name === FEEDS.home)) {
+        // Ignore DOM rows above the kept window. They must not cycle back to its tail.
+        const head = rows.findIndex(row => row.key === kept[0].key);
+        if (head > 0) rows.splice(0, head);
+      }
+      merge(name, key, rows, { way: merging && kept?.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
     };
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.

@@ -13,7 +13,7 @@ import { writeOnReel, placeKey, placeOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
-  return { ...post, following: null, likeCount: null, commentCount: null, plays: null, captions: null };
+  return { ...post, poster: post.poster ?? post.media?.[0]?.src ?? null, following: null, likeCount: null, commentCount: null, plays: null, captions: null };
 }
 
 /** A grid tile as a reel: its picture only, until the reels answer comes. */

@@ -47,7 +47,7 @@ export const HOME_KEYS = ["foryou", "following", "favorites"] as const;
 export type HomeKey = (typeof HOME_KEYS)[number];
 
 /** Rows the page module keeps per list feed, within the SDK's 200,000 bytes per publish. */
-export const POSTS_MAX = 60;
+export const POSTS_MAX = 150;
 export const ROWS_MAX = 150;
 export const MUTATIONS_MAX = 20;
 /** Story reels the viewer keeps (`stories.media`): the ones around the story shown. */

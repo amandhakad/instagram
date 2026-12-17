@@ -188,13 +188,14 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 
 | Feed | Key | From answers | From the DOM |
 | --- | --- | --- | --- |
-| `home` | feed variant | timeline connection | articles, until an answer arrives |
+| `home` | feed variant, 150 visible or retained | timeline connection | articles, including new ones after the known tail |
 | `stories` | none | `reels_tray` | story rings |
 | `stories.media` | reel (16 kept) | `reels_media` | none |
 | `post` | shortcode | media info, `web_info` | the post page's article |
 | `comments` | shortcode | v1 comments, GraphQL comments | comment rows |
 | `profile` | user | `web_profile_info`, user query | the profile header |
-| `grid` | profile section, Explore or keyword | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
+| `public.profile` | twenty slots, primary only | public header and up to eighteen explicitly public tiles | none |
+| `grid` | profile section, Explore or keyword, up to 150 tiles | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
 | `people` | user and followers or following | `friendships` followers, following, `show_many` | rows |
 | `search` | normalized query | `topsearch` | account and hashtag rows |
 | `activity` | none | `news/inbox` (with each row's time) | notification rows |
@@ -371,8 +372,8 @@ A required feed on the front screen gets 12 seconds to answer, including when it
 
 In Moksha Dev, open Instagram's Applet info, Troubleshooting, Debug log. Enable it before reopening the applet. Use the foreground console only for the flags below. The log contains event names, durations, counts, boolean results and fixed codes. Do not share raw logs.
 
-- Compare `app.boot` and `app.first.data` against the navigation start. Script time starts in the first imported module. A seed is a local preview or a recognized embedded Home or Reels answer. Kept means stale or dated before the visit. Net covers other fresh page deliveries, including live document reads. These stores have no disk replay.
-- `app.open` records the first usable copy and a two-frame estimate of screen display. Compare with the SDK's `screen.shown` and a recording for motion. `app.tab` times selection or return. `app.refresh` measures reload to route readiness or failure. Age uses the last visible primary feed in that context. `app.more` counts net growth of the displayed list, which can be zero at its cap.
+- Compare `app.boot` and `app.first.data` against the navigation start. Script time starts in the first imported module. A seed is a local preview or a recognized embedded Home or Reels answer. Kept means stale or dated before the visit. Net covers other fresh page deliveries, including live document reads. Only the public profile preview can replay from disk.
+- `app.open` records the first usable copy and a two-frame estimate of screen display. Compare with the SDK's `screen.shown` and a recording for motion. `app.tab` times selection or return. `app.refresh` measures reload to route readiness or failure. Age uses the last visible primary feed in that context. `app.more` counts newly delivered Home and grid keys even when a trim keeps the total unchanged. Reels reports net growth.
 - `app.write` includes queue time and reel alignment. `app.reels.target` reports whether the current page worked. With `localStorage["instagram.dryRun"] = "1"`, Direct reports `app.send.report` with `accountMatch` and the box count. A dry run alone cannot confirm delivery. Check `app.navigation` and `app.reels.host` when returning from the website.
 - `app.media` measures fading images and reel video loads. `app.sheet` times the opening animation through settling. `app.account` reports known or changed, with zero or one active account. Every minute `app.stores` counts open feed stores, their watches plus the session, and sizes of the learning, post, profile and tile maps. Router and alert watches are outside this count.
 - To test recovery with the log enabled, run `localStorage["instagram.forceFeed"] = "home:error"` then `window.dispatchEvent(new Event("instagram.forceFeed"))`. Substitute `grid`, `comments`, `reels` or `post` for Home. Use `stalled` to wait 12 seconds or `twice` to repeat the wait after Retry. Check `app.recover` and a single reload per tap. Retry clears the flag after the last simulated failure. To cancel, remove that key and dispatch the same event. Never change the website's storage.
@@ -428,3 +429,9 @@ Only public.profile on primary may persist. Reserve twenty fixed slots of at mos
 ### Tab history, step 11
 
 Home owns the original primary entry. Reels and Profile share the peer entry. Back from these roots, Search and the inbox uses the same return as Home. A restored route with no known Home can replace the current entry. Search and Messages keep their contexts. Reselect a root to scroll up, then refresh. Reselect Reels to return to its first kept reel. A fresh list appends behind the kept reels. Verify app.tab for the requested destination, elapsed time, history operation and kept content. A missed destination after 2.5 seconds reports missed.
+
+### Long lists, step 12
+
+Home keeps up to 150 posts across bounded page updates. Grids keep up to 150 tiles and drop whole rows at the limit. The list compensates for removed heights and offers Back to top to reload. A single idle step on For you can load the second page. Further requests use a three-screen margin after scrolling. A short list that cannot scroll can still request more. A queued write takes priority over a waiting page request.
+
+Compare app.more for added keys, total, duration and outcome with app.window for removed keys and retained count. Synthetic Home and grid runs retained 150. Verify position across trims, idle prefetch, retries, rapid flings, carousel selection, grid image coverage and frame time on a phone.

@@ -1,81 +1,126 @@
 import { useData } from "../ui/data";
 import { paging } from "../data/metrics.ts";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLoadMore, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
-/**
- * How far below the view the next page is asked for, so it is there before the person reaches it:
- * about one viewport. A wider margin reached the end of the first, short page at start.
- */
-const AHEAD = "600px 0px";
-
-/**
- * Loads the next page of a list as the person nears its end: the page module scrolls Instagram's
- * page past its last item, and Instagram's answer extends the feed. One call at a time, only while
- * the screen is in front, and only once the person scrolled the screen (or the list is too short
- * to scroll): a start never asks for more on its own. A failure offers Try again, and the end of
- * the list says so.
- */
-export function LoadMore({ context, total, grid = false, after, complete = false, what = "posts" }: {
-  context: string; total: number; grid?: boolean; after: string | null; complete?: boolean; what?: string;
+/** A single idle request on Home. Further steps require a scroll near the tail. */
+export function LoadMore({ context, keys, prefetch = false, grid = false, after, complete = false }: {
+  context: string; keys: readonly string[]; prefetch?: boolean; grid?: boolean; after: string | null; complete?: boolean;
 }) {
   const [attempt, retry] = useState(0);
-  const more = useLoadMore("loadMore", { context, args: { grid }, after: after === null ? null : `${attempt}:${after}`, deadlineMs: 12_000 });
+  const { load, state } = useLoadMore("loadMore", {
+    context, args: { grid }, after: after === null ? null : attempt + ":" + after, deadlineMs: 12_000,
+  });
   const front = useScreenActive();
   const { actions } = useData();
   const writing = useStore(actions.running).has(context);
   const sentinel = useRef<HTMLDivElement>(null);
-  const { load, state } = more;
-  const requested = useRef<string | null>(null);
+  const prefetched = useRef(false);
+  const queued = useRef(false);
   const [stuck, setStuck] = useState<string | null>(null);
   const blocked = after !== null && after === stuck && !complete;
-  const pending = useRef<ReturnType<typeof paging>>(undefined);
+  const current = useRef({ front, after, complete, keys });
+  current.current = { front, after, complete, keys };
+  const running = useRef<{
+    tail: string; before: Set<string>; metric: ReturnType<typeof paging>; release(): void;
+  } | null>(null);
+
+  // Hold the same page queue as writes until useLoadMore reports the command outcome.
+  const ask = useCallback(() => {
+    if (!after || queued.current || running.current || actions.running.getSnapshot().has(context)) return;
+    prefetched.current = true;
+    queued.current = true;
+    void actions.move(context, async () => {
+      const now = current.current;
+      if (!now.front || now.complete || now.after !== after || running.current) return;
+      await new Promise<void>(resolve => {
+        const timeout = setTimeout(() => {
+          running.current?.metric?.("timeout", current.current.keys.length, 0);
+          running.current = null;
+          resolve();
+        }, 13_000);
+        running.current = {
+          tail: after, before: new Set(now.keys), metric: paging(grid ? "grid" : "home", now.keys.length),
+          release() { clearTimeout(timeout); resolve(); },
+        };
+        load();
+      });
+    }, undefined).finally(() => { queued.current = false; });
+  }, [after, actions, context, grid, load]);
+
+  useEffect(() => () => {
+    current.current.front = false;
+    running.current?.release();
+    running.current = null;
+  }, []);
   useEffect(() => {
-    if (!front || after === null || after !== requested.current) setStuck(null);
-    if (state === "loading") {
-      if (!pending.current && requested.current === null) requested.current = after;
-      pending.current ??= paging(grid ? "grid" : "home", total);
-    } else if (requested.current !== null) {
-      const stalled = front && !complete && state === "idle" && requested.current === after;
-      requested.current = null;
+    const job = running.current;
+    if (!job || state === "loading") return;
+    const stalled = front && !complete && state === "idle" && job.tail === after;
+    // A DOM change can precede the feed delivery by a frame.
+    const finish = () => {
+      if (job !== running.current) return;
+      running.current = null;
+      job.release();
       if (stalled) setStuck(after);
-      pending.current?.(stalled ? "stalled" : state === "idle" ? "ready" : state, total);
-      pending.current = undefined;
-    }
-  }, [grid, state, total, front, complete, after]);
+      job.metric?.(!front ? "retired" : stalled ? "stalled" : state === "idle" ? "ready" : state,
+        keys.length, keys.filter(key => !job.before.has(key)).length);
+    };
+    if (!stalled) return finish();
+    const grace = setTimeout(finish, 400);
+    return () => clearTimeout(grace);
+  }, [state, keys, front, complete, after]);
+
+  const retried = useRef(0);
+  useEffect(() => {
+    if (attempt === retried.current) return;
+    retried.current = attempt;
+    ask();
+  }, [attempt, ask]);
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !front || writing || blocked || complete || after === null || state !== "idle") return;
-    // The margin counts only against the screen's own scroller: the viewport does not scroll.
     const root = element.closest(".screen");
     const scroller = root ?? document.scrollingElement;
+    if (!scroller) return;
     let near = false;
     let asked = false;
     const go = () => {
-      if (asked || !near || !scroller || actions.running.getSnapshot().has(context)) return;
-      const scrolled = scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight + 1;
-      if (!scrolled) return;
-      if (requested.current === after) return;
+      if (asked || !near || actions.running.getSnapshot().has(context)) return;
+      if (scroller.scrollTop <= 0 && scroller.scrollHeight > scroller.clientHeight + 1) return;
       asked = true;
-      requested.current = after;
-      load();
+      ask();
     };
-    const observer = new IntersectionObserver(entries => { near = entries.some(entry => entry.isIntersecting); go(); }, { root, rootMargin: AHEAD });
+    const observer = new IntersectionObserver(entries => {
+      near = entries.some(entry => entry.isIntersecting);
+      go();
+    }, { root, rootMargin: "0px 0px " + 3 * scroller.clientHeight + "px" });
     observer.observe(element);
-    // The first scroll of the person's: the sentinel may already have been near, and stays so.
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
-    return () => { observer.disconnect(); target.removeEventListener("scroll", go); };
-  }, [actions, writing, after, blocked, complete, front, load, state]);
+    let idle: number | undefined;
+    const timer = prefetch && !prefetched.current ? setTimeout(() => {
+      const start = () => { if (!prefetched.current && !document.hidden && !scroller.scrollTop) ask(); };
+      if (typeof requestIdleCallback === "function") idle = requestIdleCallback(start, { timeout: 1000 });
+      else start();
+    }, 800) : undefined;
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+      observer.disconnect();
+      target.removeEventListener("scroll", go);
+    };
+  }, [actions, writing, after, blocked, complete, front, ask, state, prefetch, context]);
+
   return <div ref={sentinel} className="more" aria-live="polite">
-    {state === "loading" && <span className="spinner" role="status" aria-label={`Loading more ${what}`} />}
-    {(state === "done" || complete) && <p className="muted">No more {what} right now.</p>}
-    {(state === "failed" || blocked && state === "idle") && <>
-      <InlineError>Couldn't load more {what}.</InlineError>
-      <button type="button" className="secondary" disabled={writing} onClick={() => {
-        if (blocked) { retry(value => value + 1); setStuck(null); }
-        else { requested.current = after; load(); }
+    {state === "loading" && <span className="spinner" role="status" aria-label="Loading more posts" />}
+    {(state === "done" || complete) && <p className="muted">No more posts right now.</p>}
+    {!complete && (state === "failed" || blocked && state === "idle") && <>
+      <InlineError>Couldn't load more posts.</InlineError>
+      <button type="button" className="secondary" disabled={writing || !after} onClick={() => {
+        setStuck(null);
+        retry(value => value + 1);
       }}>Try again</button>
     </>}
   </div>;

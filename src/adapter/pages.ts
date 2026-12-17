@@ -102,7 +102,7 @@ export const query = value(doc => doc.querySelector<HTMLInputElement>('input[pla
 const lastOf = (doc: Document, selector: string) => {
   const items = doc.querySelectorAll(selector);
   const last = items[items.length - 1];
-  return last ? `${items.length}:${last.getAttribute("href") ?? postKey(last)}` : null;
+  return last ? last.getAttribute("href") ?? postKey(last) : null;
 };
 
 /**
@@ -135,7 +135,10 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
   const before = lastOf(doc, selector);
   const y = stepTo(doc, selector);
   if (y === null) throw new Error("No next page to measure");
-  return { steps: [{ op: "scroll", to: { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
+  return { steps: [{ op: "scroll", to: { y } }], until: now => {
+    const last = lastOf(now, selector);
+    return last !== null && last !== before;
+  }, deadlineMs: 10_000 };
 }
 
 /** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */

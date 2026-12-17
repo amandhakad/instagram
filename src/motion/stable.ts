@@ -25,7 +25,7 @@ export interface StableKeys {
  *
  * `scroller` returns the element that scrolls the list.
  */
-export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null, limit: number, exact: boolean): StableKeys {
+export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null, limit: number, exact: boolean, continues?: string): StableKeys {
   const shown = useRef<readonly string[]>(latest);
   const scoped = useRef(scope);
   const last = useRef<readonly string[]>(latest);
@@ -36,9 +36,14 @@ export function useStableKeys(latest: readonly string[], scope: string, scroller
     shown.current = latest;
   } else if (last.current !== latest) {
     const top = (scroller()?.scrollTop ?? 0) <= TOP_PX;
-    const order = next(shown.current, latest, top);
-    // While reading, preserve the anchor. The new-posts control can replace a full window.
-    shown.current = order.length <= limit ? order : order.slice(0, limit);
+    const tail = shown.current.at(-1);
+    // Idle prefetch may trim the delivery even when the user is still on the first card.
+    const overlap = !!tail && shown.current.indexOf(latest[0]) > 0 && latest.includes(tail);
+    const order = continues && tail === continues && !latest.includes(continues)
+      ? [...new Set([...shown.current, ...latest])]
+      : next(shown.current, latest, top && !overlap);
+    // Only rows appended below the reader can push the oldest rows out.
+    shown.current = order.length <= limit ? order : top ? order.slice(0, limit) : order.slice(-limit);
   }
   last.current = latest;
 

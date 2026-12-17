@@ -119,5 +119,6 @@ export type WriteClock = ReturnType<typeof startWrite>;
 export function paging(feed: string, before: number) {
   if (!client) return;
   const start = performance.now();
-  return (outcome: string, total: number) => metric("more", { feed, ms: elapsed(start), outcome, added: Math.max(0, total - before), total });
+  return (outcome: string, total: number, added = Math.max(0, total - before)) =>
+    metric("more", { feed, ms: elapsed(start), outcome, added, total });
 }

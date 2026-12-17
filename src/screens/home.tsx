@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCommand, useRouterActions, useScreenActive, useStore, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS, POSTS_MAX } from "../shared/feeds";
+import { POST_HEIGHT, usePostHeights, useRow, useRows, WindowStart, type Rows } from "../components/window";
 import { PostCard } from "../components/post";
 import { LoadMore } from "../components/more";
 import { Avatar, Icon, ModeTabs, Notice, PageScroller, Skeleton } from "../components/ui";
@@ -71,8 +72,9 @@ export function HomeScreen() {
   const expired = returning && previous.current.at !== null && Date.now() - previous.current.at > REPLACE_MS;
   const fresh = feed.status === "ready" && !page.stale && page.status === "ready";
   if (active && fresh) previous.current = { scope, at: feed.updatedAt, covered: false };
-  const stable = useStableKeys(feed.keys, scope, scroller, POSTS_MAX * 2,
-    fresh && (expired || (feed.complete && !feed.truncated && !feed.keys.length)));
+  const stable = useStableKeys(feed.keys, scope, scroller, POSTS_MAX,
+    fresh && (expired || (feed.complete && !feed.truncated && !feed.keys.length)),
+    (feed.items[0] as { continues?: string } | undefined)?.continues);
   const memory = useRef<{ scope: string; posts: Map<string, PostView> }>({ scope, posts: new Map() });
   if (memory.current.scope !== scope) memory.current = { scope, posts: new Map() };
   const slides = useMemo(() => new Map<string, number>(), [scope, epoch]);
@@ -86,10 +88,12 @@ export function HomeScreen() {
     return new Map(posts);
   }, [feed.items, feed.keys, scope, stable.keys, slides]);
   const reveal = useReveal(feed.keys.length > 0);
-  const render = useCallback((postKey: string) => {
-    const post = byKey.get(postKey);
-    return post ? <PostCard positions={slides} post={post} actionable={actionable} context={context} /> : null;
-  }, [actionable, byKey, context, slides]);
+  const rows = useRows(byKey);
+  const { sizes, measure } = usePostHeights();
+  const first = stable.keys[0];
+  const render = useCallback((postKey: string) =>
+    <FeedRow id={postKey} rows={rows} slides={slides} actionable={actionable} context={context}
+      eager={first === postKey} measure={measure} />, [rows, slides, actionable, context, first, measure]);
 
   const signedOut = page.status === "auth" || page.signedIn === false;
   const empty = variant === "favorites"
@@ -98,9 +102,10 @@ export function HomeScreen() {
   const body = <ScreenState name="home" returning={grace} feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
     {stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
     <div className={reveal}>
-      <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={640} renderItem={render} />
+      <WindowStart key={scope} keys={stable.keys} sizes={sizes} context={context} />
+      <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={POST_HEIGHT} renderItem={render} />
     </div>
-    <LoadMore context={context} total={stable.keys.length} after={feed.status === "ready" ? stable.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
+    <LoadMore key={scope} context={context} prefetch={!variant && fresh} keys={stable.keys} after={feed.status === "ready" ? stable.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
   </ScreenState>;
 
   // instagram.com's mobile pages have no New post page; creating starts from the Post and Story
@@ -138,6 +143,16 @@ export function HomeScreen() {
     }))} />}
     {body}
   </PageScroller>;
+}
+
+function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
+  id: string; rows: Rows<PostView>; slides: Map<string, number>; actionable: boolean;
+  context: string; eager: boolean; measure: ReturnType<typeof usePostHeights>["measure"];
+}) {
+  const post = useRow(rows, id);
+  return <div data-post={id} ref={measure}>
+    {post && <PostCard positions={slides} post={post} actionable={actionable} context={context} eager={eager} />}
+  </div>;
 }
 
 /**

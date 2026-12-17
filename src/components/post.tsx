@@ -84,8 +84,8 @@ function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void 
  * control plays a video in place, the media opens the full-screen viewer, and the rest of the
  * card opens the post; links and controls in it keep their own action.
  */
-export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, fromFeed = false, seed = false }: {
-  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
+export const PostCard = memo(function PostCard({ post, actionable, context, positions, eager = false, focus = false, fromFeed = false, seed = false }: {
+  eager?: boolean; positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
   const { known } = useData();
@@ -145,7 +145,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
         if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
-          {item.src ? <FadeImage src={item.src} alt={item.alt} loading="lazy" fetchPriority={at === index ? "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
+          {item.src ? <FadeImage src={item.src} alt={item.alt} loading={(eager || focus) && at === index ? "eager" : "lazy"} width={item.width ?? undefined} height={item.height ?? undefined} fetchPriority={at === index ? eager ? "high" : "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
           {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
         </>;
