@@ -25,7 +25,7 @@ export function InboxScreen() {
     <header className="home-bar">
       <span className="icon-button" />
       <h1>Messages</h1>
-      <button type="button" className="icon-button" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><span className="website-cue" aria-hidden="true">↗</span></button>
+      <button type="button" className="icon-button website-cue" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><Icon name="external" /></button>
     </header>
     <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests <Icon name="external" /></button></div>
     <ScreenState name="threads" feed={threads} loading={<Skeleton label="Loading messages" kind="inbox" />} empty={<Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>}>

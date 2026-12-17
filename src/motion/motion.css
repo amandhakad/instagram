@@ -41,12 +41,12 @@
 .skel-post .head .lines { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .skel-post .actions { display: flex; gap: 14px; padding: 12px 14px 8px; }
 .skel-post .text { display: flex; flex-direction: column; gap: 8px; padding: 2px var(--edge); }
-.skel-rows { padding: 4px 0; }
+.skel > .skel-rows { padding: 4px 0; }
 .skel-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px var(--edge); }
 .skel-row .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.skel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.skel > .skel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 .skel-grid .sk { aspect-ratio: 3 / 4; border-radius: 0; }
-.skel-profile { padding: 8px var(--edge) 12px; }
+.skel > .skel-profile { padding: 8px var(--edge) 12px; }
 .skel-profile .top { display: flex; align-items: center; gap: 20px; }
 .skel-profile .stats { flex: 1; display: flex; justify-content: space-around; }
 .skel-profile .stat { display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -55,7 +55,7 @@
 .skel-profile .buttons .sk { flex: 1; }
 .skel-tray { display: flex; gap: 12px; overflow: hidden; padding: 8px var(--edge) 12px; border-bottom: 1px solid var(--border); }
 .skel-tray .story { pointer-events: none; }
-.skel-thread { display: flex; flex-direction: column; gap: 10px; padding: 12px var(--edge); }
+.skel > .skel-thread { display: flex; flex-direction: column; gap: 10px; padding: 12px var(--edge); }
 .skel-thread .sk { height: 36px; border-radius: 18px; }
 .skel-thread .sk.mine { align-self: flex-end; }
 

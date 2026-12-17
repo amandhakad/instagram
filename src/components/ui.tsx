@@ -34,7 +34,9 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" className={filled ? "icon filled" : "icon"}><path d={ICONS[name]} /></svg>;
+  const outline = name === "reels" || name === "grid" || name === "messages";
+  const style = !filled ? "icon" : outline ? "icon selected" : "icon filled";
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className={style}><path d={ICONS[name]} /></svg>;
 }
 
 /** Website links go through the route table, which picks a screen or shows Instagram's own page. */
@@ -70,8 +72,8 @@ export function Avatar({ src, size = 32, ring, seen, name }: { src: string | nul
   const [tries, setTries] = useState<{ src: string | null; count: number }>({ src, count: 0 });
   const count = tries.src === src ? tries.count : 0;
   const image = src && count < 2
-    ? <FadeImage key={`${src}:${count}`} className="avatar" src={src} alt="" width={size} height={size} loading="lazy" decoding="async"
-      referrerPolicy={count === 0 ? "no-referrer" : undefined} style={{ width: size, height: size }} onError={() => setTries({ src, count: count + 1 })} />
+    ? <span className="avatar" style={{ width: size, height: size }}><FadeImage key={`${src}:${count}`} className="avatar-image" src={src} alt="" width={size} height={size} loading="lazy" decoding="async"
+      referrerPolicy={count === 0 ? "no-referrer" : undefined} onError={() => setTries({ src, count: count + 1 })} /></span>
     : <span className="avatar blank" style={{ width: size, height: size }} role={name ? "img" : undefined} aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
       <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>
     </span>;

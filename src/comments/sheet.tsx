@@ -245,6 +245,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   onProfile?: (user: string) => void;
 }) {
   const open = useOpenUrl();
+  const { known } = useData();
   const read = useCallback(() => likes.get(comment.id), [comment.id]);
   const entry = useSyncExternalStore(subscribeLikes, read, read);
   const liked = entry ? entry.on : comment.liked;
@@ -253,7 +254,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
-      <Avatar src={comment.avatar} size={36} name={comment.user} />
+      <Avatar src={comment.avatar ?? known.profile(comment.user)?.avatar ?? null} size={36} name={comment.user} />
     </button>
     <div className="cm-body">
       <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>

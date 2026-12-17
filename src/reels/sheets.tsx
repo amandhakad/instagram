@@ -59,7 +59,7 @@ export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScrol
     onClose();
     onFullscreen();
   };
-  return <BottomSheet open={open} onClose={onClose} label="Reel options" tone="dark" low={0.5} high={0.6} className="rl-sheet">
+  return <BottomSheet open={open} onClose={onClose} label="Reel options" tone="dark" low={captions === null ? 0.32 : 0.39} high={0.65} className="rl-sheet">
     <div className="rl-options">
       <div className="rl-option-group" role="group" aria-label="Speed">
         <span className="rl-option-label">Speed</span>

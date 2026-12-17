@@ -533,7 +533,7 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
 
   return <div className="rl-chrome">
     <div className="rl-rail">
-      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike" : "Like"} aria-pressed={like.shown}
+      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike reel" : "Like reel"} aria-pressed={like.shown}
         onClick={() => { like.set(!like.shown); setBounce(value => value + 1); }}>
         <span key={bounce} className={bounce ? "rl-bounce" : undefined}><Icon name="heart" filled={like.shown} /></span>
         {likes && <span className="rl-count">{likes}</span>}
@@ -544,7 +544,7 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
       <button type="button" className="rl-action" aria-label="Share" onClick={onShare}>
         <Icon name="send" />{reel.shares && <span className="rl-count">{reel.shares}</span>}
       </button>
-      <button type="button" className="rl-action" aria-label={save.shown ? "Remove from saved" : "Save"} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
+      <button type="button" className="rl-action" aria-label={save.shown ? "Remove reel from saved" : "Save reel"} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
         <Icon name="save" filled={save.shown} />
       </button>
       <button type="button" className="rl-action" aria-label="More options" onClick={onMore}><Icon name="more" /></button>

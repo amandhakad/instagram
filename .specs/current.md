@@ -382,3 +382,5 @@ V2 and V3. Feed reels open the pager, and pictures and ordinary videos open the 
 V7. A plain photo caption opens `feed-post` over Home. Back returns to the same row. Links retain their own routes. Excerpts offer a separate full-post action. Website actions target the individual post. Verify `app.open` without an intervening website reveal.
 
 V1. View fullscreen fills the available applet window. The shell and system bars remain under host control. Check `app.reels.fullscreen` on entry and exit, with the same video playing.
+
+V8 and V11. The grid skeleton has three full-width columns of 3:4 cells. Selected grid and reel icons retain internal detail. Story rings surround an opaque placeholder. Check the wordmark, message arrows, avatars, reel options height and control labels on the phone. The sample-data statement in Applet info is outside the applet source and the installed manifest contract.

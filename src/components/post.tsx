@@ -84,6 +84,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
+  const { known } = useData();
   const { navigate, viewWebsite } = useRouterActions();
   const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
   const setSlide = (next: number) => {
@@ -118,7 +119,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
       <button type="button" className="avatar-button" aria-label={`Profile of ${post.user}`} {...tap(() => open(profileUrl(post.user)))}>
-        <Avatar src={post.avatar} size={32} name={post.user} />
+        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} size={32} name={post.user} />
       </button>
       <div className="post-who">
         <a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>
