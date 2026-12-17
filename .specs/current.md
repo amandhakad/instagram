@@ -95,6 +95,7 @@ Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows,
 
 | Document | Owner and contents |
 | --- | --- |
+| `receipts/<owner>:<action>:<target>` | Versioned pointer to the active journal field for an Instagram write. No submitted text |
 | `accounts/index` | Device. Versioned list of route names, matched numeric ids when known and last use times |
 | `settings/acct.<owner>` | Notification switches |
 | `notify/acct.<owner>` | Notification ids, hashes and times |
@@ -208,13 +209,13 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 
 | Command | Does |
 | --- | --- |
-| `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when exactly one article proves by its permalink that it shows the post (or one header or row shows the user) and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
+| `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when one article, reel player, profile header or row proves the target and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
 | `comment` | `{ code, text, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
 | `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
 | `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
 | `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
-| `loadMore` | Scrolls just past the last item (to the end only when it cannot measure, or already stands there) until a new last item shows |
+| `loadMore` | Scrolls once past the last measured item. Reports missing layout without scrolling. Home and grids wait for new visible keys |
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
 | `reels.go` | With a reel and action, locate the control and scroll it into view once. With a URL, take the page to a Reels page, a reel or a post's comments, only those |
 | `reels.more` | Checks the source key and scrolls once past the mounted players or tiles |
@@ -253,7 +254,7 @@ The page module publishes a list only when a row, the order or `complete` change
 
 ## Screens
 
-A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, about one viewport ahead, which asks for more only once the person scrolled the screen (or the list is too short to scroll). Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, three viewports ahead. They ask after a scroll or when the list is too short to scroll. Home can prefetch the second page at idle. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
 
 ### Stories
 
@@ -403,7 +404,7 @@ Step 6. An account change replaces the old screens with Home, so Back cannot reo
 | Control | Evidence and feedback |
 | --- | --- |
 | Like, Save and Follow in feeds, Reels, lists and profiles | Share the optimistic state for the same account and target. Check the live control after alignment. Show Requested on an outgoing request. Confirm Unfollow in a sheet. |
-| Comment and story hearts | Run a guarded command through the same journal. Only a matching answer confirms a click. A comment heart waits 1.2 seconds for the answer on the page. |
+| Comment and story hearts | Run a guarded command through the same journal. Only a matching answer confirms a click. A comment heart waits 1.2 seconds for the answer on the page. W2 remains open. The earlier phone run failed before a click. Verify the live row identity and control before changing the selector. |
 | Comment, message and story reply | Keep typed drafts for comments and Direct. Show a local row during submission. Match a posted comment to a new row by the current author and text. Keep the list in place. |
 
 Writes wait up to 15 seconds for readiness. A refused toggle rolls back with Retry. Account refusal offers Reload. A website dialog offers View website. An uncertain tap keeps its state with a question mark. Check opens Needs checking. Back closes the sheet. Visit the matching website item before using I checked. A pending journal receipt resurfaces on the next attempt after restart. A receipt without a check callback stays unresolved.
@@ -412,7 +413,7 @@ With detailed logging and instagram.dryRun set to 1, set instagram.forceUnknown 
 
 ### Hidden page work, step 8
 
-One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. A five second check detects replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Hidden Reels videos pause without a recent website touch. The applet's Reels progress follows decoded frames or time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.
+One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. A five second check detects replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Hidden Reels videos pause without a recent website touch. The applet's Reels progress follows media time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.
 
 ### Refresh and story return, step 9
 
@@ -461,3 +462,7 @@ Decision 0046. Fading images get one delayed retry. Avatars show a silhouette th
 ### Keep Home and Settings controls legible
 
 Decision 0047. New posts appears eight pixels below the sticky Home header. Settings headings and notes align with their rows. Each switch carries the visible label as its accessible name. Verify Notifications with a screen reader and the pill at large text sizes. Back still returns from Settings to Profile.
+
+### Limit work on each Reels swipe
+
+Decision 0048. Three slots hold at most two video elements. The previous slot shows a poster. The next asks for metadata after the current one buffers. Progress follows timeupdate. The comments sheet opens its watches on demand. Compare app.reels.play prepared and ms with app.media and frame times. Verify reverse swipes, rotation, comments, pause and Back on a phone.

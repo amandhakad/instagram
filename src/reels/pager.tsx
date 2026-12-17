@@ -92,6 +92,14 @@ export function ReelsScreen() {
 
   const viewport = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
+  const viewportHeight = useRef(0);
+  useLayoutEffect(() => {
+    const box = viewport.current;
+    if (!box || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(([entry]) => { viewportHeight.current = entry.contentRect.height; });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const indexRef = useRef(index);
   indexRef.current = index;
   const rowsRef = useRef(rows);
@@ -101,6 +109,8 @@ export function ReelsScreen() {
 
   const moving = useRef(false);
   const settleTimer = useRef(0);
+  const dragFrame = useRef(0);
+  const dragOffset = useRef(0);
   const paint = (px: number, ms = 0) => {
     const element = track.current;
     if (!element) return;
@@ -110,8 +120,10 @@ export function ReelsScreen() {
 
   /** Settles the track one page up (+1), down (-1) or back (0), then shows that reel. */
   const settle = useCallback((step: -1 | 0 | 1, ms = SETTLE_MS) => {
+    cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = 0;
     const element = track.current;
-    const height = viewport.current?.clientHeight || window.innerHeight;
+    const height = viewportHeight.current || viewport.current?.clientHeight || window.innerHeight;
     const to = rowsRef.current[indexRef.current + step];
     if (!element) return;
     if (step !== 0 && !to) step = 0;
@@ -127,7 +139,13 @@ export function ReelsScreen() {
     moving.current = true;
     paint(-step * height, ms);
     let finished = false;
-    const finish = () => { if (finished) return; finished = true; element.removeEventListener("transitionend", finish); done(); };
+    const finish = (event?: TransitionEvent) => {
+      if (finished || event && (event.target !== element || event.propertyName !== "transform")) return;
+      finished = true;
+      clearTimeout(settleTimer.current);
+      element.removeEventListener("transitionend", finish);
+      done();
+    };
     element.addEventListener("transitionend", finish);
     clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(finish, ms + 80);
@@ -189,7 +207,11 @@ export function ReelsScreen() {
     current.samples.push({ y: event.clientY, at: now });
     if (current.samples.length > 6) current.samples.shift();
     const atEnd = (dy < 0 && !rowsRef.current[indexRef.current + 1]) || (dy > 0 && indexRef.current === 0);
-    paint(atEnd ? dy * RUBBER : dy);
+    dragOffset.current = atEnd ? dy * RUBBER : dy;
+    if (!dragFrame.current) dragFrame.current = requestAnimationFrame(() => {
+      dragFrame.current = 0;
+      paint(dragOffset.current);
+    });
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -200,7 +222,7 @@ export function ReelsScreen() {
     if (current.held) return;
     const dy = event.clientY - current.y;
     if (current.dragging) {
-      const height = viewport.current?.clientHeight || window.innerHeight;
+      const height = viewportHeight.current || viewport.current?.clientHeight || window.innerHeight;
       const first = current.samples[0]!;
       const span = Math.max(1, performance.now() - first.at);
       const velocity = (event.clientY - first.y) / span;
@@ -232,7 +254,7 @@ export function ReelsScreen() {
     if (current?.dragging) settle(0);
   };
 
-  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(settleTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(settleTimer.current); cancelAnimationFrame(dragFrame.current); }, []);
 
   // ---- More reels -----------------------------------------------------------------------------
 
@@ -308,7 +330,12 @@ export function ReelsScreen() {
     return true;
   }, [autoScroll, sheet, go]);
 
-  const openComments = useCallback(() => setSheet("comments"), []);
+  // Keep pending rows through close, without subscribing to two feeds on every swipe.
+  const [commentsFor, setCommentsFor] = useState<string>();
+  const openComments = useCallback(() => {
+    setCommentsFor(rowsRef.current[indexRef.current]?.code);
+    setSheet("comments");
+  }, []);
   const openShare = useCallback(() => setSheet("share"), []);
   const openMore = useCallback(() => setSheet("more"), []);
   const slots: number[] = [];
@@ -323,7 +350,7 @@ export function ReelsScreen() {
         <ScreenState name="reels" feed={snapshot} seeded={rows.length > 0}
           loading={<div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
           empty={<div className="rl-empty">No reels yet</div>}>
-          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={i <= index || (active && buffered === reel.code)} onBuffered={setBuffered}
+          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={i === index || (i > index && active && buffered === reel.code)} onBuffered={setBuffered}
             playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
             footer={i === index && atEnd && !sheet && !fullscreen && (complete
               ? <span className="rl-more" role="status">No more reels right now</span>
@@ -350,7 +377,7 @@ export function ReelsScreen() {
 
     {toast && <div className="rl-toast" role="status">{toast}</div>}
 
-    {reel && <CommentsSheet code={reel.code} context={params.context} open={sheet === "comments"} onClose={() => setSheet(null)} tone="dark"
+    {reel && commentsFor === reel.code && <CommentsSheet key={reel.code} code={reel.code} context={params.context} open={sheet === "comments"} onClose={() => setSheet(null)} tone="dark"
       prepare={() => ensureComments(params.context, reel.code)} mediaId={reel.id ?? null} count={reel.commentCount}
       onPosted={() => sessionComments.add(reel.code)}
       onProfile={user => { setSheet(null); openProfile(user); }} />}
@@ -401,7 +428,7 @@ interface SlotProps {
 const Slot = memo(function Slot(props: SlotProps) {
   const { reel, offset, load, current } = props;
   return <section className="rl-slot" style={{ transform: `translate3d(0, ${offset * 100}%, 0)` }}
-    aria-hidden={current ? undefined : true} inert={current ? undefined : true} aria-label={`Reel by ${reel.user || "Instagram"}`}>
+    data-playing={props.playing || undefined} aria-hidden={current ? undefined : true} inert={current ? undefined : true} aria-label={`Reel by ${reel.user || "Instagram"}`}>
     {load ? <ReelVideo {...props} /> : <img className="rl-poster" src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" referrerPolicy="no-referrer" decoding="async" />}
     <div className="rl-shade" aria-hidden="true" />
     <Chrome {...props} />
@@ -426,8 +453,10 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   const started = useRef(0);
   const retries = useRef(0);
   const settled = useRef(0);
+  const prepared = useRef(false);
   useLayoutEffect(() => {
     settled.current = current && playing && measuring() ? performance.now() : 0;
+    if (settled.current) prepared.current = (video.current?.readyState ?? 0) >= HTMLMediaElement.HAVE_METADATA;
   }, [current, playing, src]);
   useLayoutEffect(() => { if (measuring() && src) started.current = performance.now(); }, [src]);
   const media = (ok: boolean) => {
@@ -456,7 +485,6 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
     if (!element || !src) return;
     if (!playing) {
       element.pause();
-      if (!current) { try { element.currentTime = 0; } catch { /* not loaded */ } }
       return;
     }
     claim(element);
@@ -473,24 +501,16 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
     return () => { live = false; };
   }, [playing, current, src, onAutoMuted]);
 
-  // Use the decoder clock. Paused, covered and stalled videos schedule no work.
+  // Let the media clock update progress without a JS callback for every decoded frame.
   useEffect(() => {
     const element = video.current;
     if (!element || !current || !playing || waiting) return;
-    let frame = 0;
     const paint = () => {
       if (bar.current && element.duration > 0) bar.current.style.transform = "scaleX(" + Math.min(1, element.currentTime / element.duration) + ")";
     };
-    if (typeof element.requestVideoFrameCallback !== "function") {
-      element.addEventListener("timeupdate", paint);
-      return () => element.removeEventListener("timeupdate", paint);
-    }
-    const next = () => {
-      paint();
-      frame = element.requestVideoFrameCallback(next);
-    };
-    next();
-    return () => element.cancelVideoFrameCallback(frame);
+    paint();
+    element.addEventListener("timeupdate", paint);
+    return () => element.removeEventListener("timeupdate", paint);
   }, [current, playing, waiting, src]);
 
   // A video whose shape is far from the screen's (a horizontal one, or any in landscape) is
@@ -512,7 +532,7 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   }, [measure]);
 
   return <>
-    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload="auto"
+    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={current ? "auto" : "metadata"}
       muted={muted} crossOrigin={captions && reel.captions ? "anonymous" : undefined} disablePictureInPicture
       onCanPlayThrough={() => { if (current) onBuffered(reel.code); }}
       onLoadedData={() => media(true)}
@@ -520,10 +540,10 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
       onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onCanPlay={() => setWaiting(false)}
       onPlaying={() => {
         setWaiting(false);
-        if (settled.current) metric("reels.play", { ms: elapsed(settled.current) });
+        if (settled.current) metric("reels.play", { ms: elapsed(settled.current), prepared: prepared.current });
         settled.current = 0;
       }}
-      onEnded={event => { if (!onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>
+      onEnded={event => { if (playing && !onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>
       {captions && reel.captions && <track kind="captions" src={reel.captions} default />}
     </video>
     {broken === "yes" ? <button type="button" className="rl-retry" onClick={retry}>This reel didn't load. Try again</button>

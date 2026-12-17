@@ -71,6 +71,9 @@
 .rl-count { line-height: 14px; }
 .rl-disc { width: 44px; height: 44px; margin-top: 6px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: none; }
 .rl-disc > img, .rl-disc > span { width: 32px; height: 32px; border-radius: 8px; border: 2px solid #fff; object-fit: cover; background: #333; animation: rl-spin 6s linear infinite; }
+.rl-slot:not([data-playing]) .rl-disc > *,
+.rl-slot:not([data-playing]) .song-disc,
+.rl-slot:not([data-playing]) .song-line > span { animation-play-state: paused; }
 .rl-disc:disabled > img, .rl-disc:disabled > span { animation: none; }
 
 .rl-info { position: absolute; left: max(var(--edge, 16px), env(safe-area-inset-left)); right: calc(72px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
