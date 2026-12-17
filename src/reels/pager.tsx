@@ -21,7 +21,7 @@ import { useData } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { asReel, moved, shownWrite, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
-  comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
+  alignPlayer, comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
   type PagerParams,
 } from "./session.ts";
 import { MoreSheet, ShareSheet, loadPrefs, prefs } from "./sheets.tsx";
@@ -58,6 +58,14 @@ export function ReelsScreen() {
   const reel = rows[index];
   useEffect(() => { if (reel && reel.code !== code) setCode(reel.code); }, [reel, code]);
   useEffect(() => { if (reel) setPlace(params, reel.code); }, [reel, params]);
+
+  const alignedIndex = useRef(index);
+  useEffect(() => {
+    if (!active || params.source !== "tab" || !reel) return;
+    const advance = Math.sign(index - alignedIndex.current);
+    alignedIndex.current = index;
+    return alignPlayer(params.context, reel.code, advance);
+  }, [active, params, index, reel?.code]);
 
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(playback.muted);

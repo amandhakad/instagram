@@ -240,6 +240,22 @@ async function go(context: string, url: string, here: (path: string) => boolean,
   return waitFor(context, status => here(pathOf(status.url)) && status.status === "ready", timeout);
 }
 
+/** Follow one settled swipe. A later write always proves its control afresh. */
+export function alignPlayer(context: string, code: string, advance: number) {
+  let cancelled = false;
+  void serial(async () => {
+    const { hacklet, router } = binding();
+    if (cancelled || !isReelsTabPath(pathOf(router.status(context).url))) return;
+    const result = await hacklet.context(context).invoke<{ status: string }>("reels.go",
+      { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
+    if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance });
+  }).catch(() => undefined);
+  return () => { cancelled = true; };
+}
+
+const individualReel = (path: string, code: string) =>
+  !isReelsTabPath(path) && postRef(path)?.code === code;
+
 /** Keep paging out of the way until the journal settles the one attempted write. */
 export function writeOnReel(input: WriteInput & { code: string }): Promise<Outcome> {
   const { hacklet, router, data } = binding();
@@ -253,6 +269,7 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
     router.state.overlay.some(item => item.key === pager?.key);
   return serial(async (): Promise<Outcome> => {
     if (!owner || !current()) return "failed";
+    const started = performance.now();
     const result = await hacklet.context(context).invoke<{ status: string }>("reels.go", {
       reel: code, code, action, on, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
@@ -260,11 +277,11 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
     const status = result.value?.status;
     if (clock) clock.code = status ?? result.code ?? result.outcome;
     const here = result.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    if (measuring()) hacklet.debug("reels.target", { status: status ?? result.outcome, here });
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result.outcome, here, ms: Math.round(performance.now() - started) });
     if (status === "busy" || status === "ambiguous" || status === "bad-args") return "failed";
     const end = Date.now() + 15_000;
     if (!here && !await go(context, ORIGIN + "/reel/" + code + "/",
-      path => postRef(path)?.code === code && !path.endsWith("/comments/"), 15_000, clock)) return "failed";
+      path => individualReel(path, code), 15_000, clock)) return "failed";
     // The route can become ready before the primary session watch rebinds.
     if (current() && data.session.getSnapshot().status !== "ready") {
       await new Promise<void>(resolve => {
@@ -284,7 +301,7 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
 
 /** Open the individual permalink for website actions and media recovery. */
 export function ensureReel(context: string, code: string): Promise<boolean> {
-  return serial(() => go(context, `${ORIGIN}/reel/${code}/`, path => postRef(path)?.code === code && !path.endsWith("/comments/")));
+  return serial(() => go(context, `${ORIGIN}/reel/${code}/`, path => individualReel(path, code)));
 }
 
 /** The page shows post `code`'s comments, where Instagram lists them and takes a comment or a like. */

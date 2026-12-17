@@ -187,3 +187,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0027: Measure only with the detailed log enabled
 
 2026-12-18, native parity plan step 5. Plan section 7.4 calls for comparable timings. Use the SDK log flag and monotonic durations. Measure the first visible copy separately from a fresh answer. Count the applet's own feed watches because the SDK exposes no total for the host. Only the foreground can simulate a missing feed. Retry clears that simulation without changing the website or writing to the feed.
+
+## decision-0028: Align the player as the pager settles
+
+2026-12-18, native parity verification. V5 recorded a median of 6135 ms with navigation and 1351 ms when aligned. A tab URL can include a code without an article. Match the player by its own permalink or an exact video source from the clips answer, reject conflicting evidence and reserve the singular reel route for fallback. Keep the guarded click and mutation confirmation of decision 0024. A pager already serializes its writes, so it needs no extra toggle delay.

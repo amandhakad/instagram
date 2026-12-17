@@ -12,7 +12,7 @@
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { ORIGIN, validCode } from "../model.ts";
-import { locate } from "./act.ts";
+import { locate, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { PATTERNS, collectMedia, compact, embeddedAnswer, endpointOf, graphqlRoots, mediaOfNode, nodesOf, parseBody, postOf } from "./normalize.ts";
 import { commentKey, commentRow } from "../adapter/read.ts";
@@ -112,6 +112,8 @@ export function startReels(page: PageRuntime) {
     const byCode = new Map(have.map(reel => [reel.code, reel]));
     const order = have.map(reel => reel.code);
     for (const reel of reels) {
+      const file = reel.media?.[0]?.video;
+      if (file) rememberPlayer(reel.code, file);
       if (!byCode.has(reel.code)) order.push(reel.code);
       byCode.set(reel.code, reel);
     }
@@ -235,9 +237,16 @@ export function moreReels(doc: Document) {
 const GO = /^\/(reel\/[A-Za-z0-9_-]{5,60}\/|p\/[A-Za-z0-9_-]{5,60}\/comments\/|reels\/|reels\/audio\/\d{1,30}\/|[A-Za-z0-9._]{1,30}\/reels\/)$/;
 
 /** `reels.go({ url })`: takes the page to a reel, its comments, the tab, an audio page or a profile's reels. */
-export function goReels(doc: Document, args: { url?: unknown; reel?: unknown }) {
+export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown }) {
   if (args?.reel !== undefined) {
     const { control, report } = locate(doc, args);
+    if (!control && report.status === "not-found" && isReelsTabPath(doc.location.pathname) &&
+        (args.advance === 1 || args.advance === -1)) {
+      // The next player may not mount until the website itself moves.
+      const box = reelsScroller(doc);
+      const y = args.advance * (box?.clientHeight || doc.documentElement.clientHeight);
+      return { steps: [{ op: "scroll", ...(box ? { target: { css: cssPath(box), strict: true } } : {}), to: { by: { y } } }] };
+    }
     if (!control) return { status: report.status };
     const visible = (el: Element) => {
       const box = el.getBoundingClientRect();

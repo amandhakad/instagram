@@ -126,11 +126,21 @@ function clearMark(doc: Document, mark?: string) {
   for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
 }
 
+// Only the exact file from a clips answer can identify an unlinked player.
+// A shared file is ambiguous, and a conflicting permalink vetoes the match.
+const playerFiles = new Map<string, string | null>();
+export function rememberPlayer(code: string, file: string) {
+  const prior = playerFiles.get(file);
+  playerFiles.set(file, prior === undefined || prior === code ? code : null);
+  if (playerFiles.size > 120) playerFiles.delete(playerFiles.keys().next().value!);
+}
+
 // The tab can mount several players at once. A URL or the first visible video alone
 // cannot identify the control. Stop at the smallest single-player action group.
 function reelGroups(doc: Document, code: string) {
   const groups = new Set<Element>();
-  for (const video of doc.querySelectorAll("main video, article video")) {
+  for (const video of doc.querySelectorAll<HTMLVideoElement>("video")) {
+    const fileCode = playerFiles.get(video.currentSrc || video.src);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
       if (!node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]')) continue;
@@ -141,6 +151,7 @@ function reelGroups(doc: Document, code: string) {
         const ref = url.origin === ORIGIN && postRef(url.pathname);
         if (ref) codes.add(ref.code);
       }
+      if (fileCode) codes.add(fileCode);
       if (codes.size === 0) continue;
       if (codes.size === 1 && codes.has(code)) groups.add(node);
       break;
@@ -245,7 +256,7 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   }
   const settled = (now: Document) => {
     const answer = resultOf(token);
-    const done = answer !== null && (!args.reel || !answer.ok || locate(now, args).report.status === "satisfied");
+    const done = answer !== null;
     if (done) clearMark(now, token);
     // Unfollowing asks to confirm in a dialog; withdrawing a request often does not. Either ends
     // this click, and `confirmUnfollow` clicks the dialog's button when there is one.

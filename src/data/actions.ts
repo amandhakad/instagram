@@ -201,7 +201,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
     try {
       while (queue.length) {
         const job = queue[0]!;
-        while (job.input && current(job) && performance.now() - job.changedAt < 200) {
+        while (job.input && !job.input.reel && current(job) && performance.now() - job.changedAt < 200) {
           await new Promise(resolve => setTimeout(resolve, Math.ceil(200 - (performance.now() - job.changedAt))));
         }
         job.started = true;
