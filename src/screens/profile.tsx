@@ -48,7 +48,7 @@ export function ProfileScreen() {
   else content = <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
     empty={<Notice title={section === "saved/" ? "Nothing saved yet" : "No posts yet"} />}>
     <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} onOpen={reelsUser ? openReel : undefined} />
-    <LoadMore context={context} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+    <LoadMore context={context} total={(grid.window?.keys ?? grid.keys).length} grid after={grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </ScreenState>;
 
   return <PageScroller busy={refresh.busy} context={context}>

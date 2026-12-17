@@ -16,6 +16,7 @@ export type ProfileSeed = Pick<ProfileHeader, "user" | "avatar" | "verified"> & 
 function table<V>() {
   const map = new Map<string, V>();
   return {
+    size: () => map.size,
     get: (key: string) => map.get(key) ?? null,
     set(key: string, value: V) {
       map.delete(key);
@@ -27,6 +28,7 @@ function table<V>() {
 }
 
 export interface Known {
+  sizes(): { posts: number; tiles: number; profiles: number };
   post(code: string): PostView | null;
   tile(code: string): GridItem | null;
   profile(user: string): ProfileSeed | null;
@@ -47,6 +49,7 @@ export function createKnown(): Known {
     profiles.set(key, { ...seed, avatar: seed.avatar ?? had?.avatar ?? null, name: seed.name ?? had?.name ?? null });
   };
   return {
+    sizes: () => ({ posts: posts.size(), tiles: tiles.size(), profiles: profiles.size() }),
     post: code => posts.get(code),
     tile: code => tiles.get(code),
     profile: user => profiles.get(profileKey(user)),

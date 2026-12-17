@@ -1,3 +1,4 @@
+import { refresh, tab as measureTab } from "./data/metrics.ts";
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "hacklet/sdk/react";
 import { ORIGIN } from "./model";
@@ -65,7 +66,7 @@ function AccountShell() {
   // Back from the background, the feed may be old. `useAppResume` would also reload on Done, which
   // cancels Done's own step back, so only the app's resume reloads.
   const hacklet = useHacklet();
-  useEffect(() => hacklet.onResume(() => reload("primary")), [hacklet, reload]);
+  useEffect(() => hacklet.onResume(() => { refresh("primary", "resume"); reload("primary"); }), [hacklet, reload]);
   // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
   const running = useStore(data.actions.running);
   const review = useStore(data.actions.review);
@@ -118,6 +119,9 @@ function Tabs() {
       return;
     }
     const own = account ? `/${account.user}/` : null;
+    const selectHome = path === "/" || lastPrimary.current === "home" && active !== "primary";
+    const selects = tab === "search" || tab === "messages" || (tab === "home" && selectHome) || (tab === "profile" && !own);
+    measureTab(tab, selects || tab === current ? "select" : "push");
     if (tab === "search") select("explore");
     else if (tab === "messages") select("direct");
     else if (tab === "reels") {
@@ -128,8 +132,9 @@ function Tabs() {
       // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
       if (active === "primary" && path === "/") {
         scrollFrontToTop();
+        refresh("primary", "tab");
         reload("primary");
-      } else if (path === "/" || lastPrimary.current === "home" && active !== "primary") select("primary");
+      } else if (selectHome) select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary" });
     } else if (!own) select("primary");
     else if (active === "primary" && path === own) scrollFrontToTop();

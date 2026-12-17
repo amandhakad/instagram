@@ -14,6 +14,7 @@ import { useHacklet, useRouterActions } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
+import { startWrite, measuring } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
 import { useData, useFeed } from "../ui/data.ts";
@@ -157,7 +158,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
       const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
       setPending(rows => rows.map(row => (row.id === id ? { ...row, phase } : row)));
       if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
-      if (outcome === "dry-run") hacklet.debug("comments.dry", {});
+      if (measuring() && outcome === "dry-run") hacklet.debug("comments.dry", {});
       // Instagram lists a new comment once the comments load again.
       if (phase === "posted" || phase === "unsure") router.reload(context);
     });
@@ -178,6 +179,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   }, []);
 
   const like = useCallback((comment: CommentView, on: boolean) => {
+    const clock = startWrite("comment.like", context);
     putLike(comment.id, { on, phase: "pending" });
     // Confirmed by Instagram's answer. Without one, a heart the page turned keeps showing as
     // asked but unconfirmed; a refusal, or no click, rolls back. Never clicked twice.
@@ -198,8 +200,9 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
       } catch { return "unsure"; }
     };
     void run().then(outcome => {
+      clock?.finish(outcome);
       if (likes.get(comment.id)?.on !== on) return;
-      if (outcome === "unsure") hacklet.debug("comments.like", { outcome });
+      if (measuring() && outcome === "unsure") hacklet.debug("comments.like", { outcome });
       putLike(comment.id, outcome === "failed" ? null : { on, phase: outcome });
     });
   }, [code, context, prepare, hacklet]);

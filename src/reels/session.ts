@@ -7,6 +7,7 @@
  * it. Reels' pages (`/reels/`, `/reel/<code>/`, `/reels/audio/<id>/`) are hosts: in front with no
  * overlay, a host opens its overlay, or steps back when the person just closed one.
  */
+import { measuring, startWrite, type WriteClock } from "../data/metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { AppData } from "../data/index.ts";
 import type { Outcome, WriteInput } from "../data/actions.ts";
@@ -161,7 +162,7 @@ export function resolveHost(key: string, target: { screen: string; params: Recor
   const resume = takeResume();
   const pop = router.transition.kind === "pop";
   const leave = stepsBack(context);
-  hacklet.debug("reels.host", { pop, leave, resume: !!resume, index: screen.index, fallback: !target });
+  if (measuring()) hacklet.debug("reels.host", { pop, leave, resume: !!resume, index: screen.index, fallback: !target });
   if (resume) router.navigate({ screen: resume.id, params: resume.params });
   else if (target && !pop && !leave) router.navigate(target);
   else if (target && leave && router.state.contexts[context].canGoBack) router.back();
@@ -220,7 +221,7 @@ function serial<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** Takes the context's page to `url` and waits until it is ready. */
-async function go(context: string, url: string, here: (path: string) => boolean, timeout = 12_000): Promise<boolean> {
+async function go(context: string, url: string, here: (path: string) => boolean, timeout = 12_000, clock?: WriteClock): Promise<boolean> {
   const { hacklet, router } = binding();
   const now = router.status(context);
   if (here(pathOf(now.url)) && now.status === "ready") return true;
@@ -229,9 +230,10 @@ async function go(context: string, url: string, here: (path: string) => boolean,
     // never walks through the reels the hidden page showed.
     const mode = opened?.context === context && indexOf(context) > opened.index ? "replace" : "push";
     try {
+      if (clock) clock.navigated = true;
       await hacklet.context(context).navigate(url, { mode });
     } catch {
-      hacklet.debug("reels.go", { mode, code: "NAVIGATION_FAILED" });
+      if (measuring()) hacklet.debug("reels.go", { mode, code: "NAVIGATION_FAILED" });
       return false;
     }
   }
@@ -242,6 +244,8 @@ async function go(context: string, url: string, here: (path: string) => boolean,
 export function writeOnReel(input: WriteInput & { code: string }): Promise<Outcome> {
   const { hacklet, router, data } = binding();
   const { context, code, action, on, target } = input;
+  const clock = startWrite(action, context);
+  let queued = false;
   const epoch = data.epoch.getSnapshot();
   const owner = data.session.getSnapshot().value;
   const pager = [...router.state.overlay].reverse().find(item => item.id === "reels");
@@ -254,12 +258,13 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
     }, { deadlineMs: 1200 });
     if (!current()) return "failed";
     const status = result.value?.status;
+    if (clock) clock.code = status ?? result.code ?? result.outcome;
     const here = result.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    hacklet.debug("reels.target", { status: status ?? result.outcome, here });
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result.outcome, here });
     if (status === "busy" || status === "ambiguous" || status === "bad-args") return "failed";
     const end = Date.now() + 15_000;
     if (!here && !await go(context, ORIGIN + "/reel/" + code + "/",
-      path => postRef(path)?.code === code && !path.endsWith("/comments/"), 15_000)) return "failed";
+      path => postRef(path)?.code === code && !path.endsWith("/comments/"), 15_000, clock)) return "failed";
     // The route can become ready before the primary session watch rebinds.
     if (current() && data.session.getSnapshot().status !== "ready") {
       await new Promise<void>(resolve => {
@@ -272,8 +277,9 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
     }
     const live = data.session.getSnapshot();
     if (!current() || live.status !== "ready" || !live.value || live.value.user !== owner.user) return "failed";
-    return data.actions.write({ ...input, reel: here ? code : undefined });
-  });
+    queued = true;
+    return data.actions.write({ ...input, clock, reel: here ? code : undefined });
+  }).finally(() => { if (!queued) clock?.finish("failed"); });
 }
 
 /** Open the individual permalink for website actions and media recovery. */

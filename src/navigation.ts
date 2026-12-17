@@ -1,3 +1,4 @@
+import { tab } from "./data/metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
@@ -62,6 +63,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const own = page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase();
     if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore") || (active === "primary" && own)) {
       log("home");
+      tab("home", "back");
       if (active !== "primary" && router.status("primary").url === home) router.select("primary");
       else router.navigate({ url: home, context: "primary", mode: "replace" });
       return true;

@@ -6,6 +6,7 @@
  * Four slots at most are mounted (the reel before, the reel, the next two); three hold a video and
  * only the settled reel plays. Instagram's hidden page serves the rows and is never shown.
  */
+import { elapsed, measuring, metric, paging, tab } from "../data/metrics.ts";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useHacklet, useRouterActions, useScreen, useScreenActive, useStore } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl } from "../model.ts";
@@ -234,7 +235,11 @@ export function ReelsScreen() {
     const timer = setTimeout(() => {
       lastAsk.current = Date.now();
       setMore(value => ({ ...value, asking: true }));
-      void moreReels(params).then(ok => setMore(value => ({ asking: false, failures: ok ? 0 : value.failures + 1 })));
+      const finish = paging("reels", rows.length);
+      void moreReels(params).catch(() => false).then(ok => {
+        setMore(value => ({ asking: false, failures: ok ? 0 : value.failures + 1 }));
+        if (finish) requestAnimationFrame(() => finish(ok ? "ready" : "failed", rowsRef.current.length));
+      });
     }, wait);
     return () => clearTimeout(timer);
   }, [active, complete, rows, index, params, more.asking, more.failures]);
@@ -244,8 +249,10 @@ export function ReelsScreen() {
 
   const close = useCallback(() => {
     if (lastReelsOverlay()) markLeaving(params.context);
-    if (params.source === "tab") navigate({ url: ORIGIN + "/", context: "primary", mode: "replace" });
-    else back();
+    if (params.source === "tab") {
+      tab("home", "replace");
+      navigate({ url: ORIGIN + "/", context: "primary", mode: "replace" });
+    } else back();
   }, [params.source, navigate, back]);
 
   // The music sheet takes Back while it is open, even when this pager mounted again after it opened
@@ -398,7 +405,16 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   const [fresh, setFresh] = useState<string | null>(null);
   useReleased(video);
   const src = fresh ?? videoOf(reel);
+  const started = useRef(0);
+  const retries = useRef(0);
+  useLayoutEffect(() => { if (measuring() && src) started.current = performance.now(); }, [src]);
+  const media = (ok: boolean) => {
+    if (!started.current) return;
+    metric("media", { kind: "reel", ms: elapsed(started.current), ok, retry: retries.current });
+    started.current = 0;
+  };
   const retry = () => {
+    if (measuring()) { retries.current++; started.current = performance.now(); }
     setBroken("retrying");
     void ensureReel(context, reel.code).then(() => {
       const post = known.post(reel.code);
@@ -466,7 +482,8 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   return <>
     <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={current ? "auto" : "metadata"}
       muted={muted} crossOrigin={captions && reel.captions ? "anonymous" : undefined} disablePictureInPicture
-      onError={() => setBroken(value => (value === "retrying" ? value : "yes"))}
+      onLoadedData={() => media(true)}
+      onError={() => { media(false); setBroken(value => (value === "retrying" ? value : "yes")); }}
       onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onCanPlay={() => setWaiting(false)}
       onEnded={event => { if (!onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>
       {captions && reel.captions && <track kind="captions" src={reel.captions} default />}

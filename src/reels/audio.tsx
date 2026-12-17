@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { REELS_FEEDS, type AudioPageValue } from "../shared/reels.ts";
 import { durationText } from "../shared/music.ts";
+import { paging } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Icon } from "../components/ui.tsx";
 import { useMusic } from "../music/install.ts";
@@ -44,13 +45,19 @@ export function AudioScreen() {
   // The sentinel under the grid asks for the next reels, as the website's scroll would.
   const sentinel = useRef<HTMLDivElement>(null);
   const asking = useRef(false);
+  const total = useRef(rows.length);
+  total.current = rows.length;
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !active || complete || place !== "here" || typeof IntersectionObserver !== "function") return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting) || asking.current) return;
       asking.current = true;
-      void moreReels(params).finally(() => { setTimeout(() => { asking.current = false; }, 1200); });
+      const finish = paging("reels.audio", rows.length);
+      void moreReels(params).catch(() => false).then(ok => {
+        if (finish) requestAnimationFrame(() => finish(ok ? "ready" : "failed", total.current));
+        setTimeout(() => { asking.current = false; }, 1200);
+      });
     }, { rootMargin: "400px" });
     observer.observe(element);
     return () => observer.disconnect();

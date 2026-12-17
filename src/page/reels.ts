@@ -105,7 +105,7 @@ export function startReels(page: PageRuntime) {
   };
   /** The rows of each key, in order, each reel once. */
   const lists = new Map<string, ReelView[]>();
-  const add = (key: string, reels: ReelView[], fresh = false) => {
+  const add = (key: string, reels: ReelView[], fresh = false, embedded = false) => {
     if (!reels.length) return;
     answers.set(key, (answers.get(key) ?? 0) + 1);
     const have = fresh ? [] : lists.get(key) ?? [];
@@ -118,6 +118,7 @@ export function startReels(page: PageRuntime) {
     // The newest `REELS_MAX`, within the byte cap: the pager only ever moves forward through them.
     let rows = order.slice(-REELS_MAX).map(code => byCode.get(code)!);
     while (rows.length > 1 && JSON.stringify(rows).length > BYTES_MAX) rows = rows.slice(1);
+    if (embedded && rows.length) rows[0] = Object.assign({ embedded: true }, rows[0]!);
     lists.set(key, rows);
     handle(REELS_FEEDS.reels, key).publish(rows.map(reel => ({ key: reel.code, value: reel })));
   };
@@ -143,7 +144,7 @@ export function startReels(page: PageRuntime) {
       add(reelsKey({ kind: "audio", id: key }), reelsOf(json));
     }
   };
-  const graphql = (json: unknown) => {
+  const graphql = (json: unknown, embedded = false) => {
     const roots = graphqlRoots(json);
     for (const [name, root] of Object.entries(roots)) {
       if (!/clips|reels|audio|music/.test(name) || /reels_tray|reels_media|story/.test(name)) continue;
@@ -155,7 +156,7 @@ export function startReels(page: PageRuntime) {
         if (!id) continue;
         audioHere(root);
         add(reelsKey({ kind: "audio", id }), reelsOf(root));
-      } else if (sourceHere() === "tab") add("tab", reelsOf(root));
+      } else if (sourceHere() === "tab") add("tab", reelsOf(root), false, embedded);
     }
   };
 
@@ -178,7 +179,7 @@ export function startReels(page: PageRuntime) {
     try {
       const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
       const json = embeddedAnswer(texts, TAB_ROOTS);
-      if (json) graphql(json);
+      if (json) graphql(json, true);
     } catch (error) {
       console.warn("Instagram applet: could not read the page's first reels", error);
     }

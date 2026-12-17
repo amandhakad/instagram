@@ -207,6 +207,7 @@ export function openThread(doc: Document, args?: Record<string, unknown>): Comma
 
 /** What `sendMessage` reports instead of sending: a dry run, or a refusal. Ids and counts, never text. */
 export interface SendReport {
+  accountMatch?: boolean;
   dryRun: boolean;
   status: "would-send" | "not-found" | "no-control" | "busy" | "bad-args";
   thread: string | null;
@@ -240,7 +241,10 @@ export function sendMessage(doc: Document, args?: Record<string, unknown>): Comm
   const box = boxes[0]!;
   const held = clean(box.textContent, 2000);
   if (held && held !== clean(text, 2000)) return report("busy", 1, "the message box holds other text");
-  if (dryRun) return report("would-send", 1);
+  if (dryRun) {
+    const live = accountEvidence(doc);
+    return { ...report("would-send", 1), accountMatch: typeof live === "string" && live.toLowerCase() === args?.account };
+  }
   const count = doc.querySelectorAll(MESSAGE).length;
   return {
     guard: element => threadOf(path(doc) ?? "") === thread && box.isConnected &&

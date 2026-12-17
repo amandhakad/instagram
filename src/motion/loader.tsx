@@ -1,3 +1,4 @@
+import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
 import "./motion.css";
 
@@ -57,14 +58,20 @@ export function useReveal(has: boolean): string | undefined {
  * A picture that fades in over its placeholder once decoded. One already in the cache shows at
  * once. The box keeps its size meanwhile: give it width and height or an aspect ratio.
  */
-export function FadeImage({ className, onLoad, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+export function FadeImage({ className, onLoad, onError, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
   const [loaded, setLoaded] = useState<string | undefined>(undefined);
   const [instant, setInstant] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
   const src = typeof props.src === "string" ? props.src : undefined;
-  const done = (event: SyntheticEvent<HTMLImageElement>) => { setLoaded(src); onLoad?.(event); };
+  const start = useRef(0);
+  const media = (ok: boolean) => {
+    if (start.current) metric("media", { kind: "image", ms: elapsed(start.current), ok, retry: 0 });
+    start.current = 0;
+  };
+  const done = (event: SyntheticEvent<HTMLImageElement>) => { media(true); setLoaded(src); onLoad?.(event); };
   // Before the first paint: a picture the cache had decoded shows without the fade.
   useLayoutEffect(() => {
+    if (measuring()) start.current = performance.now();
     const image = ref.current;
     const ready = Boolean(image && image.complete && image.naturalWidth > 0);
     setInstant(ready);
@@ -72,5 +79,5 @@ export function FadeImage({ className, onLoad, ...props }: ImgHTMLAttributes<HTM
   }, [src]);
   const shown = loaded === src;
   return <img ref={ref} {...props} style={instant ? { ...props.style, transition: "none" } : props.style}
-    className={`${className ? `${className} ` : ""}fade${shown ? " in" : ""}`} onLoad={done} />;
+    className={`${className ? `${className} ` : ""}fade${shown ? " in" : ""}`} onLoad={done} onError={event => { media(false); onError?.(event); }} />;
 }

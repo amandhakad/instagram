@@ -1,3 +1,4 @@
+import { installMetrics, elapsed } from "./data/metrics.ts";
 import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
 import { createRouter } from "hacklet/sdk/router";
@@ -22,14 +23,17 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
+  const script = elapsed();
   noReferrer();
   const hacklet = await connect();
+  const connected = elapsed();
   const router = createRouter(hacklet, {
     routes: ROUTES,
     screens: OVERLAY_SCREENS,
     account: { signedIn: { reader: "account" }, signInUrl },
     decide,
   });
+  const stopMetrics = installMetrics(hacklet, router, script, connected);
   const data = createAppData(hacklet);
   installMusic(hacklet, router);
   bindReels(hacklet, router, data);
@@ -56,6 +60,7 @@ async function start() {
   const unmount = renderReact(container, { hacklet, router, data });
   hacklet.onRetired(() => {
     stopNavigation();
+    stopMetrics();
     unmount();
     unwatchSettings();
     alerts.close();

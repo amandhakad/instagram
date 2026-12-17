@@ -125,13 +125,13 @@ export function startPage(page: PageRuntime) {
   const keysHere = () => pageKeys(page.location.href);
   const keyHere = (feed: string) => keysHere().find(entry => entry.feed === feed)?.key;
 
-  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean) => {
+  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean, embedded = false) => {
     const rows: Row[] = [];
     for (const item of items) {
       const post = postOf(item);
       if (!post) continue;
       if (post.id) remember(codes, post.id, post.code);
-      rows.push({ key: post.code, value: post });
+      rows.push({ key: post.code, value: embedded && !rows.length ? { ...post, embedded: true } : post });
     }
     if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
     return rows.length;
@@ -272,7 +272,7 @@ export function startPage(page: PageRuntime) {
     if (path === "/news/inbox/") return void activity(json);
   }
 
-  function graphql(response: NetResponse, json: unknown) {
+  function graphql(response: NetResponse, json: unknown, embedded = false) {
     const roots = graphqlRoots(json);
     const names = Object.keys(roots);
     const writeFound = writeOfGraphql(roots);
@@ -287,7 +287,7 @@ export function startPage(page: PageRuntime) {
       const root = roots[name];
       if (name === "xdt_api__v1__feed__timeline__connection") {
         used = true;
-        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined);
+        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined, embedded);
       } else if (name === "xdt_api__v1__feed__reels_tray") {
         used = true;
         stories(root);
@@ -592,7 +592,7 @@ export function startPage(page: PageRuntime) {
     if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
     const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
     const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
-    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json);
+    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
   let cancelRead: (() => void) | undefined;

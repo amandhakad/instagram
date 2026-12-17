@@ -35,7 +35,7 @@ export function loadPrefs(hacklet: Hacklet): Promise<typeof prefs> {
 }
 
 function savePrefs(hacklet: Hacklet) {
-  void putDocument(hacklet.storage, COLLECTION, KEY, { ...prefs }).catch(error => hacklet.debug("reels.prefs", { error: String(error) }));
+  void putDocument(hacklet.storage, COLLECTION, KEY, { ...prefs }).catch(() => { if (hacklet.limits.debugLog) hacklet.debug("reels.prefs", { saved: false }); });
 }
 
 // ---- More -----------------------------------------------------------------------------------------

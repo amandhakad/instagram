@@ -3,6 +3,7 @@ import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } 
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { useList } from "../ui/data.ts";
+import { measuring, startWrite, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
 import { RingSpinner } from "../motion/loader.tsx";
@@ -90,6 +91,9 @@ export function StoryScreen() {
   const [closing, setClosing] = useState(false);
   const key = order[reelIndex] ?? "";
   const reel = byKey.get(key) ?? null;
+  useEffect(() => {
+    if (front && reel && measuring()) visible("stories.media", reels);
+  }, [front, reel, reels]);
   const itemOf = useCallback((candidate: StoryReel | null) => {
     if (!candidate) return 0;
     const kept = items[candidate.key];
@@ -552,13 +556,16 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
 
   const onLike = async () => {
     if (liked || !own) return own ? undefined : failed("like this story");
+    const clock = startWrite("story.like", STORY_CONTEXT);
     setLiked(true);
     setPop(value => value + 1);
     try {
       await align();
       const result = await like({ item: own }) as { outcome?: string };
+      clock?.finish(result?.outcome ?? "unknown");
       if (result?.outcome === "failed") { setLiked(false); failed("like this story"); }
     } catch {
+      clock?.finish("unknown");
       setLiked(false);
       failed("like this story");
     }
@@ -567,25 +574,31 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     const body = message.trim();
     if (!body || sending) return;
     if (!own) return failed("reply to this story");
+    const clock = startWrite("story.reply", STORY_CONTEXT);
     setSending(true);
     try {
       await align();
       const result = await reply({ item: own, text: body });
       // Refused before any step ran (no item, no box): nothing was sent.
-      if (result.outcome !== "observed" && !result.completedSteps && result.code !== "DEADLINE") return failed("send that");
+      if (result.outcome !== "observed" && !result.completedSteps && result.code !== "DEADLINE") {
+        clock?.finish("failed");
+        return failed("send that");
+      }
       // Instagram's answer or its "Sent" notice decides; without either it is never sent again.
       let outcome = "unknown" as "sent" | "refused" | "unknown";
       try {
         const read = await hacklet.context(STORY_CONTEXT).invoke<{ outcome: typeof outcome; roots: string[] }>("storyReplyResult", {}, { deadlineMs: 3000 });
         outcome = read.value?.outcome ?? "unknown";
-        if (outcome === "unknown" && read.value?.roots?.length) hacklet.debug("story.roots", { names: read.value.roots.join(",") });
+        if (measuring() && outcome === "unknown" && read.value?.roots?.length) hacklet.debug("story.roots", { count: read.value.roots.length });
       } catch { /* unknown */ }
+      clock?.finish(outcome);
       if (outcome === "refused") return failed("send that");
       setText("");
       setNote(outcome === "sent" ? "Sent" : "Instagram didn't confirm");
       input.current?.blur();
       setTimeout(() => setNote(null), outcome === "sent" ? 1500 : 3000);
     } catch {
+      clock?.finish("unknown");
       failed("send that");
     } finally {
       setSending(false);

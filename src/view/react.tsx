@@ -1,3 +1,4 @@
+import { boot } from "../data/metrics.ts";
 import { useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { HackletProvider } from "hacklet/sdk/react";
@@ -9,7 +10,8 @@ import type { Renderer } from "./renderer";
 /** Tells Hacklet the applet drew its first frame, so it can show it. */
 function Ready({ hacklet, children }: { hacklet: Hacklet; children: ReactNode }) {
   useLayoutEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready()));
+    boot("shell");
+    requestAnimationFrame(() => requestAnimationFrame(() => { boot("ready"); hacklet.ready(); }));
   }, [hacklet]);
   return children;
 }

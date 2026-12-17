@@ -1,3 +1,4 @@
+import { measuring, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCommand, useRouterActions, VirtualList } from "hacklet/sdk/react";
@@ -38,6 +39,9 @@ export function HomeScreen() {
   const epoch = useData().epoch.getSnapshot();
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
   const stories = useList<StoryRing>(FEEDS.stories, context, here);
+  useEffect(() => {
+    if (measuring() && here && stories.items.length) visible("stories", stories, false, true);
+  }, [here, stories]);
   const variant = page.url ? new URL(page.url).searchParams.get("variant") ?? "" : "";
   const refresh = useRefresh(page, context);
   const actionable = signedIn(page);
@@ -75,7 +79,7 @@ export function HomeScreen() {
     <div className={reveal}>
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={640} renderItem={render} />
     </div>
-    <LoadMore context={context} after={feed.status === "ready" ? feed.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
+    <LoadMore context={context} total={feed.keys.length} after={feed.status === "ready" ? feed.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
   </ScreenState>;
 
   // instagram.com's mobile pages have no New post page; creating starts from the Post and Story

@@ -1,3 +1,4 @@
+import { elapsed, measuring, metric } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
@@ -139,6 +140,11 @@ export function createAppData(hacklet: Hacklet): AppData {
     read();
     learning.set(id, store.subscribe(read));
   };
+  const sampler = measuring() ? setInterval(() => {
+    let stores = 0;
+    for (const context of open.values()) stores += context.size;
+    metric("stores", { open: stores, watches: stores + 1, maps: { ...known.sizes(), learning: learning.size } });
+  }, 60_000) : undefined;
   const shut = (id: string, store: HeldStore<any, any>) => {
     learning.get(id)?.();
     learning.delete(id);
@@ -152,6 +158,7 @@ export function createAppData(hacklet: Hacklet): AppData {
   const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { scheduler });
   const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
   let account = nameOf(session.getSnapshot().value);
+  if (measuring() && account !== null) metric("account", { event: "known", ms: elapsed(), count: account ? 1 : 0 });
   let epoch = 0;
   const actions = createActions(hacklet, () => {
     const current = session.getSnapshot();
@@ -163,6 +170,7 @@ export function createAppData(hacklet: Hacklet): AppData {
     const now = nameOf(snapshot.value);
     if (snapshot.status !== "ready" || now === null || now === account) return;
     const changed = account !== null;
+    if (measuring()) metric("account", { event: changed ? "changed" : "known", ms: elapsed(), count: now ? 1 : 0 });
     account = now;
     if (!changed) return;
     shutAll();
@@ -212,6 +220,7 @@ export function createAppData(hacklet: Hacklet): AppData {
       getSnapshot: () => epoch,
     },
     close() {
+      clearInterval(sampler);
       unwatchSession();
       shutAll();
       session.close();

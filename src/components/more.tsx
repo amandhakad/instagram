@@ -1,3 +1,4 @@
+import { paging } from "../data/metrics.ts";
 import { useEffect, useRef } from "react";
 import { useLoadMore, useScreenActive } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
@@ -15,13 +16,21 @@ const AHEAD = "600px 0px";
  * to scroll): a start never asks for more on its own. A failure offers Try again, and the end of
  * the list says so.
  */
-export function LoadMore({ context, grid = false, after, complete = false, what = "posts" }: {
-  context: string; grid?: boolean; after: string | null; complete?: boolean; what?: string;
+export function LoadMore({ context, total, grid = false, after, complete = false, what = "posts" }: {
+  context: string; total: number; grid?: boolean; after: string | null; complete?: boolean; what?: string;
 }) {
   const more = useLoadMore("loadMore", { context, args: { grid }, after, deadlineMs: 12_000 });
   const front = useScreenActive();
   const sentinel = useRef<HTMLDivElement>(null);
   const { load, state } = more;
+  const pending = useRef<ReturnType<typeof paging>>(undefined);
+  useEffect(() => {
+    if (state === "loading") pending.current ??= paging(grid ? "grid" : "home", total);
+    else if (pending.current) {
+      pending.current(state === "idle" ? "ready" : state, total);
+      pending.current = undefined;
+    }
+  }, [grid, state, total]);
   useEffect(() => {
     const element = sentinel.current;
     if (!element || !front || complete || after === null || state !== "idle") return;

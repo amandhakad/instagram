@@ -13,6 +13,7 @@
  * the applet's storage, every write runs as a dry run: the page module reports what it would click
  * and clicks nothing.
  */
+import { elapsed, measuring, startWrite, type WriteClock } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Store } from "hacklet/sdk/data";
 import type { Mutation } from "../shared/feeds.ts";
@@ -32,6 +33,7 @@ export interface Shown {
 }
 
 export interface WriteInput {
+  clock?: WriteClock;
   /** Restrict the control to this reel, including an author follow. */
   reel?: string;
   action: WriteAction;
@@ -80,6 +82,7 @@ function dryRunAll(): boolean {
 }
 
 interface Job {
+  clock?: WriteClock;
   changedAt: number;
   submission?: string;
   key: string;
@@ -133,7 +136,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
       const result = await hacklet.context(context).invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: queue[0]?.submission }, { deadlineMs: 3000 });
       const mutation = result.value?.mutation;
       // The answer names no reader knew while the write waited: a new write answer shows here.
-      if (!mutation && result.value?.roots?.length) hacklet.debug("act.roots", { names: result.value.roots.join(",") });
+      if (measuring() && !mutation && result.value?.roots?.length) hacklet.debug("act.roots", { count: result.value.roots.length });
       if (mutation) return mutation.ok ? "ok" : "failed";
     } catch { /* below */ }
     return otherwise;
@@ -165,13 +168,15 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
     try {
       result = await hacklet.context(context).invoke<ActReport>(command, { ...args, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs });
     } catch (error) {
-      hacklet.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+      if (measuring()) hacklet.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
       return "unknown";
     }
     const value = result.value;
+    const clock = queue[0]?.clock;
+    if (clock) clock.code = isReport(value) ? value.status : result.code ?? result.outcome;
     if (result.outcome === "observed") {
       if (isReport(value)) {
-        hacklet.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
+        if (measuring()) hacklet.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
         if (value.status === "satisfied") return "satisfied";
         if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
         // A post the site took off its page: scroll it back, then try once more.
@@ -200,6 +205,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
           await new Promise(resolve => setTimeout(resolve, Math.ceil(200 - (performance.now() - job.changedAt))));
         }
         job.started = true;
+        if (job.clock) job.clock.held = elapsed(job.changedAt);
         running.set(job.context);
         let outcome: Outcome;
         try {
@@ -228,7 +234,8 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         } catch { outcome = "unknown"; }
         if (!current(job)) outcome = "unknown";
         queue.shift();
-        if (outcome === "failed" || outcome === "unknown") hacklet.debug("act.write", { key: job.key.split(":")[0], outcome });
+        if (measuring() && (outcome === "failed" || outcome === "unknown")) hacklet.debug("act.write", { key: job.key.split(":")[0], outcome });
+        job.clock?.finish(outcome);
         job.done(outcome);
       }
     } finally {
@@ -240,8 +247,13 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
   function enqueue(key: string, context: string, run: () => Promise<Outcome>, input?: WriteInput): Promise<Outcome> {
     return new Promise(resolve => {
       const account = owner();
-      if (!account || queue.length >= 64) return resolve("failed");
-      queue.push({ key, context, account, epoch, changedAt: performance.now(), run, started: false, done: resolve, input });
+      const clock = input?.clock ?? (measuring() ? startWrite(key.split(":")[0]!, context) : undefined);
+      if (!account || queue.length >= 64) {
+        if (clock) clock.code = account ? "FULL" : "NO_OWNER";
+        clock?.finish("failed");
+        return resolve("failed");
+      }
+      queue.push({ key, context, account, clock, epoch, changedAt: performance.now(), run, started: false, done: resolve, input });
       void drain();
     });
   }
@@ -264,6 +276,10 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
       const waiting = queue.find(job => job.key === key && !job.started);
       if (waiting?.input) {
         waiting.changedAt = performance.now();
+        if (measuring()) {
+          waiting.clock?.finish("superseded");
+          waiting.clock = input.clock ?? startWrite(input.action, input.context);
+        }
         waiting.input.on = input.on;
         return new Promise(resolve => {
           const before = waiting.done;
@@ -296,13 +312,15 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         try {
           result = await hacklet.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs: SEND_DEADLINE_MS });
         } catch (error) {
-          hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
+          if (measuring()) hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
           return "unknown";
         }
         const value = result.value;
+        const clock = queue[0]?.clock;
+        if (clock) clock.code = isSendReport(value) ? value.status : result.code ?? result.outcome;
         let outcome: Outcome;
         if (result.outcome === "observed" && isSendReport(value)) {
-          hacklet.debug("send.report", { status: value.status, controls: value.controls, dryRun: value.dryRun });
+          if (measuring()) hacklet.debug("send.report", { status: value.status, accountMatch: value.accountMatch, controls: value.controls, dryRun: value.dryRun });
           outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
         } else if (result.outcome === "observed") outcome = "ok";
         else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
@@ -318,7 +336,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
     clear() {
       epoch++;
       review.set(null);
-      for (const job of queue.splice(draining ? 1 : 0)) job.done("failed");
+      for (const job of queue.splice(draining ? 1 : 0)) { job.clock?.finish("failed"); job.done("failed"); }
       overlay.clear();
       bump();
     },

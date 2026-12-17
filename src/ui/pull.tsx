@@ -1,3 +1,4 @@
+import { refresh } from "../data/metrics.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type TouchEvent } from "react";
 import { usePullGesture, useRouterActions } from "hacklet/sdk/react";
 
@@ -100,6 +101,7 @@ export function usePullToRefresh(loading: boolean, contextId?: string): PullStat
     refreshing.current = true;
     started.current = false;
     setActive(true);
+    refresh(contextId, "pull");
     reload(contextId);
   };
   const handlers = usePullGesture(active || loading, distance => {

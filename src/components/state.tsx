@@ -1,9 +1,21 @@
+import { elapsed, measuring, metric, visible } from "../data/metrics.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRevealed, useRouterActions, useScreenActive } from "hacklet/sdk/react";
 import type { FeedSnapshot } from "../data";
 import { stateOf, watchdog } from "../data/state";
 import { usePageStatus, useScreenContext } from "../screen";
 import { OpenOnWebsite, SignInPrompt } from "./ui";
+
+const FORCE = "instagram.forceFeed";
+
+function fault(name: string) {
+  if (!measuring()) return null;
+  try {
+    const [feed, mode] = (localStorage.getItem(FORCE) ?? "").split(":");
+    if (feed === name && (mode === "error" || mode === "stalled" || mode === "twice")) return mode;
+  } catch { /* storage unavailable */ }
+  return null;
+}
 
 interface Props {
   name: string;
@@ -28,24 +40,51 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, fail
   const [stalled, setStalled] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const phase = stateOf(feed, page, seeded, failed);
+  const [forced, setForced] = useState(() => fault(name));
+  const start = useRef(0);
+  useEffect(() => {
+    if (!measuring() || !active || revealed) return;
+    const read = () => setForced(fault(name));
+    read();
+    window.addEventListener(FORCE, read);
+    return () => window.removeEventListener(FORCE, read);
+  }, [active, revealed, name]);
+  const actual = stateOf(feed, page, seeded, failed);
+  const phase = actual === "signed-out" || !forced ? actual : forced === "error" ? "error" : "loading";
+  const published = forced ? null : feed.updatedAt;
+  useEffect(() => {
+    if (measuring() && active && !revealed && phase !== "signed-out" && phase !== "loading" && phase !== "error") {
+      visible(name, feed, phase === "seeded" || (phase === "refresh-failed" && !!seeded && !feed.items.length && !feed.value));
+    }
+  }, [active, revealed, phase, name, feed, seeded]);
   const waiting = phase === "loading" || phase === "seeded" || (phase === "refreshing" && page.status === "loading");
   useEffect(() => {
     setStalled(false);
     if (!active || revealed || !waiting) return;
+    if (measuring()) start.current = performance.now();
     return watchdog(context, () => setStalled(true));
-  }, [context, name, page.url, active, revealed, waiting, attempt, feed.updatedAt]);
+  }, [context, name, page.url, active, revealed, waiting, attempt, published, forced]);
   useEffect(() => {
     if (!busy) return;
     const timer = setTimeout(() => { lock.current = false; setBusy(false); }, 800);
     return () => clearTimeout(timer);
   }, [busy]);
   useEffect(() => {
-    if (phase === "content" || phase === "empty") setAttempt(0);
+    if (phase === "content" || phase === "empty") { start.current = 0; setAttempt(0); }
   }, [phase]);
+  const late = waiting && stalled;
+  const problem = late || phase === "error" || phase === "refresh-failed";
+  useEffect(() => {
+    if (!measuring() || !problem || !active || revealed) return;
+    metric("recover", { ctx: context, reason: late ? "stalled" : "error", attempt: attempt + 1, ms: start.current ? elapsed(start.current) : 0 });
+  }, [active, revealed, context, problem, late, attempt]);
   const retry = () => {
     if (lock.current) return;
     lock.current = true;
+    if (forced && (forced !== "twice" || attempt > 0)) {
+      try { localStorage.removeItem(FORCE); } catch { /* storage unavailable */ }
+      setForced(null);
+    }
     setBusy(true);
     setStalled(false);
     setAttempt(n => n + 1);
@@ -54,8 +93,6 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, fail
   };
 
   if (phase === "signed-out") return <SignInPrompt reason="Sign in to see this page." />;
-  const late = waiting && stalled;
-  const problem = late || phase === "error" || phase === "refresh-failed";
   const message = late ? attempt ? "Instagram still isn't answering. You may need to reopen the app." : "Instagram isn't answering."
     : phase === "refresh-failed" ? "Couldn't refresh. Showing the last copy." : "Couldn't load this page.";
   return <>

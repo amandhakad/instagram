@@ -1,3 +1,4 @@
+import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useHacklet } from "hacklet/sdk/react";
 
@@ -106,7 +107,13 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     returnFocus.current = document.activeElement;
     paint(heights().closed);
     velocity.current = 0;
-    settle(heights().lowY);
+    const started = measuring() ? performance.now() : 0;
+    settle(heights().lowY, () => {
+      if (!started) return;
+      const id = label === "Comments" ? "comments" : label === "Share" ? "share" : label === "Reel options" ? "options"
+        : className === "rl-sheet" ? "unfollow" : "playlist";
+      metric("sheet", { id, ms: elapsed(started) });
+    });
     panel.current?.focus({ preventScroll: true });
     return () => {
       const element = returnFocus.current;

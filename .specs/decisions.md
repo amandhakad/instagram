@@ -183,3 +183,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0026: Give missing feeds a deadline
 
 2026-12-18, native parity plan step 4. A route can bind before its feed publishes. Time the required feed as well as the route. Only a complete, ready list can say it is empty. A refresh failure leaves the existing rows in place. Retry reloads once. A second stall explains that reopening may be necessary because the applet cannot restart a website process.
+
+## decision-0027: Measure only with the detailed log enabled
+
+2026-12-18, native parity plan step 5. Plan section 7.4 calls for comparable timings. Use the SDK log flag and monotonic durations. Measure the first visible copy separately from a fresh answer. Count the applet's own feed watches because the SDK exposes no total for the host. Only the foreground can simulate a missing feed. Retry clears that simulation without changing the website or writing to the feed.
