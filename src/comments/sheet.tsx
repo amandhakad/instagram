@@ -232,7 +232,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
-      <Avatar src={comment.avatar ?? known.profile(comment.user)?.avatar ?? null} size={36} name={comment.user} />
+      <Avatar src={comment.avatar ?? known.profile(comment.user)?.avatar ?? null} alternate={known.profile(comment.user)?.avatar} size={36} name={comment.user} />
     </button>
     <div className="cm-body">
       <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>

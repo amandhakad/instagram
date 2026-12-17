@@ -453,3 +453,7 @@ Decision 0044. Home and grids wait for a fresh route. A missing layout gets thre
 ### Restore the Reels tab after a write
 
 Decision 0045. Match exact alternate files or a unique poster plus the tab code. Allow one more lookup after a missed mount. The page guard still checks the control at click time. After a resolved individual fallback, app.reels.restore reports back and restored. Compare players and proven on missed app.reels.align and app.reels.target events. Phone timing and Back remain unverified.
+
+### Distinguish failed images from retries
+
+Decision 0046. Fading images get one delayed retry. Avatars show a silhouette through loading and use the applet origin on retry. Feed and comment rows can use another known picture for the same profile. For app.media kind image, separate avatar, retry, policy, alternate, loading and expiry. Expiry is a hint from the URL, not a server response. Verify the first twelve avatars after launch and Back.

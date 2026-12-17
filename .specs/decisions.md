@@ -259,3 +259,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0045: Match alternate reel renditions and restore the tab
 
 2026-12-18, native parity phone follow-up. V5 and W4 recorded not-found before every slow navigation. The clips answer can offer several files. Extend decision 0028 to exact alternate video URLs, or an exact unique video poster paired with the same reel code on the tab route. Refuse conflicting evidence. After a fallback, return the hidden tab to its own history entry only while its pager still owns the page. Keep the individual page for unresolved writes.
+
+## decision-0046: Separate initial image loads from retries
+
+2026-12-18, native parity phone follow-up. The previous avatar retry remounted immediately, and both attempts logged retry zero. V11 therefore cannot establish a first-attempt failure rate or a network cause. Keep the silhouette visible, stagger one retry per mounted source, use an alternate profile URL when available and distinguish referrer policy and possible expiry in the debug log. Do not change signed query parameters.

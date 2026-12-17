@@ -58,26 +58,59 @@ export function useReveal(has: boolean): string | undefined {
  * A picture that fades in over its placeholder once decoded. One already in the cache shows at
  * once. The box keeps its size meanwhile: give it width and height or an aspect ratio.
  */
-export function FadeImage({ className, onLoad, onError, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
-  const [loaded, setLoaded] = useState<string | undefined>(undefined);
+type Picture = ImgHTMLAttributes<HTMLImageElement> & { avatar?: boolean; alternate?: string | null };
+
+export function FadeImage(props: Picture) {
+  return <PictureLoad key={props.src} {...props} />;
+}
+
+function expiryHint(src: string | undefined) {
+  if (!src) return "unknown";
+  try {
+    const expiry = new URL(src).searchParams.get("oe");
+    if (expiry && /^[a-f0-9]{8}$/i.test(expiry)) return parseInt(expiry, 16) * 1000 <= Date.now() ? "past" : "future";
+  } catch { /* No expiry hint. */ }
+  return "unknown";
+}
+
+function PictureLoad({ avatar = false, alternate, className, onLoad, onError, ...props }: Picture) {
+  const [loaded, setLoaded] = useState(false);
   const [instant, setInstant] = useState(false);
+  const [retry, setRetry] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
-  const src = typeof props.src === "string" ? props.src : undefined;
+  const timer = useRef<number | undefined>(undefined);
   const start = useRef(0);
+  const src = retry && alternate ? alternate : props.src;
+  const policy = avatar && retry ? "strict-origin" : props.referrerPolicy;
   const media = (ok: boolean) => {
-    if (start.current) metric("media", { kind: "image", ms: elapsed(start.current), ok, retry: 0 });
+    if (start.current) metric("media", {
+      kind: "image", avatar, ms: elapsed(start.current), ok, retry: Number(retry),
+      policy, alternate: src !== props.src, expiry: expiryHint(src), loading: props.loading ?? "eager",
+    });
     start.current = 0;
   };
-  const done = (event: SyntheticEvent<HTMLImageElement>) => { media(true); setLoaded(src); onLoad?.(event); };
-  // Before the first paint: a picture the cache had decoded shows without the fade.
+  const done = (event: SyntheticEvent<HTMLImageElement>) => {
+    clearTimeout(timer.current);
+    media(true);
+    setLoaded(true);
+    onLoad?.(event);
+  };
+  const failed = (event: SyntheticEvent<HTMLImageElement>) => {
+    media(false);
+    if (retry || !src?.startsWith("https://")) return onError?.(event);
+    // Spread failures from the same tray or grid over separate network turns.
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setRetry(true), 350 + Math.random() * 450);
+  };
   useLayoutEffect(() => {
     if (measuring()) start.current = performance.now();
     const image = ref.current;
     const ready = Boolean(image && image.complete && image.naturalWidth > 0);
     setInstant(ready);
-    if (ready) setLoaded(src);
-  }, [src]);
-  const shown = loaded === src;
-  return <img ref={ref} {...props} style={instant ? { ...props.style, transition: "none" } : props.style}
-    className={`${className ? `${className} ` : ""}fade${shown ? " in" : ""}`} onLoad={done} onError={event => { media(false); onError?.(event); }} />;
+    if (ready) setLoaded(true);
+    return () => clearTimeout(timer.current);
+  }, [src, retry]);
+  return <img key={Number(retry)} ref={ref} {...props} src={src} referrerPolicy={policy}
+    style={instant ? { ...props.style, transition: "none" } : props.style}
+    className={`${className ? `${className} ` : ""}fade${loaded ? " in" : ""}`} onLoad={done} onError={failed} />;
 }

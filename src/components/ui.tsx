@@ -1,5 +1,5 @@
 import { openWebsite } from "../navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import { FadeImage, TopProgress } from "../motion/loader";
@@ -63,20 +63,16 @@ export function RichText({ parts, className, lead, trail }: { parts: TextPart[];
     : <span key={index}>{part.text}</span>)}{trail}</p>;
 }
 
-/**
- * A profile picture; `ring` draws the story ring, `seen` greys it. Instagram's CDN refuses some
- * profile pictures to pages without its referrer: a picture that fails is asked for once more with
- * the default referrer, then falls back to Instagram's own grey silhouette (decision-0019).
- */
-export function Avatar({ src, size = 32, ring, seen, name }: { src: string | null; size?: number; ring?: boolean; seen?: boolean; name?: string | null }) {
-  const [tries, setTries] = useState<{ src: string | null; count: number }>({ src, count: 0 });
-  const count = tries.src === src ? tries.count : 0;
-  const image = src && count < 2
-    ? <span className="avatar" style={{ width: size, height: size }}><FadeImage key={`${src}:${count}`} className="avatar-image" src={src} alt="" width={size} height={size} loading="lazy" decoding="async"
-      referrerPolicy={count === 0 ? "no-referrer" : undefined} onError={() => setTries({ src, count: count + 1 })} /></span>
-    : <span className="avatar blank" style={{ width: size, height: size }} role={name ? "img" : undefined} aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
-      <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>
-    </span>;
+/** Keep the silhouette behind the picture through loading and a single retry. */
+export function Avatar({ src, alternate, size = 32, ring, seen, name }: {
+  src: string | null; alternate?: string | null; size?: number; ring?: boolean; seen?: boolean; name?: string | null;
+}) {
+  const image = <span className="avatar blank" style={{ width: size, height: size }} role={name ? "img" : undefined}
+    aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
+    <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>
+    {src && <FadeImage avatar alternate={alternate} className="avatar-image" src={src} alt="" width={size} height={size}
+      loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
+  </span>;
   return ring ? <span className={seen ? "ring seen" : "ring"}>{image}</span> : image;
 }
 
