@@ -247,3 +247,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0042: Count new reels after a single scroll
 
 2026-12-18, native parity step 13. The phone audit saw a ten second timeout near reel thirty. Scroll past the mounted players once and release the page queue for writes. Wait separately for new codes in the pager or an explicit end in the clips answer. A repeated answer cannot prove either. Let the person retry a stall and keep the current reel available. Keep comments on the dedicated page until a device can confirm an in-place control and its target.
+
+## decision-0043: Keep a durable pointer to each unfinished write
+
+2026-12-18, native parity phone follow-up. W1 showed superseded receipts after a restart on Hacklet 0.0.3. Use a fresh journal field for every Instagram decision. Before granting it, look up the previous field for this account and target, including the original stable key on upgrade. Save the new field with a revision check before dispatch. Keep decision 0036 and require review of unresolved or unacknowledged receipts. Never replay the effect.

@@ -7,6 +7,7 @@ import type { SendReport } from "../adapter/pages.ts";
 import { ORIGIN } from "../model.ts";
 import { owner, epoch } from "./account.ts";
 import { elapsed, measuring, metric, startWrite, type WriteClock } from "./metrics.ts";
+import { reserveReceipt } from "./receipts.ts";
 import { pageQueue } from "./page-queue.ts";
 
 export type WriteAction = "like" | "save" | "follow";
@@ -155,20 +156,25 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       }
       return outcome;
     }
-    const result = await hacklet.actions.perform(job.account, job.key, input.on, () => current(job), async submission => {
+    job.code = "JOURNAL";
+    const receipt = await reserveReceipt(hacklet, job.account, job.key);
+    if (!current(job)) return "failed";
+    if (receipt.prior) {
+      const prior = receipt.prior;
+      input.on = prior.desired;
+      job.code = "PRIOR_RECEIPT";
+      review(job, prior.state === "dispatching" ? undefined : async () => { await prior.consume(); });
+      return "unknown";
+    }
+    const result = await hacklet.actions.perform(job.account, receipt.key, input.on, () => current(job), async submission => {
       if (!ready(job)) { job.code = "NOT_READY"; return "failed" as const; }
       job.submission = submission;
       return dispatch(hacklet, job);
     }, answer => answer === "unknown" ? "unknown" : answer === "ok" || answer === "satisfied" ? "confirm" : "reject");
     if (result.state === "unknown" && current(job)) {
-      // A receipt left by a previous visit describes that decision, not the new tap.
-      if (!job.submission) {
-        const old = await hacklet.actions.lookup(job.account, job.key).catch(() => []);
-        if (!current(job)) return "unknown";
-        const prior = old.find(item => item.state === "unknown" || item.state === "dispatching") ?? old[0];
-        if (prior) input.on = prior.desired;
-      }
       review(job, result.checked);
+    } else if (result.state !== "unknown") {
+      await receipt.release().catch(() => metric("receipt", { event: "cleanup-failed" }));
     }
     return result.value ?? (result.state === "reject" ? "failed" : "unknown");
   }

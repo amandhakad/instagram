@@ -441,3 +441,7 @@ Compare app.more for added keys, total, duration and outcome with app.window for
 Decision 0042. A forward swipe or Auto scroll requests more with three reels left. The pager keeps playing while it waits for new codes. A site end flag stops paging. After a stall, Try again sits below the caption. On the Reels tab this explicit retry reloads the source once. Comments still use the dedicated page. Back closes comments first and returns to the same reel.
 
 Check app.more for ready, end, stalled, failed or retired, the added count and the current window size. Compare app.reels.play for time between requesting playback and the playing event with app.media for file readiness. A single tap pauses at once. A double tap restores the previous play state and likes once. Synthetic overlapping pages delivered 103 unique reels. The phone still needs an 80-reel run, a write at reel 40, frame measurements and a check of the end and retry controls.
+
+### Recover Instagram writes after restart
+
+Decision 0043. The receipts collection holds a versioned random journal key per account and action target while a decision is outstanding. No text enters the pointer. An old receipt still opens Needs checking. Back leaves it unresolved. Check app.write for JOURNAL on a storage or grant refusal and PRIOR_RECEIPT for review. A phone restart and delivery check remain pending.
