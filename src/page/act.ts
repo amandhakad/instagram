@@ -126,36 +126,53 @@ function clearMark(doc: Document, mark?: string) {
   for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
 }
 
-// Only the exact file from a clips answer can identify an unlinked player.
+// Match exact URLs only. A poster also needs the tab route to name that reel.
 // A shared file is ambiguous, and a conflicting permalink vetoes the match.
 const playerFiles = new Map<string, string | null>();
-export function rememberPlayer(code: string, file: string) {
-  const prior = playerFiles.get(file);
-  playerFiles.set(file, prior === undefined || prior === code ? code : null);
-  if (playerFiles.size > 120) playerFiles.delete(playerFiles.keys().next().value!);
+const playerPosters = new Map<string, string | null>();
+export function rememberPlayer(code: string, file: string, poster = false) {
+  const files = poster ? playerPosters : playerFiles;
+  const prior = files.get(file);
+  files.set(file, prior === undefined || prior === code ? code : null);
+  if (files.size > 360) files.delete(files.keys().next().value!);
 }
 
 // The tab can mount several players at once. A URL or the first visible video alone
 // cannot identify the control. Stop at the smallest single-player action group.
-function reelGroups(doc: Document, code: string) {
+function reelGroups(doc: Document, code: string, action: ActAction) {
   const groups = new Set<Element>();
+  const path = pathOf(doc);
+  const tabCode = path.startsWith("/reels/") ? postRef(path)?.code : undefined;
   for (const video of doc.querySelectorAll<HTMLVideoElement>("video")) {
     const fileCode = playerFiles.get(video.currentSrc || video.src);
+    const posterCode = playerPosters.get(video.poster);
+    let group: Element | null = null;
+    let scope: Element | null = null;
+    const codes = new Set<string>();
+    if (fileCode) codes.add(fileCode);
+    if (posterCode && (fileCode || tabCode === posterCode)) codes.add(posterCode);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
-      if (!node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]')) continue;
-      const codes = new Set<string>();
-      for (const link of node.querySelectorAll("a[href]")) {
-        let url: URL;
-        try { url = new URL(link.getAttribute("href")!, ORIGIN); } catch { continue; }
-        const ref = url.origin === ORIGIN && postRef(url.pathname);
-        if (ref) codes.add(ref.code);
-      }
-      if (fileCode) codes.add(fileCode);
-      if (codes.size === 0) continue;
-      if (codes.size === 1 && codes.has(code)) groups.add(node);
-      break;
+      if (node.tagName === "MAIN") break;
+      scope = node;
+      if (!group && node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]') &&
+          (action !== "save" || node.querySelector('svg[aria-label="Save"], svg[aria-label="Remove"]'))) group = node;
+      if (node.tagName === "ARTICLE") break;
     }
+    if (!scope || !group) continue;
+    if (!fileCode && tabCode === code) {
+      for (const image of group.querySelectorAll<HTMLImageElement>("img")) {
+        const poster = playerPosters.get(image.currentSrc || image.src);
+        if (poster) codes.add(poster);
+      }
+    }
+    for (const link of scope.querySelectorAll("a[href]")) {
+      let url: URL;
+      try { url = new URL(link.getAttribute("href")!, ORIGIN); } catch { continue; }
+      const ref = url.origin === ORIGIN && postRef(url.pathname);
+      if (ref) codes.add(ref.code);
+    }
+    if (codes.size === 1 && codes.has(code) && (!posterCode || posterCode === code)) groups.add(group);
   }
   return [...groups];
 }
@@ -198,8 +215,8 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
     if (!validCode(args.reel) || (action !== "follow" && target !== args.reel)) {
       return { report: report({ ...base, status: "bad-args" }), control: null };
     }
-    groups = reelGroups(doc, args.reel);
-    if (!groups.length) groups = [...doc.querySelectorAll("article")].filter(article => permalinkOf(article)?.code === args.reel);
+    groups = reelGroups(doc, args.reel, action);
+    if (!groups.length) groups = [...doc.querySelectorAll("article")].filter(article => !article.querySelector("video") && permalinkOf(article)?.code === args.reel);
     if (groups.length !== 1) return { report: report({ ...base, status: groups.length ? "ambiguous" : "not-found", proven: groups.length }), control: null };
   }
   if (action === "follow") {

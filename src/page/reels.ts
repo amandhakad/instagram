@@ -11,7 +11,7 @@
  * media in it matches), the captions file (`video_subtitles_uri`) and the audio page's reel count.
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { ORIGIN, validCode } from "../model.ts";
+import { ORIGIN, validCode, videoUrl } from "../model.ts";
 import { locate, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { joined, settle, type ListState } from "./lists.ts";
@@ -104,7 +104,24 @@ export function startReels(page: PageRuntime) {
   /** The rows of each key, in order, each reel once. */
   const lists = new Map<string, ListState>();
   const add = (key: string, root: unknown, embedded = false, paging = true) => {
-    const reels = mediaIn(root).map(reelOf).filter((reel): reel is ReelView => reel !== null);
+    const reels: ReelView[] = [];
+    for (const raw of mediaIn(root)) {
+      const reel = reelOf(raw);
+      if (!reel) continue;
+      reels.push(reel);
+      const media = mediaOfNode(raw)!;
+      const versions = Array.isArray(media.video_versions) ? media.video_versions.slice(0, 6) : [];
+      const candidates = obj(media.image_versions2)?.candidates;
+      const posters = Array.isArray(candidates) ? candidates.slice(0, 6) : [];
+      for (const source of [reel.media?.[0]?.video, media.video_url, ...versions.map(item => obj(item)?.url)]) {
+        const file = videoUrl(https(source));
+        if (file) rememberPlayer(reel.code, file);
+      }
+      for (const source of [reel.poster, ...posters.map(item => obj(item)?.url)]) {
+        const file = videoUrl(https(source));
+        if (file) rememberPlayer(reel.code, file, true);
+      }
+    }
     const more = paging ? hasMore(root) ?? hasMore(obj(root)?.paging_info) : null;
     const empty = [obj(root)?.edges, obj(root)?.items].some(value => Array.isArray(value) && !value.length);
     if (!reels.length && !(empty && more === false)) return;
@@ -112,10 +129,6 @@ export function startReels(page: PageRuntime) {
     lists.delete(key);
     lists.set(key, state);
     if (lists.size > 12) lists.delete(lists.keys().next().value!);
-    for (const reel of reels) {
-      const file = reel.media?.[0]?.video;
-      if (file) rememberPlayer(reel.code, file);
-    }
     const freshRows = reels.map((reel, index) => ({
       key: reel.code, value: embedded && !index ? { ...reel, embedded: true } : reel,
     }));
@@ -249,7 +262,7 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
       const y = args.advance * (box?.clientHeight || doc.documentElement.clientHeight);
       return { steps: [{ op: "scroll", ...(box ? { target: { css: cssPath(box), strict: true } } : {}), to: { by: { y } } }] };
     }
-    if (!control) return { status: report.status };
+    if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length };
     const visible = (el: Element) => {
       const box = el.getBoundingClientRect();
       return box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;

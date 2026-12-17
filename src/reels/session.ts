@@ -248,18 +248,20 @@ async function go(context: string, url: string, here: (path: string) => boolean,
   return waitFor(context, status => here(pathOf(status.url)) && status.status === "ready", timeout);
 }
 
+interface AlignmentReport { status: string; players?: number; proven?: number }
+
 /** Follow one settled swipe. A later write always proves its control afresh. */
 export function alignPlayer(context: string, code: string, advance: number) {
   let cancelled = false;
   void serial(context, async () => {
     const { hacklet, router } = binding();
     if (cancelled || !isReelsTabPath(pathOf(router.status(context).url))) return;
-    const result = await hacklet.context(context).invoke<{ status: string }>("reels.go",
+    const result = await hacklet.context(context).invoke<AlignmentReport>("reels.go",
       { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
     if (!cancelled && (result.value?.status === "aligned" || result.value?.status === "satisfied")) {
       alignment = { context, code, generation: hacklet.context(context).state.generation, at: performance.now() };
     }
-    if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance });
+    if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance, players: result.value?.players, proven: result.value?.proven });
   }, undefined).catch(() => undefined);
   return () => { cancelled = true; };
 }
@@ -275,26 +277,56 @@ export function writeOnReel(input: WriteInput & { code: string }) {
   const turn = accountEpoch;
   const current = () => turn === accountEpoch && router.state.active === context &&
     router.state.overlay.some(item => item.key === pager?.key);
+  let restoreIndex: number | undefined;
+  const tab = pager?.params.source === "tab";
+  const ownsTab = () => current() && router.screen()?.key === pager?.key && !router.revealed();
   return data.actions.write({ ...input, reel: code, prepare: async (clock, remaining) => {
     if (!current()) return false;
     const started = performance.now();
     const page = hacklet.context(context);
     const aligned = alignment?.context === context && alignment.code === code && alignment.generation === page.state.generation &&
       performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && action === "like";
-    const result = aligned ? null : await page.invoke<{ status: string }>("reels.go", {
+    const locate = () => page.invoke<AlignmentReport>("reels.go", {
       reel: code, code, action, on, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
+    let result = aligned ? null : await locate();
+    // A swipe can return from scrolling before the next player has mounted.
+    if (tab && result?.value?.status === "not-found" && isReelsTabPath(pathOf(page.state.url))) {
+      await new Promise(resolve => setTimeout(resolve, 160));
+      if (!ownsTab()) return false;
+      result = await locate();
+    }
     if (!current()) return false;
     const status = aligned ? "recent" : result?.value?.status;
     const here = aligned || result?.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, ms: Math.round(performance.now() - started) });
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, players: result?.value?.players, proven: result?.value?.proven, ms: Math.round(performance.now() - started) });
     if (here) return "here";
     if (status === "busy") return "busy";
     if (status === "ambiguous" || status === "bad-args") return false;
+    if (tab && isReelsTabPath(pathOf(page.state.url))) restoreIndex = page.state.index;
     const ok = await go(context, ORIGIN + "/reel/" + code + "/", path => individualReel(path, code),
       Math.max(0, remaining - (performance.now() - started)), clock);
     return ok && current() ? "individual" : false;
-  } });
+  } }).then(outcome => {
+    if (restoreIndex !== undefined && outcome !== "unknown" && ownsTab()) {
+      const from = restoreIndex;
+      void serial(context, async () => {
+        const page = hacklet.context(context);
+        if (!ownsTab() || !individualReel(pathOf(page.state.url), code)) return;
+        alignment = null;
+        const back = page.state.index === from + 1;
+        let restored = false;
+        try {
+          if (back) await page.back();
+          else await page.navigate(ORIGIN + "/reels/", { mode: "replace" });
+          restored = await waitFor(context, s => isReelsTabPath(pathOf(s.url)) && s.status === "ready", 2500);
+        } finally {
+          if (measuring()) hacklet.debug("reels.restore", { back, restored });
+        }
+      }, undefined);
+    }
+    return outcome;
+  });
 }
 
 /** Open the individual permalink for website actions and media recovery. */

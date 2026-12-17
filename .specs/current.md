@@ -449,3 +449,7 @@ Decision 0043. The receipts collection holds a versioned random journal key per 
 ### Wait for visible paging results
 
 Decision 0044. Home and grids wait for a fresh route. A missing layout gets three more measurements over 1.5 seconds. One scroll releases the queue for writes. New foreground keys count as ready even after trimming. An explicit end stops requests. No growth after ten seconds offers Try again. Compare app.more added and total on a phone.
+
+### Restore the Reels tab after a write
+
+Decision 0045. Match exact alternate files or a unique poster plus the tab code. Allow one more lookup after a missed mount. The page guard still checks the control at click time. After a resolved individual fallback, app.reels.restore reports back and restored. Compare players and proven on missed app.reels.align and app.reels.target events. Phone timing and Back remain unverified.

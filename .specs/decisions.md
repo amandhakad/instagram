@@ -255,3 +255,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0044: Finish paging when the visible list grows
 
 2026-12-18, native parity phone follow-up. W3 and W5 showed a grid failure on open and stalls during successful deliveries. A profile header can precede tile layout. The website's last element can change before the foreground receives rows. Replace the 400 ms grace in decision 0041 with one bounded command and a separate delivery deadline. Use the SDK's bounded command directly so the page queue covers only the scroll. A missing layout can be measured again before scrolling.
+
+## decision-0045: Match alternate reel renditions and restore the tab
+
+2026-12-18, native parity phone follow-up. V5 and W4 recorded not-found before every slow navigation. The clips answer can offer several files. Extend decision 0028 to exact alternate video URLs, or an exact unique video poster paired with the same reel code on the tab route. Refuse conflicting evidence. After a fallback, return the hidden tab to its own history entry only while its pager still owns the page. Keep the individual page for unresolved writes.
