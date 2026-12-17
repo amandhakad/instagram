@@ -411,12 +411,11 @@ function activityBase(time: Element): string {
 /** An activity row's key: a hash of its text, with a place for rows that read the same ("alice liked your post."). */
 export const activityKey = (time: Element) => placed(time, activityAnchors(time.ownerDocument), activityBase);
 
-export function readActivity(time: Element): ActivityRow | null {
+export function readActivity(time: Element, id = activityKey(time), headings = time.ownerDocument.querySelectorAll("span[dir=auto], h2, h3, h4")): ActivityRow | null {
   const row = activityRow(time);
-  const doc = row.ownerDocument;
   // The heading the row is under: the last period heading before it.
   let period: string | null = null;
-  for (const heading of doc.querySelectorAll("span[dir=auto], h2, h3, h4")) {
+  for (const heading of headings) {
     if (!before(heading, row)) break;
     const text = clean(heading.textContent, 30);
     if (PERIODS.test(text) && !row.contains(heading)) period = text;
@@ -435,7 +434,7 @@ export function readActivity(time: Element): ActivityRow | null {
   const images = [...row.querySelectorAll("img")];
   const thumb = images.find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? "") && img !== images[0]);
   return {
-    id: activityKey(time),
+    id,
     period,
     parts,
     user: profile,
@@ -468,13 +467,7 @@ function pictureName(row: Element): string {
  * picture fall back to their place among the alike rows.
  */
 export function threadKey(row: Element): string {
-  const title = threadTitle(row);
-  const rows = [...row.ownerDocument.querySelectorAll(THREAD)];
-  if (rows.filter(other => threadTitle(other) === title).length < 2) return title;
-  const picture = pictureName(row);
-  const alike = rows.filter(other => threadTitle(other) === title && pictureName(other) === picture);
-  const place = alike.indexOf(row);
-  return `${title}#${hash(picture)}${place > 0 ? `#${place}` : ""}`;
+  return threadKeys([...row.ownerDocument.querySelectorAll(THREAD)]).get(row) ?? threadTitle(row);
 }
 
 /**
@@ -520,14 +513,16 @@ export function messageKey(message: Element): string {
 }
 
 /** A message. Instagram marks no sender on one's own messages, only their place on the right. */
-export function readMessage(message: Element): MessageView | null {
+export function readMessage(message: Element, id = messageKey(message), mine?: boolean): MessageView | null {
   const bubble = message.querySelector('[id^="double_tappable_id"]') ?? message;
   const text = [...bubble.querySelectorAll("div[dir=auto]")].map(div => clean(div.textContent, 2000)).find(Boolean) ?? null;
   const image = imageUrl([...bubble.querySelectorAll("img")].find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))?.getAttribute("src"));
   if (!text && !image) return null;
-  const rect = bubble.getBoundingClientRect();
-  const width = message.ownerDocument.documentElement.clientWidth;
-  return { id: messageKey(message), mine: rect.width > 0 && rect.left + rect.width / 2 > width / 2, text, image };
+  if (mine === undefined) {
+    const rect = bubble.getBoundingClientRect();
+    mine = rect.width > 0 && rect.left + rect.width / 2 > message.ownerDocument.documentElement.clientWidth / 2;
+  }
+  return { id, mine, text, image };
 }
 
 /** The chat's header: the `h2` title and, for a one-to-one chat, the profile link next to it. */
@@ -609,4 +604,59 @@ export function readTag(link: Element): TagRow | null {
   try { tag = decodeURIComponent(match[1]); } catch { return null; }
   const texts = [...link.querySelectorAll("span")].filter(span => span.childElementCount === 0).map(span => clean(span.textContent, 80)).filter(Boolean);
   return { tag: clean(tag, 100), posts: texts.find(text => /\bposts?$/i.test(text)) ?? null };
+}
+
+/** Compute duplicate suffixes once per pass, in the same order as placed(). */
+function indexRows(rows: Iterable<Element>, base: (element: Element) => string) {
+  const counts = new Map<string, number>();
+  const keys = new Map<Element, string>();
+  for (const row of rows) {
+    const key = base(row);
+    const place = counts.get(key) ?? 0;
+    keys.set(row, place ? key + "~" + place : key);
+    counts.set(key, place + 1);
+  }
+  return keys;
+}
+
+export function listIndex(doc: Document, main: Element | null) {
+  return {
+    grid: () => indexRows((main ?? doc).querySelectorAll("a[href]"), row =>
+      postRef(row.getAttribute("href"))?.code ?? "g" + hash(row.getAttribute("href") ?? "")),
+    people: () => indexRows(doc.querySelectorAll(AVATAR), personBase),
+    activity() {
+      const rows = activityAnchors(doc);
+      const keys = indexRows(rows, activityBase);
+      const headings = doc.querySelectorAll("span[dir=auto], h2, h3, h4");
+      return { rows, key: (row: Element) => keys.get(row)!, read: (row: Element) => readActivity(row, keys.get(row), headings) };
+    },
+    messages() {
+      const rows = [...doc.querySelectorAll(MESSAGE)];
+      const width = doc.documentElement.clientWidth;
+      const positions = new Map<Element, boolean>();
+      for (const row of rows) {
+        const rect = (row.querySelector('[id^="double_tappable_id"]') ?? row).getBoundingClientRect();
+        positions.set(row, rect.width > 0 && rect.left + rect.width / 2 > width / 2);
+      }
+      const keys = indexRows(rows, row => messageId(row) || "m" + hash(clean(row.textContent)));
+      const key = (row: Element) => messageId(row) || keys.get(row)!;
+      return { rows, key, read: (row: Element) => readMessage(row, key(row), positions.get(row)) };
+    },
+  };
+}
+
+export function threadKeys(rows: Element[]) {
+  const counts = new Map<string, number>();
+  const titles = rows.map(row => threadTitle(row));
+  for (const title of titles) counts.set(title, (counts.get(title) ?? 0) + 1);
+  const places = new Map<string, number>();
+  return new Map(rows.map((row, i) => {
+    const title = titles[i];
+    if (counts.get(title) === 1) return [row, title];
+    const picture = pictureName(row);
+    const id = JSON.stringify([title, picture]);
+    const place = places.get(id) ?? 0;
+    places.set(id, place + 1);
+    return [row, title + "#" + hash(picture) + (place ? "#" + place : "")];
+  }));
 }

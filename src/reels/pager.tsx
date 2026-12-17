@@ -317,6 +317,9 @@ export function ReelsScreen() {
     return advance;
   }, [autoScroll, sheet, go]);
 
+  const openComments = useCallback(() => setSheet("comments"), []);
+  const openShare = useCallback(() => setSheet("share"), []);
+  const openMore = useCallback(() => setSheet("more"), []);
   const slots: number[] = [];
   for (let i = index - 1; i <= index + 2; i++) if (i >= 0 && i < rows.length) slots.push(i);
 
@@ -331,7 +334,7 @@ export function ReelsScreen() {
           empty={<div className="rl-empty">No reels yet</div>}>
           {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={Math.abs(i - index) <= 1}
             playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
-            onEnded={onEnded} onComments={() => setSheet("comments")} onShare={() => setSheet("share")} onMore={() => setSheet("more")}
+            onEnded={onEnded} onComments={openComments} onShare={openShare} onMore={openMore}
             onAudio={openAudio} onProfile={openProfile} onAutoMuted={autoMuted} onUnfollow={askUnfollow} />)}
         </ScreenState>
       </div>
@@ -459,26 +462,36 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
     claim(element);
     element.muted = playback.muted;
     element.playbackRate = playback.rate;
+    let live = true;
     // Autoplay with sound may be refused: play muted, as the app does before a tap.
     element.play().catch(() => {
+      if (!live) return;
       element.muted = true;
       onAutoMuted();
       element.play().catch(() => undefined);
     });
+    return () => { live = false; };
   }, [playing, current, src, onAutoMuted]);
 
-  // The progress bar follows the video from animation frames: no React render per frame.
+  // Use the decoder clock. Paused, covered and stalled videos schedule no work.
   useEffect(() => {
-    if (!current) return;
+    const element = video.current;
+    if (!element || !current || !playing || waiting) return;
     let frame = 0;
-    const step = () => {
-      const element = video.current;
-      if (element && bar.current && element.duration > 0) bar.current.style.transform = `scaleX(${Math.min(1, element.currentTime / element.duration)})`;
-      frame = requestAnimationFrame(step);
+    const paint = () => {
+      if (bar.current && element.duration > 0) bar.current.style.transform = "scaleX(" + Math.min(1, element.currentTime / element.duration) + ")";
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [current]);
+    if (typeof element.requestVideoFrameCallback !== "function") {
+      element.addEventListener("timeupdate", paint);
+      return () => element.removeEventListener("timeupdate", paint);
+    }
+    const next = () => {
+      paint();
+      frame = element.requestVideoFrameCallback(next);
+    };
+    next();
+    return () => element.cancelVideoFrameCallback(frame);
+  }, [current, playing, waiting, src]);
 
   // A video whose shape is far from the screen's (a horizontal one, or any in landscape) is
   // letterboxed rather than cropped.

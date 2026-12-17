@@ -75,18 +75,21 @@ export default definePageModule({
     // The native Reels (decision-0021, `src/page/reels.ts`).
     [REELS_FEEDS.reels]: feed({ keyed: true, max: REELS_MAX }),
     [REELS_FEEDS.audio]: feed({ shape: "value", keyed: true }),
-    "ready.feed": value(onInstagram(feedReady)),
-    "ready.post": value(onInstagram(postReady)),
-    "ready.comments": value(onInstagram(commentsReady)),
-    "ready.profile": value(onInstagram(profileReady)),
-    "ready.follows": value(onInstagram(followsReady)),
-    "ready.explore": value(onInstagram(exploreReady)),
-    "ready.search": value(onInstagram(searchReady)),
-    "ready.keyword": value(onInstagram(keywordReady)),
-    "ready.activity": value(onInstagram(activityReady)),
-    "ready.inbox": value(onInstagram(inboxReady)),
-    "ready.thread": value(onInstagram(threadReady)),
-    account: value(onInstagram(accountEvidence)),
+    "ready.feed": value(onInstagram(feedReady), { root: 'main' }),
+    "ready.post": value(onInstagram(postReady), { root: 'main' }),
+    "ready.comments": value(onInstagram(commentsReady), { root: 'main' }),
+    "ready.profile": value(onInstagram(profileReady), { root: 'main' }),
+    "ready.follows": value(onInstagram(followsReady), { root: 'main' }),
+    "ready.explore": value(onInstagram(exploreReady), { root: 'main' }),
+    "ready.search": value(onInstagram(searchReady), { root: 'input[placeholder="Search"]' }),
+    "ready.keyword": value(onInstagram(keywordReady), { root: 'main' }),
+    "ready.activity": value(onInstagram(activityReady), { root: 'main, [role="main"]' }),
+    "ready.inbox": value(onInstagram(inboxReady), { root: '[role="navigation"], main' }),
+    "ready.thread": value(onInstagram(threadReady), { root: 'div[role="textbox"][contenteditable="true"]', dependsOn: ["h2"] }),
+    account: value(onInstagram(accountEvidence), {
+      root: 'nav, [role="navigation"], a[href="/explore/"], form, a[href^="/accounts/login"]',
+      dependsOn: ['img[alt$="profile picture"]'],
+    }),
     query,
     title,
     // The music services' pages (decision-0017, `src/page/music/`).
@@ -133,8 +136,7 @@ export default definePageModule({
   start: page => {
     if (SIGN_IN.has(page.location.origin)) return;
     if (page.location.origin === ORIGIN) {
-      startPage(page);
-      startReels(page);
+      startPage(page, startReels(page));
     }
     else if (isMusicPage(page.location.href)) startMusic(page);
   },

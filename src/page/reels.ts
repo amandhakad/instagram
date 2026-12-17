@@ -14,7 +14,8 @@ import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { ORIGIN, validCode } from "../model.ts";
 import { locate, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
-import { PATTERNS, collectMedia, compact, embeddedAnswer, endpointOf, graphqlRoots, mediaOfNode, nodesOf, parseBody, postOf } from "./normalize.ts";
+import { joined, settle, type ListState } from "./lists.ts";
+import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
 import { commentKey, commentRow } from "../adapter/read.ts";
 import { commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
@@ -100,29 +101,32 @@ export function startReels(page: PageRuntime) {
     if (!found) {
       found = page.feed(name, key);
       handles.set(id, found);
+      if (handles.size > 32) handles.delete(handles.keys().next().value!);
     }
     return found;
   };
   /** The rows of each key, in order, each reel once. */
-  const lists = new Map<string, ReelView[]>();
+  const lists = new Map<string, ListState>();
   const add = (key: string, reels: ReelView[], fresh = false, embedded = false) => {
     if (!reels.length) return;
     answers.set(key, (answers.get(key) ?? 0) + 1);
-    const have = fresh ? [] : lists.get(key) ?? [];
-    const byCode = new Map(have.map(reel => [reel.code, reel]));
-    const order = have.map(reel => reel.code);
+    const state = lists.get(key) ?? { rows: [], complete: undefined };
+    lists.delete(key);
+    lists.set(key, state);
+    if (lists.size > 12) {
+      const oldest = lists.keys().next().value!;
+      lists.delete(oldest);
+      answers.delete(oldest);
+    }
     for (const reel of reels) {
       const file = reel.media?.[0]?.video;
       if (file) rememberPlayer(reel.code, file);
-      if (!byCode.has(reel.code)) order.push(reel.code);
-      byCode.set(reel.code, reel);
     }
-    // The newest `REELS_MAX`, within the byte cap: the pager only ever moves forward through them.
-    let rows = order.slice(-REELS_MAX).map(code => byCode.get(code)!);
-    while (rows.length > 1 && JSON.stringify(rows).length > BYTES_MAX) rows = rows.slice(1);
-    if (embedded && rows.length) rows[0] = Object.assign({ embedded: true }, rows[0]!);
-    lists.set(key, rows);
-    handle(REELS_FEEDS.reels, key).publish(rows.map(reel => ({ key: reel.code, value: reel })));
+    const freshRows = reels.map((reel, index) => ({
+      key: reel.code, value: embedded && !index ? { ...reel, embedded: true } : reel,
+    }));
+    state.rows = joined(state.rows, freshRows, fresh ? "replace" : "append");
+    if (settle(state, REELS_MAX, BYTES_MAX, true)) handle(REELS_FEEDS.reels, key).publish(state.rows);
   };
   const reelsOf = (root: unknown) => mediaIn(root).map(reelOf).filter((reel): reel is ReelView => reel !== null);
 
@@ -162,22 +166,9 @@ export function startReels(page: PageRuntime) {
     }
   };
 
-  page.net.tap(PATTERNS, (response: NetResponse) => {
-    if (response.status !== 200 || !response.body || (!response.body.includes("clips") && !response.body.includes("video_versions"))) return;
-    const endpoint = endpointOf(response.url);
-    if (!endpoint) return;
-    try {
-      const json = parseBody(response.body);
-      if (endpoint.api === "v1") v1(endpoint.path, json);
-      else graphql(json);
-    } catch (error) {
-      console.warn("Instagram applet: could not read a reels answer", error);
-    }
-  });
-
   // The tab's first reels come rendered into the page; once per document, before any answer.
   page.onDocument(doc => {
-    if (sourceHere() !== "tab" || (lists.get("tab")?.length ?? 0) > 0) return;
+    if (sourceHere() !== "tab" || (lists.get("tab")?.rows.length ?? 0) > 0) return;
     try {
       const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
       const json = embeddedAnswer(texts, TAB_ROOTS);
@@ -186,6 +177,12 @@ export function startReels(page: PageRuntime) {
       console.warn("Instagram applet: could not read the page's first reels", error);
     }
   });
+
+  return (response: NetResponse, endpoint: NonNullable<ReturnType<typeof endpointOf>>, json: unknown) => {
+    if (response.status !== 200 || !response.body || (!response.body.includes("clips") && !response.body.includes("video_versions"))) return;
+    if (endpoint.api === "v1") v1(endpoint.path, json);
+    else graphql(json);
+  };
 }
 
 // ---- Commands -------------------------------------------------------------------------------

@@ -114,14 +114,20 @@ export const graphqlRoots = (json: unknown): Json => objectAt(json, "data") ?? {
  */
 export function embeddedAnswer(texts: Iterable<string>, names: readonly string[]): { data: Json } | null {
   const data: Json = {};
+  let found = 0;
   let left = 200_000;
   const walk = (value: unknown, depth: number) => {
-    if (depth > 40 || --left < 0 || value === null || typeof value !== "object") return;
-    if (Array.isArray(value)) { for (const item of value) walk(item, depth + 1); return; }
-    for (const name of names) if (name in value && !(name in data) && isObject((value as Json)[name])) data[name] = (value as Json)[name];
-    for (const key in value) walk((value as Json)[key], depth + 1);
+    if (depth > 40 || value === null || typeof value !== "object") return;
+    for (const key in value) {
+      if (--left < 0 || found === names.length) break;
+      const child = (value as Json)[key];
+      if (names.includes(key) && isObject(child)) {
+        if (!(key in data)) { data[key] = child; found++; }
+      } else if (child && typeof child === "object") walk(child, depth + 1);
+    }
   };
   for (const text of texts) {
+    if (left <= 0 || found === names.length) break;
     if (!names.some(name => text.includes(name))) continue;
     walk(parseExact(text.trim()), 0);
   }

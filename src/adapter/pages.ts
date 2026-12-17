@@ -3,7 +3,7 @@ import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
   accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, postKey, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
-  readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKey,
+  readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
 
 /**
@@ -94,7 +94,7 @@ export function accountEvidence(doc: Document): string | false | null {
 export const title = value(doc => clean(doc.querySelector("main h1")?.textContent, 80) || null, { root: "main" });
 
 /** The search box's text, so the screen can show what the website searched for. */
-export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: "body", fields: true });
+export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: 'input[placeholder="Search"]', fields: true });
 
 // ---- Commands ---------------------------------------------------------------------------------
 
@@ -201,7 +201,8 @@ const BOX = 'div[role="textbox"][contenteditable="true"]';
 export function openThread(doc: Document, args?: Record<string, unknown>): CommandResult {
   const key = typeof args?.key === "string" ? args.key : "";
   const rows = [...doc.querySelectorAll(THREAD)];
-  const index = rows.findIndex(row => threadKey(row) === key);
+  const keys = threadKeys(rows);
+  const index = rows.findIndex(row => keys.get(row) === key);
   if (!key || index < 0) throw new Error("This chat isn't in the inbox");
   return { steps: [{ op: "click", target: { css: THREAD, nth: index } }], navigates: true };
 }

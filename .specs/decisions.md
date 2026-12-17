@@ -223,3 +223,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0036: Keep one outcome per account and write target
 
 2026-12-18, native parity step 7. The phone audit measured six seconds to like a reel after navigation and eight seconds for an uncertain comment like. Try the exact mounted player first. Only a refusal before any effect can lead to alignment or a different page. Give each context its own queue and hold it through confirmation. An uncertain tap keeps its mark and opens a check list instead of the old review banner. Back closes the sheet. Checking requires a visit to the matching website item and a separate acknowledgment. Never answer an unrecognized website question. This replaces the separate reaction maps in decision 0021.
+
+## decision-0037: Read a changed list once
+
+2026-12-18, native parity step 8. The idle audit found broad mutation traffic and two parsers for clips. Keep the website's own media requests intact because cancellation caused repeated fetches. Observe the relevant page regions and their attachment points. Check for missing or replaced roots on a slow timer without rereading healthy lists. Share parsed answers and reuse the feed byte counter for Reels. Pause progress work with playback.

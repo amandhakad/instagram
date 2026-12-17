@@ -11,11 +11,11 @@
  */
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { postRef, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
+import { type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
-  accountOf, activityAnchors, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
-  readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
-  storyKey, THREAD, threadKey,
+  accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
+  readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
+  storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
 import {
   FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
@@ -59,7 +59,7 @@ const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
   if (map.size > 2000) map.delete(map.keys().next().value!);
 };
 
-export function startPage(page: PageRuntime) {
+export function startPage(page: PageRuntime, readReels: ReturnType<typeof import("./reels.ts").startReels>) {
   // Not `media`: Instagram's player fetches a cancelled video segment again at once, without end,
   // which kept a core busy in the app and one in the page while the applet sat idle.
   page.net.block({ types: ["image", "font"] });
@@ -414,6 +414,8 @@ export function startPage(page: PageRuntime) {
     const endpoint = endpointOf(response.url);
     if (!endpoint) return;
     const json = response.body ? parseBody(response.body) : null;
+    try { readReels(response, endpoint, json); }
+    catch { console.warn("Instagram applet: could not read a reels answer"); }
     try {
       if (endpoint.api === "v1") v1(endpoint.path, endpoint.params, response, json);
       else graphql(response, json);
@@ -470,7 +472,7 @@ export function startPage(page: PageRuntime) {
     navObserver = null;
     navNode = nav;
     navDirty = true;
-    if (!nav || typeof MutationObserver !== "function") return;
+    if (!nav || nav === doc.body || nav === doc.documentElement || typeof MutationObserver !== "function") return;
     navObserver = new MutationObserver(() => { navDirty = true; wakeDom(); });
     navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
   };
@@ -497,6 +499,7 @@ export function startPage(page: PageRuntime) {
     const href = doc.location.href;
     const path = doc.location.pathname;
     const main = doc.querySelector("main");
+    const index = listIndex(doc, main);
     /**
      * A list the page shows and no answer filled: its rows join the list's state, merged in place
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
@@ -520,7 +523,8 @@ export function startPage(page: PageRuntime) {
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
       if (name === FEEDS.messages) {
-        domList(name, key, () => doc.querySelectorAll(MESSAGE), readMessage, messageKey, false);
+        const messages = index.messages();
+        domList(name, key, () => messages.rows, messages.read, messages.key, false);
         continue;
       }
       if (name === FEEDS.thread) {
@@ -557,8 +561,7 @@ export function startPage(page: PageRuntime) {
           domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);
         }
       } else if (name === FEEDS.post && key && !tapped.has(idOf(name, key))) {
-        const article = [...main.querySelectorAll("article")].find(element => postRef(path)?.code === readPost(element)?.code) ?? (main.querySelectorAll("article").length === 1 ? main.querySelector("article") : null);
-        const post = article ? readPost(article) : null;
+        const post = [...main.querySelectorAll("article")].map(readPost).find(item => item?.code === key);
         if (post && post.code === key) setFromDom(name, key, post);
       } else if (name === FEEDS.comments) {
         domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
@@ -567,16 +570,25 @@ export function startPage(page: PageRuntime) {
         const value = header ? readProfile(header) : ownProfile(main, path.split("/")[1] ?? "");
         if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);
       } else if (name === FEEDS.grid) {
-        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, gridItemKey);
+        if (tapped.has(idOf(name, key))) continue;
+        const keys = index.grid();
+        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, link => keys.get(link)!);
       } else if (name === FEEDS.people) {
-        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, personKey, false);
+        if (tapped.has(idOf(name, key))) continue;
+        const keys = index.people();
+        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, avatar => keys.get(avatar)!, false);
       }
     }
     if (/^\/notifications\/?$/.test(path)) {
-      domList(FEEDS.activity, undefined, () => activityAnchors(doc), readActivity, activityKey, false);
+      if (!tapped.has(FEEDS.activity)) {
+        const activity = index.activity();
+        domList(FEEDS.activity, undefined, () => activity.rows, activity.read, activity.key, false);
+      }
     }
     if (/^\/direct\/inbox\/?$/.test(path)) {
-      domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
+      const rows = [...doc.querySelectorAll(THREAD)];
+      const keys = threadKeys(rows);
+      domList(FEEDS.threads, undefined, () => rows, readThread, row => keys.get(row)!, false);
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
@@ -611,25 +623,75 @@ export function startPage(page: PageRuntime) {
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
-  let cancelRead: (() => void) | undefined;
-  let observer: MutationObserver | null = null;
+  let teardown: (() => void) | undefined;
   page.onDocument(doc => {
-    try { seed(doc); } catch (error) { console.warn("Instagram applet: could not read the page's first posts", error); }
-    const run = () => {
-      if (doc !== page.document) return;
-      try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
+    teardown?.();
+    try { seed(doc); } catch { console.warn("Instagram applet: could not read the first posts"); }
+    const path = doc.location.pathname;
+    const direct = path.startsWith("/direct/");
+    const viewer = /^\/(?:reels|stories)\//.test(path);
+    const roots = () => {
+      const nodes = new Set<Element>();
+      const add = (node?: Element | null) => {
+        if (node && node !== doc.body && node !== doc.documentElement) nodes.add(node);
+      };
+      if (direct) {
+        add(doc.querySelector('[role="navigation"]'));
+        const rows = doc.querySelectorAll(path.startsWith("/direct/t/") ? MESSAGE : THREAD);
+        let list = rows[0]?.parentElement;
+        while (list && !list.contains(rows[rows.length - 1])) list = list.parentElement;
+        add(list);
+        if (rows.length === 1) add(list?.parentElement);
+        add(doc.querySelector('[role="textbox"]')?.parentElement?.parentElement);
+      } else if (!viewer) {
+        add(doc.querySelector("main, [role=main]"));
+        if (path.startsWith("/explore/search/")) add(doc.querySelector('input[placeholder="Search"]')?.parentElement);
+      }
+      return [...nodes];
     };
-    cancelRead?.();
+    let observed: Element[] = [];
+    let observer: MutationObserver | undefined;
+    const attach = () => {
+      const next = roots();
+      if (next.length === observed.length && next.every((node, i) => node === observed[i])) return false;
+      observed = next;
+      observer?.disconnect();
+      for (const node of next) {
+        observer?.observe(node, { childList: true, subtree: true, characterData: true, attributes: true,
+          attributeFilter: ["aria-label", "href", "src", "title"] });
+        if (node.parentElement && !next.some(other => other.contains(node.parentElement))) {
+          observer?.observe(node.parentElement, { childList: true });
+        }
+      }
+      return true;
+    };
+    const run = () => {
+      if (doc !== page.document || doc.location.pathname !== path) return;
+      try {
+        if (!observed.length || direct || observed.some(root => !root.isConnected)) attach();
+        fromDom(doc);
+      } catch { console.warn("Instagram applet: could not read the page"); }
+    };
     const batch = readBatch(run, () => paceOf(doc), DOM_SLOW_MS);
     wakeDom = batch.schedule;
-    cancelRead = batch.cancel;
     pageAt = Date.now();
+    if (typeof MutationObserver === "function") observer = new MutationObserver(batch.schedule);
     run();
-    observer?.disconnect();
-    if (typeof MutationObserver === "function" && doc.body) {
-      observer = new MutationObserver(() => wakeDom());
-      observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "src", "href"] });
-    }
+    // A replacement above the observed parent produces no local mutation.
+    const missing = () => session === null || (!viewer && !observed.length);
+    const check = () => {
+      if (doc !== page.document || doc.location.pathname !== path) return;
+      if (attach() || missing() || (navNode && !navNode.isConnected)) batch.schedule();
+      fallback = setTimeout(check, missing() && Date.now() - pageAt < 3000 ? 250 : 5000);
+    };
+    let fallback = setTimeout(check, missing() ? 100 : 5000);
+    teardown = () => {
+      clearTimeout(fallback);
+      observer?.disconnect();
+      navObserver?.disconnect();
+      navNode = null;
+      batch.cancel();
+    };
   });
 }
 

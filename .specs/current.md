@@ -408,3 +408,7 @@ Step 6. An account change replaces the old screens with Home, so Back cannot reo
 Writes wait up to 15 seconds for readiness. A refused toggle rolls back with Retry. Account refusal offers Reload. A website dialog offers View website. An uncertain tap keeps its state with a question mark. Check opens Needs checking. Back closes the sheet. Visit the matching website item before using I checked. A pending journal receipt resurfaces on the next attempt after restart. A receipt without a check callback stays unresolved.
 
 With detailed logging and instagram.dryRun set to 1, set instagram.forceUnknown to 1 in foreground local storage to simulate an uncertain outcome after locating a control. Remove both flags afterwards. Compare app.write, app.reels.target, app.sheet and app.review. Local checks and synthetic queue checks passed. Timing, delivery, website dialogs and the sheet return still need phone verification.
+
+### Hidden page work, step 8
+
+One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. A five second check detects replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Hidden Reels videos pause without a recent website touch. The applet's Reels progress follows decoded frames or time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.

@@ -419,7 +419,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
   useEffect(() => { elapsed.current = 0; if (fill.current) fill.current.style.transform = "scaleX(0)"; }, [item?.id, active]);
   const stopped = paused || !ready || buffering;
   useEffect(() => {
-    if (!active || !item) return;
+    if (!active || !item || stopped) return;
     let last = performance.now();
     let frameId = 0;
     let ended = false;
@@ -452,13 +452,16 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
     const element = video.current;
     if (!element) return;
     if (!active || paused) { element.pause(); return; }
+    let live = true;
     element.muted = muted;
     element.play().catch(() => {
+      if (!live) return;
       // Sound needs a tap on some phones: play muted, and the speaker button turns it on.
       element.muted = true;
       setMuted(true);
       void element.play().catch(() => {});
     });
+    return () => { live = false; };
   }, [active, paused, muted, item?.id]);
   useEffect(() => () => {
     const element = video.current;
