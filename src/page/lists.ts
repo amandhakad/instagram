@@ -66,24 +66,26 @@ export function trimmed(rows: readonly Row[], max: number, bytes: number): Row[]
  * whose value is the same object as before is not stringified again. The caller publishes only
  * when this returns true.
  */
-export function settle(state: ListState, max: number, bytes: number): boolean {
+export function settle(state: ListState, max: number, bytes: number, keepTail = false): boolean {
   const before = state.texts ?? new Map<string, { value: unknown; text: string; bytes: number }>();
   const texts = new Map<string, { value: unknown; text: string; bytes: number }>();
   let changed = state.texts === undefined;
   let total = 2;
   const kept: Row[] = [];
-  for (const row of state.rows) {
+  for (const row of keepTail ? state.rows.slice().reverse() : state.rows) {
     let entry = before.get(row.key);
     if (!entry || entry.value !== row.value) {
       const text = JSON.stringify({ key: row.key, value: row.value });
-      if (!entry || entry.text !== text) changed = true;
       entry = { value: row.value, text, bytes: entry?.text === text ? entry.bytes : encoder.encode(text).length };
     }
+    if (entry.bytes > 48_000) continue;
     total += entry.bytes + 1;
     if (kept.length >= max || total > bytes) break;
     kept.push(row);
+    if (before.get(row.key)?.text !== entry.text) changed = true;
     texts.set(row.key, entry);
   }
+  if (keepTail) kept.reverse();
   if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
   const shape = `${state.complete}\u0000${kept.map(row => row.key).join("\u0000")}`;
   if (shape !== state.shape) changed = true;

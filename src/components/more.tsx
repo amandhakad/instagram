@@ -1,5 +1,5 @@
 import { paging } from "../data/metrics.ts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLoadMore, useScreenActive } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
@@ -19,21 +19,31 @@ const AHEAD = "600px 0px";
 export function LoadMore({ context, total, grid = false, after, complete = false, what = "posts" }: {
   context: string; total: number; grid?: boolean; after: string | null; complete?: boolean; what?: string;
 }) {
-  const more = useLoadMore("loadMore", { context, args: { grid }, after, deadlineMs: 12_000 });
+  const [attempt, retry] = useState(0);
+  const more = useLoadMore("loadMore", { context, args: { grid }, after: after === null ? null : `${attempt}:${after}`, deadlineMs: 12_000 });
   const front = useScreenActive();
   const sentinel = useRef<HTMLDivElement>(null);
   const { load, state } = more;
+  const requested = useRef<string | null>(null);
+  const [stuck, setStuck] = useState<string | null>(null);
+  const blocked = after !== null && after === stuck && !complete;
   const pending = useRef<ReturnType<typeof paging>>(undefined);
   useEffect(() => {
-    if (state === "loading") pending.current ??= paging(grid ? "grid" : "home", total);
-    else if (pending.current) {
-      pending.current(state === "idle" ? "ready" : state, total);
+    if (!front || after === null || after !== requested.current) setStuck(null);
+    if (state === "loading") {
+      if (!pending.current && requested.current === null) requested.current = after;
+      pending.current ??= paging(grid ? "grid" : "home", total);
+    } else if (requested.current !== null) {
+      const stalled = front && !complete && state === "idle" && requested.current === after;
+      requested.current = null;
+      if (stalled) setStuck(after);
+      pending.current?.(stalled ? "stalled" : state === "idle" ? "ready" : state, total);
       pending.current = undefined;
     }
-  }, [grid, state, total]);
+  }, [grid, state, total, front, complete, after]);
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !front || complete || after === null || state !== "idle") return;
+    if (!element || !front || blocked || complete || after === null || state !== "idle") return;
     // The margin counts only against the screen's own scroller: the viewport does not scroll.
     const root = element.closest(".screen");
     const scroller = root ?? document.scrollingElement;
@@ -43,7 +53,9 @@ export function LoadMore({ context, total, grid = false, after, complete = false
       if (asked || !near || !scroller) return;
       const scrolled = scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight + 1;
       if (!scrolled) return;
+      if (requested.current === after) return;
       asked = true;
+      requested.current = after;
       load();
     };
     const observer = new IntersectionObserver(entries => { near = entries.some(entry => entry.isIntersecting); go(); }, { root, rootMargin: AHEAD });
@@ -52,13 +64,16 @@ export function LoadMore({ context, total, grid = false, after, complete = false
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
     return () => { observer.disconnect(); target.removeEventListener("scroll", go); };
-  }, [after, complete, front, load, state]);
+  }, [after, blocked, complete, front, load, state]);
   return <div ref={sentinel} className="more" aria-live="polite">
     {state === "loading" && <span className="spinner" role="status" aria-label={`Loading more ${what}`} />}
     {(state === "done" || complete) && <p className="muted">No more {what} right now.</p>}
-    {state === "failed" && <>
+    {(state === "failed" || blocked && state === "idle") && <>
       <InlineError>Couldn't load more {what}.</InlineError>
-      <button type="button" className="secondary" onClick={load}>Try again</button>
+      <button type="button" className="secondary" onClick={() => {
+        if (blocked) { retry(value => value + 1); setStuck(null); }
+        else { requested.current = after; load(); }
+      }}>Try again</button>
     </>}
   </div>;
 }

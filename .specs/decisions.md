@@ -191,3 +191,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0028: Align the player as the pager settles
 
 2026-12-18, native parity verification. V5 recorded a median of 6135 ms with navigation and 1351 ms when aligned. A tab URL can include a code without an article. Match the player by its own permalink or an exact video source from the clips answer, reject conflicting evidence and reserve the singular reel route for fallback. Keep the guarded click and mutation confirmation of decision 0024. A pager already serializes its writes, so it needs no extra toggle delay.
+
+## decision-0029: Measure pagination by the displayed tail
+
+2026-12-18, native parity verification. V4 showed 64 calls with zero growth. The website can change its last article while the feed discards the next page at its byte limit. Keep the newest end of an append within the wire budget. Preserve older rows in the screen and stop automatic attempts when the tail stays put. The phone evidence does not identify the size or shape of the lost answer.

@@ -134,7 +134,8 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
   const selector = args?.grid ? `main :is(${GRID})` : "main article";
   const before = lastOf(doc, selector);
   const y = stepTo(doc, selector);
-  return { steps: [{ op: "scroll", to: y === null ? "end" : { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
+  if (y === null) throw new Error("No next page to measure");
+  return { steps: [{ op: "scroll", to: { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
 }
 
 /** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */

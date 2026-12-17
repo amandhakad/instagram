@@ -79,7 +79,7 @@ export function HomeScreen() {
     <div className={reveal}>
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={640} renderItem={render} />
     </div>
-    <LoadMore context={context} total={feed.keys.length} after={feed.status === "ready" ? feed.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
+    <LoadMore context={context} total={stable.keys.length} after={feed.status === "ready" ? stable.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
   </ScreenState>;
 
   // instagram.com's mobile pages have no New post page; creating starts from the Post and Story

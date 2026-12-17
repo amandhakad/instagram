@@ -12,7 +12,7 @@
  */
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
+import { postRef, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
   accountOf, activityAnchors, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
   readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
@@ -107,10 +107,11 @@ export function startPage(page: PageRuntime) {
     const id = idOf(name, key);
     if (!options.dom) tapped.add(id);
     const state = stateOf(id);
-    state.rows = joined(state.rows, rows, options.way ?? wayOf(state.rows, rows, options.cursor));
+    const way = options.way ?? wayOf(state.rows, rows, options.cursor);
+    state.rows = joined(state.rows, rows, way);
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
-    if (!settle(state, options.max, BYTES_MAX)) return;
+    if (!settle(state, options.max, BYTES_MAX, name === FEEDS.home && way === "append")) return;
     if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
@@ -131,6 +132,8 @@ export function startPage(page: PageRuntime) {
       const post = postOf(item);
       if (!post) continue;
       if (post.id) remember(codes, post.id, post.code);
+      // The carousel reads media first. Do not send its image URLs twice.
+      if (post.media?.length) post.images = [];
       rows.push({ key: post.code, value: embedded && !rows.length ? { ...post, embedded: true } : post });
     }
     if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
@@ -530,7 +533,23 @@ export function startPage(page: PageRuntime) {
       }
       if (!main) break;
       if (name === FEEDS.home) {
-        domList(name, key, () => main.querySelectorAll("article"), article => readPost(article) as PostView | null, postKey);
+        // An embedded first page does not guarantee a tap for every later page.
+        // Admit only new articles following a known tail. Never replace a richer answer.
+        const existing = lists.get(idOf(name, key));
+        if (existing?.rows.length && tapped.has(idOf(name, key)) && !existing.complete) {
+          const articles = [...main.querySelectorAll("article")];
+          const tail = existing.rows.at(-1)!.key;
+          const at = articles.findIndex(article => postKey(article) === tail);
+          if (at >= 0 && at + 1 < articles.length) {
+            const extra = articles.slice(at + 1).flatMap(article => {
+              if (article.querySelector('[aria-label="Sponsored"]') || /\bSponsored\b/.test(article.textContent ?? "")) return [];
+              const post = readPost(article);
+              if (!post || existing.rows.some(row => row.key === post.code)) return [];
+              return [{ key: post.code, value: post }];
+            });
+            if (extra.length) merge(name, key, extra, { way: "append", max: POSTS_MAX, dom: true });
+          }
+        } else domList(name, key, () => main.querySelectorAll("article"), readPost, postKey);
         // Following or Favorites with nothing in it: Instagram draws its empty-state heading and no
         // post (as `feedReady` reads it). The empty list is published, once, so the screen says so
         // instead of loading for good.
