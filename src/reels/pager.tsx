@@ -68,6 +68,11 @@ export function ReelsScreen() {
     return alignPlayer(params.context, reel.code, advance);
   }, [active, params, index, reel?.code]);
 
+  const [fullscreen, setFullscreen] = useState(false);
+  const changeFullscreen = useCallback((on: boolean) => {
+    setFullscreen(on);
+    if (measuring()) metric("reels.fullscreen", { on });
+  }, []);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(playback.muted);
   const [rate, setRate] = useState(playback.rate);
@@ -272,11 +277,12 @@ export function ReelsScreen() {
   useEffect(() => {
     if (!active || sheet || musicOpen) return;
     return hacklet.onBack(() => {
+      if (fullscreen) { changeFullscreen(false); return true; }
       if (params.source === "tab") { close(); return true; }
       if (lastReelsOverlay()) markLeaving(params.context);
       return false;
     });
-  }, [active, sheet, musicOpen, hacklet, params.source, close]);
+  }, [active, sheet, musicOpen, hacklet, params.source, close, fullscreen, changeFullscreen]);
 
   // ---- Chrome actions -------------------------------------------------------------------------
 
@@ -314,7 +320,7 @@ export function ReelsScreen() {
   for (let i = index - 1; i <= index + 2; i++) if (i >= 0 && i < rows.length) slots.push(i);
 
   const title = params.source === "tab";
-  return <div className="rl-screen music-dark" aria-roledescription="Reels">
+  return <div className={fullscreen ? "rl-screen music-dark rl-full" : "rl-screen music-dark"} aria-roledescription="Reels">
     <div ref={viewport} className={sheet === "comments" ? "rl-viewport shrunk" : "rl-viewport"}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
       onContextMenu={event => event.preventDefault()}>
@@ -338,6 +344,7 @@ export function ReelsScreen() {
       </span>)}
     </div>
 
+    {fullscreen && <button type="button" className="rl-icon rl-exit" aria-label="Exit fullscreen" onClick={() => changeFullscreen(false)}><Icon name="close" /></button>}
     <header className={headerHidden ? "rl-header hidden" : "rl-header"}>
       {title ? <h1>Reels</h1> : <button type="button" className="rl-icon" aria-label="Back" onClick={close}><Icon name="left" /></button>}
       <span className="rl-grow" />
@@ -361,7 +368,7 @@ export function ReelsScreen() {
       </div>
     </BottomSheet>
     {reel && <MoreSheet open={sheet === "more"} onClose={() => setSheet(null)} rate={rate} onRate={setRate} autoScroll={autoScroll}
-      onAutoScroll={value => setAutoScroll(value)} captions={reel.captions ? captions : null} onCaptions={setCaptions} viewport={viewport} />}
+      onAutoScroll={value => setAutoScroll(value)} captions={reel.captions ? captions : null} onCaptions={setCaptions} onFullscreen={() => changeFullscreen(true)} />}
   </div>;
 }
 

@@ -207,3 +207,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0032: Open feed photo details from the current post
 
 2026-12-18, native parity verification. V7 showed a website Post page after tapping plain text. The old handler navigated the website even for a post the feed already supplied. The capture does not distinguish a redirect from a pin. Use a local detail screen with the existing card and verified feed actions. Keep explicit website controls and links separate.
+
+## decision-0033: Fill the applet window for reel fullscreen
+
+2026-12-18, native parity verification. V1 showed the rejection message from requestFullscreen. The applet can hide its tabs, header and action rail without a browser grant. Keep the video mounted and respect system orientation. Back or Exit fullscreen restores the controls before leaving the pager. This replaces the best effort orientation lock in decision 0021.

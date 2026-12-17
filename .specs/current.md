@@ -380,3 +380,5 @@ V9. Tapping Home from Messages or Search selects the primary context only on Hom
 V2 and V3. Feed reels open the pager, and pictures and ordinary videos open the media viewer. A single Back should show the previous scroll position. Check for one `app.open` destination and no blank frame during the return.
 
 V7. A plain photo caption opens `feed-post` over Home. Back returns to the same row. Links retain their own routes. Excerpts offer a separate full-post action. Website actions target the individual post. Verify `app.open` without an intervening website reveal.
+
+V1. View fullscreen fills the available applet window. The shell and system bars remain under host control. Check `app.reels.fullscreen` on entry and exit, with the same video playing.

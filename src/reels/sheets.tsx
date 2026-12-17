@@ -6,7 +6,7 @@
  * messages is the website's own flow: the website is shown at the reel, and the pager opens again
  * once it is left. The applet reads no inbox for it and sends nothing itself.
  */
-import { useState, type RefObject } from "react";
+import { useState } from "react";
 import { useHacklet } from "hacklet/sdk/react";
 import type { Hacklet } from "hacklet/sdk";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
@@ -42,7 +42,7 @@ function savePrefs(hacklet: Hacklet) {
 
 const RATES = [0.5, 1, 1.5, 2];
 
-export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScroll, captions, onCaptions, viewport }: {
+export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScroll, captions, onCaptions, onFullscreen }: {
   open: boolean;
   onClose: () => void;
   rate: number;
@@ -52,18 +52,12 @@ export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScrol
   /** Whether captions show; null when the reel has none. */
   captions: boolean | null;
   onCaptions: (on: boolean) => void;
-  viewport: RefObject<HTMLDivElement | null>;
+  onFullscreen(): void;
 }) {
   const hacklet = useHacklet();
   const fullscreen = () => {
     onClose();
-    const element = viewport.current;
-    if (!element?.requestFullscreen) return;
-    // Best effort: the WebView may refuse full screen or the orientation lock.
-    void element.requestFullscreen({ navigationUI: "hide" }).then(() => {
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
-      return orientation.lock?.("landscape").catch(() => undefined);
-    }).catch(() => say("Full screen isn't available."));
+    onFullscreen();
   };
   return <BottomSheet open={open} onClose={onClose} label="Reel options" tone="dark" low={0.5} high={0.6} className="rl-sheet">
     <div className="rl-options">

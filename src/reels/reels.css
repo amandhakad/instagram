@@ -103,7 +103,9 @@
   .rl-header { min-height: 44px; }
   .rl-viewport.shrunk { transform: translate3d(0, 8px, 0) scale(.35); }
 }
-:fullscreen .rl-chrome, :fullscreen .rl-shade { display: none; }
+.app:has(.stage:not([inert]) .rl-full) > .tabs,
+.rl-full .rl-chrome, .rl-full .rl-shade, .rl-full .rl-header { display: none; }
+.rl-exit { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 8px; z-index: 7; background: rgb(0 0 0 / .5); border-radius: 50%; }
 
 /* Sheets */
 .rl-options { display: flex; flex-direction: column; padding: 4px var(--edge) calc(16px + env(safe-area-inset-bottom)); }
