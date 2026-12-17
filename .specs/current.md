@@ -166,7 +166,7 @@ Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulato
 | Stories | `/stories/<user>/` | "View as <user>?" interstitial, then the player (decision-0006) |
 | Favorites, Following feeds | `/?variant=…` | An empty feed shows an `h3` heading and no `article` |
 | Create | `/` | The top bar's "+" is `a[href="#"]` with an icon labelled "Home"; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
-| Chat | `/direct/t/<id>/` | The inbox stays in the DOM inside `[role=navigation]` with the account's own name in an `h2`; the chat title is the first `h2` outside it |
+| Chat | `/direct/t/<id>/` | The inbox stays in the DOM inside `[role=navigation]` with the account's own name in an `h2`; on Direct without bottom navigation only one valid username in that region can identify the sender. The chat title is the first `h2` outside it |
 
 ## Page module
 
@@ -340,3 +340,7 @@ Render the current slide and adjacent slides. Keep the selected slide while its 
 ## Visible data and idle work
 
 Explore and profile grids request a window of rows. Carousel neighbours use lazy decoding and lower fetch priority.
+
+## Native parity verification
+
+Step 1, Direct. A refused send keeps the draft and shows a reason and Retry below the box. An uncertain send keeps the existing check-first behavior. The four local checks passed with 73 tests. Synthetic headings rejected ambiguity and a different account. Still to verify on the phone are the inbox heading, the refusal UI, dry run and actual delivery in a designated chat.

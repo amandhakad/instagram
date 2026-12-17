@@ -305,7 +305,10 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         } else if (result.outcome === "observed") outcome = "ok";
         else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
         else outcome = "unknown";
-        if (result.outcome === "failed" && result.message) message = result.message;
+        if (outcome === "failed") {
+          if (isSendReport(value)) message = value.reason ?? "Check the open chat and message box.";
+          else message = result.message || "Instagram couldn't verify the chat or account.";
+        }
         return outcome;
       });
       return { outcome, ...(message ? { message } : {}) };

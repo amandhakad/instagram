@@ -243,6 +243,8 @@ export function sendMessage(doc: Document, args?: Record<string, unknown>): Comm
   if (dryRun) return report("would-send", 1);
   const count = doc.querySelectorAll(MESSAGE).length;
   return {
+    guard: element => threadOf(path(doc) ?? "") === thread && box.isConnected &&
+      doc.querySelectorAll(BOX).length === 1 && element === box,
     steps: [
       { op: "click", target: { css: BOX } },
       ...(held ? [] : [{ op: "type" as const, target: { css: BOX }, text }]),

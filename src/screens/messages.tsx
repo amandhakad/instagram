@@ -92,6 +92,7 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
   const [text, setText] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<{ text: string; count: number } | null>(null);
+  const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const arrived = unsure !== null && matches(unsure.text) > unsure.count;
   useEffect(() => {
@@ -102,7 +103,8 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
   }, [arrived]);
   const submit = () => {
     const value = text.trim();
-    if (!value || unsure || sending) return;
+    if (disabled || !value || unsure || sending) return;
+    setRetryable(false);
     const count = matches(flat(value));
     setFailed(null);
     setSending(true);
@@ -113,21 +115,26 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
       else if (result.outcome === "unknown") {
         setUnsure({ text: flat(value), count });
         setFailed("Instagram hasn't shown the message yet. Check the chat before sending again.");
-      } else setFailed(result.message ?? "Instagram didn't send the message.");
+      } else {
+        setFailed(result.message ?? "Instagram couldn't send the message. Check your account.");
+        setRetryable(true);
+      }
     });
   };
   const edit = (value: string) => {
     setText(value);
-    if (unsure) {
+    if (unsure || failed) {
+      setRetryable(false);
       setUnsure(null);
       setFailed(null);
     }
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
-    {failed && <InlineError>{failed}</InlineError>}
     <div className="composer-row">
       <input aria-label="Message" placeholder="Message…" value={text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={sending} />
       <button type="submit" className="link primary-text" disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
+    {failed && <InlineError>{failed} {retryable &&
+      <button type="submit" className="link" disabled={disabled || sending}>Retry</button>}</InlineError>}
   </form>;
 }

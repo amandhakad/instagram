@@ -167,3 +167,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0022: Compare like builds
 
 2026-12-18, native parity plan step 0. Use section 7.1 of the plan as the historical baseline for all journeys. Record the compressor alongside fresh local sizes because the raw bytes match and gzip results differ. Keep phone evidence separate from static checks.
+
+## decision-0023: Verify Direct sends against the inbox heading
+
+2026-12-18, native parity plan step 1. A chat can lack the profile link used on Home. The existing chat reader separates the inbox navigation heading from the recipient. Accept one valid heading there only on Direct pages without bottom navigation. Keep the live account guard. Retry requires a new tap after a definite failure. An uncertain send still needs review.

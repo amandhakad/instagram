@@ -573,6 +573,12 @@ export function accountOf(doc: Document): { user: string; avatar: string | null 
   }
   const signIn = doc.querySelector('input[name="username"], input[name="email"]') && doc.querySelector('input[type="password"]');
   if (signIn || (!nav && doc.querySelector('a[href^="/accounts/login"]') && !doc.querySelector('a[href="/direct/new/"]'))) return false;
+  if (!nav && doc.location?.pathname.startsWith("/direct/")) {
+    // The recipient's heading is outside the inbox navigation. Never use it as the sender.
+    const headings = doc.querySelectorAll('[role="navigation"] h2');
+    const user = headings.length === 1 ? headings[0].textContent?.trim() : null;
+    if (validUser(user)) return { user: user.toLowerCase(), avatar: null };
+  }
   return null;
 }
 
