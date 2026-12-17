@@ -243,7 +243,7 @@ export function ReelsScreen() {
 
   const close = useCallback(() => {
     if (lastReelsOverlay()) markLeaving(params.context);
-    if (params.source === "tab") navigate({ url: `${ORIGIN}/`, context: "primary" });
+    if (params.source === "tab") navigate({ url: ORIGIN + "/", context: "primary", mode: "replace" });
     else back();
   }, [params.source, navigate, back]);
 

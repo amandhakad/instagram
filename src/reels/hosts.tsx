@@ -8,30 +8,21 @@
  * opening the pager again. After the website was shown for something only
  * it does (Send, Use audio), the host opens the overlay the person left.
  */
-import { useEffect } from "react";
-import { useRouter, useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
-import { pagerParams, stepsBack, takeResume } from "./session.ts";
+import { useLayoutEffect } from "react";
+import { useRevealed, useScreen, useScreenActive, useTransition } from "hacklet/sdk/react";
+import { pagerParams, resolveHost } from "./session.ts";
 
 function useHost(open: (() => { screen: string; params: Record<string, string> }) | null) {
   const active = useScreenActive();
   const screen = useScreen();
-  const router = useRouter();
-  const { navigate, back } = useRouterActions();
-  const overlays = router.state.overlay.length;
-  useEffect(() => {
-    if (!active || overlays > 0 || !open) return;
-    const timer = setTimeout(() => {
-      if (router.state.overlay.length > 0) return;
-      const resume = takeResume();
-      if (resume) navigate({ screen: resume.id, params: resume.params });
-      else if (stepsBack(screen?.context ?? "primary")) back();
-      else {
-        const target = open();
-        navigate({ screen: target.screen, params: target.params });
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [active, overlays]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useRevealed();
+  const transition = useTransition();
+  useLayoutEffect(() => {
+    if (!active || shown || !screen) return;
+    resolveHost(screen.key, open?.() ?? null);
+    const frame = requestAnimationFrame(() => resolveHost(screen.key, null));
+    return () => cancelAnimationFrame(frame);
+  }, [active, shown, screen?.key, transition.seq]);
 }
 
 /** `/reels/` and `/reels/<code>/`: the Reels tab's pager. */

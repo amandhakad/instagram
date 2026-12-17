@@ -15,7 +15,7 @@ const KEYWORD = { screen: "keyword", context: "explore", ready: { reader: "ready
  * website too. Paths that `/:user` would match but that are Instagram pages also stay the website.
  */
 const WEBSITE = ["/reels/*", "/stories/*", "/accounts/*", "/create/*", "/challenge/*", "/direct/new", "/direct/requests"];
-const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct", "notifications"].includes(path));
+const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct", "notifications"].includes(path) && !WEBSITE.includes("/" + path + "/*"));
 
 /**
  * The router's route table, in match order: the first route whose pattern and query keys match a

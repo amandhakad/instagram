@@ -200,6 +200,7 @@ svg.filled { fill: currentColor; }
 .comment .liked svg { width: 14px; height: 14px; }
 
 /* Composers. */
+.website-cue { font-size: 12px; align-self: flex-start; }
 .composer { flex: none; border-top: 1px solid var(--border); background: var(--bg); padding: 8px var(--edge); }
 .composer-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 14px; border-radius: 22px; background: var(--field); }
 .composer-row input { flex: 1; min-width: 0; border: 0; background: none; outline: none; min-height: 44px; }

@@ -152,6 +152,26 @@ export function stepsBack(context: string): boolean {
   return from !== "start" && indexOf(context) >= leaving.index;
 }
 
+/** Resolve only the live host. A pending Back already has a different screen key. */
+export function resolveHost(key: string, target: { screen: string; params: Record<string, string> } | null) {
+  const { router, hacklet } = binding();
+  const screen = router.screen();
+  if (screen?.key !== key || router.revealed() || router.state.overlay.length || router.state.leaveGuard) return;
+  const context = screen.context;
+  const resume = takeResume();
+  const pop = router.transition.kind === "pop";
+  const leave = stepsBack(context);
+  hacklet.debug("reels.host", { pop, leave, resume: !!resume, index: screen.index, fallback: !target });
+  if (resume) router.navigate({ screen: resume.id, params: resume.params });
+  else if (target && !pop && !leave) router.navigate(target);
+  else if (target && leave && router.state.contexts[context].canGoBack) router.back();
+  else {
+    clearLeaving();
+    const path = context === "direct" ? "/direct/inbox/" : context === "explore" ? "/explore/" : "/";
+    router.navigate({ context, url: ORIGIN + path, mode: "replace" });
+  }
+}
+
 /** The overlay to open again once the website, shown for something only it does, is left. */
 let resume: { id: string; params: Record<string, string>; at: number } | null = null;
 /** The overlay to open again, once; forgotten after ten minutes. */

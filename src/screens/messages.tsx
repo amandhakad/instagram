@@ -1,5 +1,6 @@
+import { openWebsite } from "../navigation";
 import { useEffect, useRef, useState } from "react";
-import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
+import { useCommand, usePending } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -12,22 +13,21 @@ import { dataOf, useRefresh, useScreenPage, viewOf } from "../screen";
  * module can tap). A new chat starts on Instagram's page; requests stay there too.
  */
 export function InboxScreen() {
-  const { navigate, viewWebsite } = useRouterActions();
   const { page, context, here } = useScreenPage("inbox");
   const threads = useList<ThreadRow>(FEEDS.threads, context, here);
   const open = useCommand<{ key: string }>("openThread", context);
   const opening = usePending(undefined, context).map(input => invoked<{ key: string }>(input, "openThread")?.key).find(Boolean);
   const view = viewOf(page, [dataOf(here, threads)]);
   const refresh = useRefresh(page, context);
-  const website = (path: string) => { navigate({ url: `${ORIGIN}${path}`, context }); viewWebsite(context); };
+  const website = (path: string) => openWebsite(ORIGIN + path);
 
   return <PageScroller busy={refresh.busy} context={context}>
     <header className="home-bar">
       <span className="icon-button" />
       <h1>Messages</h1>
-      <button type="button" className="icon-button" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /></button>
+      <button type="button" className="icon-button" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><span className="website-cue" aria-hidden="true">↗</span></button>
     </header>
-    <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests</button></div>
+    <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests <Icon name="external" /></button></div>
     {view === "content" ? <ul className="rows">
       {threads.items.map((row, index) => {
         const key = threads.keys[index]!;

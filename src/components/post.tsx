@@ -3,6 +3,7 @@ import { useRouterActions, useScreenActive, type PendingInput } from "hacklet/sd
 import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
 import { useData } from "../ui/data";
 import { tap } from "../ui/press";
+import { openWebsite } from "../navigation";
 import { Avatar, Icon, InlineError, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
@@ -98,7 +99,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   const firstDot = Math.max(0, Math.min(index - 4, count - 10));
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
-  const website = () => { if (!focus) open(post.url); viewWebsite(); };
+  const website = () => focus ? viewWebsite() : openWebsite(post.url, true);
   const viewer = () => {
     if (!shown) return website();
     if (shown.kind === "video" && !shown.video) return website();

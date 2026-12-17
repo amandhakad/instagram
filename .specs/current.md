@@ -142,6 +142,8 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 
 Overlay screens (`OVERLAY_SCREENS`): `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
 
+Back and Done leave New message, Requests and Edit profile through their website routes without a user pin. A website opened for Share or More from a feed post returns to the feed. View website from a Reels viewer remembers the overlay. Back closes the top layer first. At Messages, Explore, the own profile or the Reels tab it goes Home. On a Home variant it restores For you. On scrolled Home it returns to the top before leaving. The five duplicate reserved paths now use only the earlier website routes.
+
 The routes are Instagram's. On a music context's page `signInUrl` is null and no account or ready evidence applies; those pages never draw a screen.
 
 ## Website inspection
@@ -285,7 +287,7 @@ Review fixes, 2026-12-11 (`.specs/review-reels-music.md`): `typecheck`, `test` (
 
 - Checked on the device: reel like, unlike, save and unsave confirmed by Instagram's answers, with no "didn't confirm" notice; a comment posted from the sheet, whose title shows the count and adds one, the rail count with it (the test comments were deleted on the website); closing the pager and pressing Back goes Home and on, never back into the pager; paging through eight reels; Follow, then Following asks "Unfollow …?" and Unfollow reaches the website; "+" in portrait opens Instagram's Post and Story menu.
 - Not checked on the device: Create in landscape (the phone could not be rotated), a reel video that fails, the end row after three failed pages, the muted autoplay fallback, the sign-in guard, the story viewer's later accounts.
-- Still open: findings 7, 19 and parts of 11, 15 and 16 (see the review); after View website from the Reels tab and Back, the reel host shows black until Back is pressed again.
+- Still open: findings 7, 19 and parts of 11, 15 and 16 (see the review); the Reels website return now has a host guard. See step 3 for pending verification.
 
 Device sweep, 2026-12-11: on an Android phone (Hacklet 0.5.0 debug build, development install), signed in, portrait and landscape. `typecheck`, `test` (73, no new tests), `hacklet applet check` (only the five-contexts warning of decision-0017) and `hacklet applet build` pass after each fix.
 
@@ -346,3 +348,5 @@ Explore and profile grids request a window of rows. Carousel neighbours use lazy
 Step 1, Direct. A refused send keeps the draft and shows a reason and Retry below the box. An uncertain send keeps the existing check-first behavior. The four local checks passed with 73 tests. Synthetic headings rejected ambiguity and a different account. Still to verify on the phone are the inbox heading, the refusal UI, dry run and actual delivery in a designated chat.
 
 Step 2, Reels. Like, Save and Follow first try the current player. If it cannot be located or aligned, use the individual page with a 15 second readiness budget. Hold paging through the write. The four checks passed with 73 tests. Synthetic checks covered adjacent reels, changed targets and ambiguous controls. Verify first tap, timing and mutation confirmation on the phone. Follow remains dry run only.
+
+Step 3, navigation. Local checks passed with 73 tests. The route table has no duplicate patterns. The coordinator's pin behavior explains how a website could remain visible after Back. Repeat each return on the phone to verify history, overlay restoration and retained scroll.

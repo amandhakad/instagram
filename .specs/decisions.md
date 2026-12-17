@@ -175,3 +175,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0024: Prove a reel before moving the hidden page
 
 2026-12-18, native parity plan step 2. The audit saw the first like navigate and fail. Try one alignment using the reel permalink and its own controls. A missing target can use the individual page. Keep the existing write journal and optimistic state. The pressed control alone cannot confirm a server write. Live markup still needs verification.
+
+## decision-0025: Let the router leave a website route once
+
+2026-12-18, native parity plan step 3. The installed coordinator keeps a user pin on Back when the underlying route also requires the website. Direct and Edit profile need no pin. Use the router's Done event after its own history step. A feed post opened explicitly as a website needs the pin cleared and one return to the feed. Check the active host again before leaving or reopening a viewer.

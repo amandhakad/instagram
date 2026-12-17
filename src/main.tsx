@@ -1,3 +1,4 @@
+import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
 import { createRouter } from "hacklet/sdk/router";
 import { createAlerts, prefsOf } from "./alerts/watch";
@@ -32,6 +33,7 @@ async function start() {
   const data = createAppData(hacklet);
   installMusic(hacklet, router);
   bindReels(hacklet, router, data);
+  const stopNavigation = installNavigation(hacklet, router, data);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
   // again (the entry before a reel is /reels/, which opens a reel), go Home instead. Navigating
   // at once would race the step back, so the check waits for it.
@@ -53,6 +55,7 @@ async function start() {
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
   const unmount = renderReact(container, { hacklet, router, data });
   hacklet.onRetired(() => {
+    stopNavigation();
     unmount();
     unwatchSettings();
     alerts.close();

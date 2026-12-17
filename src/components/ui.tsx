@@ -1,3 +1,4 @@
+import { openWebsite } from "../navigation";
 import { useCallback, useState, type ReactNode } from "react";
 import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
@@ -97,12 +98,12 @@ export function Notice({ title, children, role }: { title: string; children?: Re
 
 /** Shows the current page as Instagram's website, or opens `url` as the website. */
 export function OpenOnWebsite({ url, label = "Open on Instagram", className = "secondary" }: { url?: string; label?: string; className?: string }) {
-  const { navigate, viewWebsite } = useRouterActions();
+  const { viewWebsite } = useRouterActions();
   return <button type="button" className={className} onClick={() => {
-    if (url) navigate({ url });
-    viewWebsite();
+    if (url) openWebsite(url);
+    else viewWebsite();
   }}>
-    {label}
+    {label} <Icon name="external" />
   </button>;
 }
 

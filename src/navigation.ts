@@ -1,0 +1,104 @@
+import type { Hacklet } from "hacklet/sdk";
+import type { Router } from "hacklet/sdk/router";
+import type { AppData } from "./data/index";
+import { ORIGIN } from "./model";
+import { markLeaving, takeResume } from "./reels/session";
+
+const home = ORIGIN + "/";
+let open: (url: string, pin: boolean) => void;
+
+/** Only a custom route opened explicitly as a website needs a user pin. */
+export function openWebsite(url: string, pin = false) {
+  open(url, pin);
+}
+
+export function installNavigation(hacklet: Hacklet, router: Router, data: AppData) {
+  let origin: { context: string; url: string; index: number; pin: boolean } | null = null;
+  const log = (event: string, ctx = router.state.active) => {
+    if (!hacklet.limits.debugLog) return;
+    const entry = router.state.contexts[ctx];
+    hacklet.debug("navigation", { event, ctx, route: router.status(ctx).routeId, index: entry.index, pin: entry.pin });
+  };
+  open = (url, pin) => {
+    const context = router.state.active;
+    const entry = router.state.contexts[context];
+    origin = { context, url: router.status(context).url, index: entry.index, pin };
+    log("open");
+    router.navigate({ context, url });
+    if (pin) router.viewWebsite(context);
+  };
+
+  // On a website-only route Hacklet already requested Back before calling onDone.
+  // On a pinned post it only uncovered the post, so we still owe the feed one Back.
+  const done = router.onDone(context => {
+    if (origin?.context !== context) return;
+    const from = origin;
+    origin = null;
+    log("done", context);
+    const entry = router.state.contexts[context];
+    if (router.state.active !== context || entry.pin === "auth") return;
+    const oneStep = entry.index === from.index + 1 && entry.canGoBack;
+    if (from.pin && !router.revealed() && oneStep) router.back();
+    else if (router.status(context).url !== from.url && (from.pin || !oneStep)) {
+      router.navigate({ context, url: from.url, mode: "replace" });
+    }
+  });
+
+  const back = hacklet.onBack(() => {
+    const { active, overlay, leaveGuard, contexts } = router.state;
+    if (leaveGuard) return false;
+    if (overlay.length) {
+      if (overlay.length === 1 && overlay[0].id === "audio") markLeaving(active);
+      return false;
+    }
+    if (router.revealed()) {
+      if (origin?.context !== active || contexts[active].pin === "auth") return false;
+      log("back");
+      router.done(active);
+      return true;
+    }
+    const page = router.status(active);
+    const me = data.session.getSnapshot().value;
+    const own = page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase();
+    if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore") || (active === "primary" && own)) {
+      log("home");
+      if (active !== "primary" && router.status("primary").url === home) router.select("primary");
+      else router.navigate({ url: home, context: "primary", mode: "replace" });
+      return true;
+    }
+    if (active !== "primary" || page.routeId !== "home") return false;
+    const list = document.querySelector<HTMLElement>(".stage:not([inert]) .screen");
+    if (new URL(page.url).searchParams.has("variant")) router.navigate({ url: home, context: active, mode: "replace" });
+    else if (list && list.scrollTop > 0) list.scrollTo({ top: 0 });
+    else if (contexts.primary.canGoBack) hacklet.leave();
+    else return false;
+    return true;
+  });
+
+  let viewer: { screen: string; params: Record<string, string>; context: string } | null = null;
+  let seq = -1;
+  const observe = router.subscribe(() => {
+    const change = router.transition;
+    if (seq === change.seq) return;
+    seq = change.seq;
+    if (change.kind === "reveal" || change.kind === "cover") log(change.kind);
+    const from = change.from;
+    if (change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
+        from.context === router.state.active && router.state.contexts[from.context].pin === "user") {
+      viewer = { screen: from.id, params: { ...from.params }, context: from.context };
+    }
+    if (viewer && viewer.context !== router.state.active) viewer = null;
+    if (viewer && change.kind === "cover") {
+      const target = viewer;
+      viewer = null;
+      const resume = takeResume();
+      if (router.status().signedIn !== false && !router.state.overlay.length) {
+        router.navigate(resume ? { screen: resume.id, params: resume.params } : { screen: target.screen, params: target.params });
+      }
+    }
+    if (origin && origin.context !== router.state.active) origin = null;
+    if (change.kind === "cover" && origin && !origin.pin && router.status().url === origin.url) origin = null;
+  });
+  const reset = data.epoch.subscribe(() => { origin = null; viewer = null; takeResume(); });
+  return () => { back(); done(); observe(); reset(); };
+}
