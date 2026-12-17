@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { REELS_FEEDS, type AudioPageValue } from "../shared/reels.ts";
 import { durationText } from "../shared/music.ts";
-import { paging } from "../data/metrics.ts";
+import { useReelPaging } from "./paging.tsx";
 import { ScreenState } from "../components/state";
 import { Icon } from "../components/ui.tsx";
 import { useMusic } from "../music/install.ts";
@@ -15,7 +15,7 @@ import { useFeed } from "../ui/data.ts";
 import { tap } from "../ui/press.ts";
 import { posterOf } from "../ui/video.ts";
 import { useReelRows } from "./data.ts";
-import { audioSeed, ensureAudio, lastReelsOverlay, markLeaving, noteOpened, moreReels, pagerParams, showWebsite, type PagerParams } from "./session.ts";
+import { audioSeed, ensureAudio, lastReelsOverlay, markLeaving, noteOpened, pagerParams, showWebsite, type PagerParams } from "./session.ts";
 
 export function AudioScreen() {
   const screen = useScreen();
@@ -44,24 +44,23 @@ export function AudioScreen() {
 
   // The sentinel under the grid asks for the next reels, as the website's scroll would.
   const sentinel = useRef<HTMLDivElement>(null);
-  const asking = useRef(false);
-  const total = useRef(rows.length);
-  total.current = rows.length;
+  const [near, setNear] = useState(false);
+  const more = useReelPaging(params, rows, complete, active && place === "here" && near);
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !active || complete || place !== "here" || typeof IntersectionObserver !== "function") return;
+    if (!element || !active || complete || !rows.length || typeof IntersectionObserver !== "function") return;
+    const root = element.closest(".au-scroll");
+    if (!root) return;
+    let visible = false;
+    const check = () => setNear(visible && (root.scrollTop > 0 || root.scrollHeight <= root.clientHeight + 1));
     const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || asking.current) return;
-      asking.current = true;
-      const finish = paging("reels.audio", rows.length);
-      void moreReels(params).catch(() => false).then(ok => {
-        if (finish) requestAnimationFrame(() => finish(ok ? "ready" : "failed", total.current));
-        setTimeout(() => { asking.current = false; }, 1200);
-      });
-    }, { rootMargin: "400px" });
+      visible = entries.some(entry => entry.isIntersecting);
+      check();
+    }, { root, rootMargin: "400px" });
+    root.addEventListener("scroll", check, { passive: true });
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [active, complete, place, params, rows.length]);
+    return () => { root.removeEventListener("scroll", check); observer.disconnect(); };
+  }, [active, complete, !!rows.length]);
 
   const line = [audio?.durationMs ? durationText(audio.durationMs) : null, count].filter(Boolean).join(" · ");
   return <div className="au-screen">
@@ -93,6 +92,7 @@ export function AudioScreen() {
           </button>)}
         </div>
       </ScreenState>
+      {more.footer}
       <div ref={sentinel} className="au-sentinel" />
     </div>
   </div>;

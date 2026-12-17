@@ -123,7 +123,7 @@ export default definePageModule({
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
-    "reels.more": ({ document }) => moreReels(document),
+    "reels.more": ({ document }, args) => moreReels(document, args?.key),
     "reels.go": ({ document }, args) => goReels(document, args),
     "comments.like": ({ document }, args) => likeComment(document, args),
     "comments.likeResult": ({ document }, args) => likeCommentResult(document, args),

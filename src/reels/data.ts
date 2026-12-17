@@ -5,11 +5,11 @@
 import { scoped } from "../data/account.ts";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GridItem, PostView } from "../model.ts";
-import { FEEDS, profileKey } from "../shared/feeds.ts";
+import { FEEDS } from "../shared/feeds.ts";
 import { REELS_FEEDS, type ReelView } from "../shared/reels.ts";
 import type { WriteAction } from "../data/actions.ts";
 import { useData, useFeed } from "../ui/data.ts";
-import { writeOnReel, placeKey, placeOf, type PagerParams } from "./session.ts";
+import { writeOnReel, feedKeyOf, placeKey, placeOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
@@ -29,14 +29,9 @@ function tileReel(tile: GridItem): ReelView {
 /** The video file of a reel, or null while only its picture is known. */
 export const videoOf = (reel: ReelView | undefined) => reel?.media?.[0]?.kind === "video" ? reel.media[0].video ?? null : null;
 
-/** The feed key of a source's reels on the page. */
-export const feedKeyOf = (params: PagerParams) =>
-  params.source === "grid" && params.key ? `user:${profileKey(params.key)}`
-  : params.source === "audio" && params.key ? `audio:${params.key}` : "tab";
-
 interface Rows {
   order: string[];
-  /** Every code the rows took, so a reel dropped from the window is not appended again. */
+  /** Recent codes, including reels already dropped from the window. */
   seen: Set<string>;
   by: Map<string, ReelView>;
 }
@@ -85,6 +80,12 @@ export function useReelRows(params: PagerParams) {
     const at = place ? order.indexOf(place) : -1;
     if (order.length > WINDOW && at > WINDOW / 2) {
       for (const code of order.splice(0, at - WINDOW / 2)) by.delete(code);
+      if (seen.size > 300) {
+        for (const code of seen) {
+          if (!by.has(code) && code !== seedCode) seen.delete(code);
+          if (seen.size <= 300) break;
+        }
+      }
     }
     return order.map(code => by.get(code)).filter((reel): reel is ReelView => !!reel);
   }, [key, feed.items, post.value, seedCode, params.source, known]);

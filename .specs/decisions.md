@@ -243,3 +243,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0041: Preserve the last 150 rows across bounded deliveries
 
 2026-12-18, native parity step 12. The phone stopped near sixty media-heavy posts. Media URLs and carousel slides can fill the byte allowance before 150 posts. Keep overlapping batches in a foreground window of 150, trim the oldest rows when following the tail and compensate for their measured height. Keep slides and audio intact. Load a single second page at idle on Home, then use a three-screen margin. A waiting load yields to a write on the same page.
+
+## decision-0042: Count new reels after a single scroll
+
+2026-12-18, native parity step 13. The phone audit saw a ten second timeout near reel thirty. Scroll past the mounted players once and release the page queue for writes. Wait separately for new codes in the pager or an explicit end in the clips answer. A repeated answer cannot prove either. Let the person retry a stall and keep the current reel available. Keep comments on the dedicated page until a device can confirm an in-place control and its target.

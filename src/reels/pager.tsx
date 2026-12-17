@@ -3,10 +3,10 @@
  * app pages them. The finger moves the track 1:1 (`transform` only); a release past 30% of the page
  * or a fling commits, and the track settles in 220 ms with the app's easing. The ends rubber-band.
  *
- * Four slots at most are mounted (the reel before, the reel, the next two); three hold a video and
+ * Three slots are mounted. The next video waits for the current one to buffer and
  * only the settled reel plays. Instagram's hidden page serves the rows and is never shown.
  */
-import { elapsed, measuring, metric, paging } from "../data/metrics.ts";
+import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useHacklet, useRouterActions, useScreen, useScreenActive, useStore } from "hacklet/sdk/react";
 import { chooseTab } from "../tabs";
@@ -22,10 +22,11 @@ import { useData } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { asReel, moved, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
-  alignPlayer, comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
+  alignPlayer, comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
   type PagerParams,
 } from "./session.ts";
 import { MoreSheet, ShareSheet, loadPrefs, prefs } from "./sheets.tsx";
+import { useReelPaging } from "./paging.tsx";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
 import "./reels.css";
 
@@ -36,7 +37,6 @@ const FLING = 1; // px per ms, about 1000 dp/s
 const RUBBER = 0.35;
 const SLOP = 8;
 const DOUBLE_MS = 280;
-const TAP_WAIT = 250;
 const HOLD_MS = 450;
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -62,13 +62,14 @@ export function ReelsScreen() {
   useEffect(() => { if (reel) setPlace(params, reel.code); }, [reel, params]);
 
   const [wantsNext, setWantsNext] = useState(false);
-  const alignedIndex = useRef(index);
+  const alignedCode = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!active || params.source !== "tab" || !reel) return;
-    const advance = Math.sign(index - alignedIndex.current);
-    alignedIndex.current = index;
+    const previous = rowsRef.current.findIndex(item => item.code === alignedCode.current);
+    const advance = previous === -1 ? 0 : Math.sign(indexRef.current - previous);
+    alignedCode.current = reel.code;
     return alignPlayer(params.context, reel.code, advance);
-  }, [active, params, index, reel?.code]);
+  }, [active, params, reel?.code]);
 
   const [fullscreen, setFullscreen] = useState(false);
   const changeFullscreen = useCallback((on: boolean) => {
@@ -142,8 +143,7 @@ export function ReelsScreen() {
 
   const gesture = useRef<{ id: number; x: number; y: number; at: number; dragging: boolean; held: boolean; samples: { y: number; at: number }[] } | null>(null);
   const holdTimer = useRef(0);
-  const tapTimer = useRef(0);
-  const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
+  const lastTap = useRef<{ x: number; y: number; at: number; paused: boolean; code: string } | null>(null);
 
   const like = useCallback((x: number, y: number) => {
     const shown = rowsRef.current[indexRef.current];
@@ -165,7 +165,7 @@ export function ReelsScreen() {
       const current = gesture.current;
       if (!current || current.dragging) return;
       current.held = true;
-      clearTimeout(tapTimer.current);
+      lastTap.current = null;
       setSheet("more");
     }, HOLD_MS);
   };
@@ -182,7 +182,6 @@ export function ReelsScreen() {
       }
       current.dragging = true;
       clearTimeout(holdTimer.current);
-      clearTimeout(tapTimer.current);
       lastTap.current = null;
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer already left */ }
     }
@@ -214,16 +213,16 @@ export function ReelsScreen() {
     const x = event.clientX;
     const y = event.clientY;
     const last = lastTap.current;
-    if (last && performance.now() - last.at < DOUBLE_MS && Math.hypot(x - last.x, y - last.y) < 48) {
-      clearTimeout(tapTimer.current);
-      lastTap.current = { x, y, at: performance.now() };
+    if (!reel || Math.hypot(x - current.x, dy) > SLOP) return;
+    if (last?.code === reel.code && performance.now() - last.at < DOUBLE_MS && Math.hypot(x - last.x, y - last.y) < 48) {
+      lastTap.current = null;
+      setPaused(last.paused);
       const box = viewport.current?.getBoundingClientRect();
       like(x - (box?.left ?? 0), y - (box?.top ?? 0));
       return;
     }
-    lastTap.current = { x, y, at: performance.now() };
-    clearTimeout(tapTimer.current);
-    tapTimer.current = window.setTimeout(() => setPaused(value => !value), TAP_WAIT);
+    lastTap.current = { x, y, at: performance.now(), paused, code: reel.code };
+    setPaused(!paused);
   };
 
   const onPointerCancel = () => {
@@ -233,35 +232,16 @@ export function ReelsScreen() {
     if (current?.dragging) settle(0);
   };
 
-  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(tapTimer.current); clearTimeout(settleTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(holdTimer.current); clearTimeout(settleTimer.current); }, []);
 
   // ---- More reels -----------------------------------------------------------------------------
 
-  // A failed page of reels is asked again after 3 s, then 6 s; after three failures the end row
-  // offers Try again. Moving to another reel starts the count again.
-  const [more, setMore] = useState({ asking: false, failures: 0 });
-  const lastAsk = useRef(0);
-  useEffect(() => { setMore(value => (value.failures ? { ...value, failures: 0 } : value)); }, [index]);
-  useEffect(() => {
-    if (!active || complete || more.asking || more.failures >= 3 || !rows.length) return;
-    if (rows.length - index > 3) return;
-    // Keep a single linked reel on its own page for actions and Back.
-    if (params.source === "code" && rows.length === 1 && !wantsNext && !autoScroll) return;
-    if (params.source === "code" && rows[0] && !videoOf(rows[0])) return;
-    const gap = more.failures ? 1500 * 2 ** more.failures : 1500;
-    const wait = Math.max(0, gap - (Date.now() - lastAsk.current));
-    const timer = setTimeout(() => {
-      lastAsk.current = Date.now();
-      setMore(value => ({ ...value, asking: true }));
-      const finish = paging("reels", rows.length);
-      void moreReels(params).catch(() => false).then(ok => {
-        setMore(value => ({ asking: false, failures: ok ? 0 : value.failures + 1 }));
-        if (finish) requestAnimationFrame(() => finish(ok ? "ready" : "failed", rowsRef.current.length));
-      });
-    }, wait);
-    return () => clearTimeout(timer);
-  }, [active, complete, rows, index, params, more.asking, more.failures, wantsNext, autoScroll]);
-  const atEnd = !complete && rows.length > 0 && index === rows.length - 1;
+  const [buffered, setBuffered] = useState<string | null>(null);
+  // Leave an individual link on its own page until that page supplies its video.
+  const near = (wantsNext || autoScroll) && rows.length - index <= 4 &&
+    (params.source !== "code" || !!videoOf(rows[0]));
+  const more = useReelPaging(params, rows, complete, active && !sheet && near);
+  const atEnd = rows.length > 0 && index === rows.length - 1;
 
   useEffect(() => {
     if (!active || params.source !== "tab") return;
@@ -323,15 +303,16 @@ export function ReelsScreen() {
   // Auto scroll waits while a sheet is open: the comments or share sheet belongs to this reel.
   const onEnded = useCallback(() => {
     const advance = autoScroll && sheet === null;
-    if (advance && indexRef.current + 1 < rowsRef.current.length) go(1);
-    return advance;
+    if (!advance || !rowsRef.current[indexRef.current + 1]) return false;
+    go(1);
+    return true;
   }, [autoScroll, sheet, go]);
 
   const openComments = useCallback(() => setSheet("comments"), []);
   const openShare = useCallback(() => setSheet("share"), []);
   const openMore = useCallback(() => setSheet("more"), []);
   const slots: number[] = [];
-  for (let i = index - 1; i <= index + 2; i++) if (i >= 0 && i < rows.length) slots.push(i);
+  for (let i = index - 1; i <= index + 1; i++) if (i >= 0 && i < rows.length) slots.push(i);
 
   const title = params.source === "tab";
   return <div className={fullscreen ? "rl-screen music-dark rl-full" : "rl-screen music-dark"} aria-roledescription="Reels">
@@ -342,15 +323,15 @@ export function ReelsScreen() {
         <ScreenState name="reels" feed={snapshot} seeded={rows.length > 0}
           loading={<div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
           empty={<div className="rl-empty">No reels yet</div>}>
-          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={Math.abs(i - index) <= 1}
+          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={i <= index || (active && buffered === reel.code)} onBuffered={setBuffered}
             playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
+            footer={i === index && atEnd && !sheet && !fullscreen && (complete
+              ? <span className="rl-more" role="status">No more reels right now</span>
+              : more.footer)}
             onEnded={onEnded} onComments={openComments} onShare={openShare} onMore={openMore}
             onAudio={openAudio} onProfile={openProfile} onAutoMuted={autoMuted} onUnfollow={askUnfollow} />)}
         </ScreenState>
       </div>
-      {atEnd && more.failures >= 3 && !more.asking
-        ? <button type="button" className="rl-more" onClick={() => setMore({ asking: false, failures: 0 })}>Couldn't load more reels. Try again</button>
-        : atEnd && more.asking && <span className="rl-more" role="status" aria-label="Loading more reels"><span className="rl-spinner small" /></span>}
       {paused && sheet !== "more" && <span className="rl-play" aria-hidden="true"><Icon name="play" filled /></span>}
       {hearts.map(heart => <span key={heart.id} className="rl-heart" style={{ left: heart.x, top: heart.y, ["--tilt" as string]: `${heart.tilt}deg` }} aria-hidden="true">
         <svg viewBox="0 0 24 24"><defs><linearGradient id={`rlg${heart.id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff3d7f" /><stop offset="1" stopColor="#ff8a3d" /></linearGradient></defs>
@@ -399,6 +380,8 @@ interface SlotProps {
   reel: ReelView;
   offset: number;
   load: boolean;
+  footer: React.ReactNode;
+  onBuffered: (code: string) => void;
   playing: boolean;
   current: boolean;
   muted: boolean;
@@ -425,7 +408,7 @@ const Slot = memo(function Slot(props: SlotProps) {
   </section>;
 });
 
-function ReelVideo({ reel, playing, current, muted, rate, captions, context, onEnded, onAutoMuted }: SlotProps) {
+function ReelVideo({ reel, playing, current, muted, rate, captions, context, onEnded, onAutoMuted, onBuffered }: SlotProps) {
   const { known } = useData();
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
@@ -437,8 +420,15 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   const [fresh, setFresh] = useState<string | null>(null);
   useReleased(video);
   const src = fresh ?? videoOf(reel);
+  useEffect(() => {
+    if (current && video.current?.readyState === HTMLMediaElement.HAVE_ENOUGH_DATA) onBuffered(reel.code);
+  }, [current, src, onBuffered, reel.code]);
   const started = useRef(0);
   const retries = useRef(0);
+  const settled = useRef(0);
+  useLayoutEffect(() => {
+    settled.current = current && playing && measuring() ? performance.now() : 0;
+  }, [current, playing, src]);
   useLayoutEffect(() => { if (measuring() && src) started.current = performance.now(); }, [src]);
   const media = (ok: boolean) => {
     if (!started.current) return;
@@ -522,11 +512,17 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   }, [measure]);
 
   return <>
-    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={current ? "auto" : "metadata"}
+    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload="auto"
       muted={muted} crossOrigin={captions && reel.captions ? "anonymous" : undefined} disablePictureInPicture
+      onCanPlayThrough={() => { if (current) onBuffered(reel.code); }}
       onLoadedData={() => media(true)}
       onError={() => { media(false); setBroken(value => (value === "retrying" ? value : "yes")); }}
-      onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onCanPlay={() => setWaiting(false)}
+      onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onCanPlay={() => setWaiting(false)}
+      onPlaying={() => {
+        setWaiting(false);
+        if (settled.current) metric("reels.play", { ms: elapsed(settled.current) });
+        settled.current = 0;
+      }}
       onEnded={event => { if (!onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>
       {captions && reel.captions && <track kind="captions" src={reel.captions} default />}
     </video>
@@ -536,7 +532,7 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   </>;
 }
 
-function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, onProfile, onUnfollow }: SlotProps) {
+function Chrome({ reel, context, current, footer, onComments, onShare, onMore, onAudio, onProfile, onUnfollow }: SlotProps) {
   const data = useData();
   const session = useStore(data.session).value;
   const me = session ? session.user.toLowerCase() : null;
@@ -597,6 +593,7 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
       </div>}
       {reel.audio && <SongRow audio={reel.audio} tone="dark" className="rl-song" />}
       {reel.plays && <span className="rl-plays">{reel.plays} plays</span>}
+      {footer}
     </div>
   </div>;
 }

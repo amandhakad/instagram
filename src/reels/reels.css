@@ -166,9 +166,9 @@
   .rl-disc > img, .rl-disc > span, .rl-bounce { animation: none; }
 }
 
-/* The end of the reels: loading more, or Try again after failures */
-.rl-more { position: absolute; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; display: flex; align-items: center; justify-content: center;
-  min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; font-weight: 600; }
+/* Keep paging feedback below the caption, outside the action rail. */
+.rl-more { align-self: flex-start; display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  min-height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: rgb(0 0 0 / .78); color: #fff; font-size: 14px; font-weight: 600; }
 .rl-spinner.small { width: 24px; height: 24px; border-width: 2px; }
 .rl-retry { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
   background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; font-weight: 600; }

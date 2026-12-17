@@ -17,7 +17,7 @@ import type { Router } from "hacklet/sdk/router";
 import type { RouteStatus } from "hacklet/sdk/react";
 import { ORIGIN, postRef } from "../model.ts";
 import type { AudioInfo } from "../shared/music.ts";
-import { audioIdOf, isReelsTabPath, reelsUserOf } from "../shared/reels.ts";
+import { audioIdOf, isReelsTabPath, reelsUserOf, reelsKey } from "../shared/reels.ts";
 
 let bound: { hacklet: Hacklet; router: Router; data: AppData } | null = null;
 
@@ -316,19 +316,25 @@ export function sourcePage(params: Pick<PagerParams, "source" | "key">): { url: 
   return { url: `${ORIGIN}/reels/`, here: isReelsTabPath };
 }
 
-/**
- * Asks the page for the source's next reels: takes it back to the source's page when a write took
- * it away (a page loaded again starts with reels of its own), else scrolls it to the end.
- */
-export function moreReels(params: PagerParams): Promise<boolean> {
-  const turn = accountEpoch;
-  return serial(params.context, async () => {
+export const feedKeyOf = (params: PagerParams) =>
+  params.source === "grid" && params.key ? reelsKey({ kind: "user", user: params.key })
+  : params.source === "audio" && params.key ? reelsKey({ kind: "audio", id: params.key }) : "tab";
+
+/** Leave the queue free for writes as soon as the scroll has run. */
+export function moreReels(params: PagerParams, current: () => boolean, retry: boolean): Promise<boolean> {
+  const { context } = params;
+  return serial(context, async () => {
     const { hacklet, router } = binding();
+    if (!current() || router.state.active !== context || router.revealed()) return false;
     const page = sourcePage(params);
-    const was = page.here(pathOf(router.status(params.context).url));
-    if (!await go(params.context, page.url, page.here) || turn !== accountEpoch) return false;
-    if (!was) return true;
-    const result = await hacklet.context(params.context).command("reels.more", {}, { deadlineMs: 10_000 });
+    if (!page.here(pathOf(router.status(context).url))) return go(context, page.url, page.here);
+    // A second scroll at the same limit can never wake a stuck loader. Only an explicit
+    // retry can reload the source, leaving the pager and its current video in place.
+    if (retry && params.source === "tab") {
+      router.reload(context);
+      return true;
+    }
+    const result = await hacklet.context(context).command("reels.more", { key: feedKeyOf(params) }, { deadlineMs: 900 });
     return result.outcome === "done";
   }, false);
 }

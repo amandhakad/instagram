@@ -15,8 +15,8 @@ import { ORIGIN, validCode } from "../model.ts";
 import { locate, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { joined, settle, type ListState } from "./lists.ts";
-import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
-import { commentKey, commentRow } from "../adapter/read.ts";
+import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
+import { GRID, commentKey, commentRow } from "../adapter/read.ts";
 import { commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
 
@@ -29,10 +29,6 @@ const https = (value: unknown): string | null => (typeof value === "string" && v
 const TAB_ROOTS = ["xdt_api__v1__clips__home__connection_v2"];
 /** Bytes of one publish, under the SDK's 200,000. */
 const BYTES_MAX = 180_000;
-
-/** Answers with reels, per source key, so `reels.more` finishes on its own source's answer only. */
-const answers = new Map<string, number>();
-const answersOf = (key: string | null) => (key ? answers.get(key) ?? 0 : 0);
 
 /** The source a page's path names: an audio page, a profile's reels, the tab. */
 function sourceOfPath(path: string): string | null {
@@ -107,17 +103,15 @@ export function startReels(page: PageRuntime) {
   };
   /** The rows of each key, in order, each reel once. */
   const lists = new Map<string, ListState>();
-  const add = (key: string, reels: ReelView[], fresh = false, embedded = false) => {
-    if (!reels.length) return;
-    answers.set(key, (answers.get(key) ?? 0) + 1);
-    const state = lists.get(key) ?? { rows: [], complete: undefined };
+  const add = (key: string, root: unknown, embedded = false, paging = true) => {
+    const reels = mediaIn(root).map(reelOf).filter((reel): reel is ReelView => reel !== null);
+    const more = paging ? hasMore(root) ?? hasMore(obj(root)?.paging_info) : null;
+    const empty = [obj(root)?.edges, obj(root)?.items].some(value => Array.isArray(value) && !value.length);
+    if (!reels.length && !(empty && more === false)) return;
+    const state: ListState = lists.get(key) ?? { rows: [], complete: undefined };
     lists.delete(key);
     lists.set(key, state);
-    if (lists.size > 12) {
-      const oldest = lists.keys().next().value!;
-      lists.delete(oldest);
-      answers.delete(oldest);
-    }
+    if (lists.size > 12) lists.delete(lists.keys().next().value!);
     for (const reel of reels) {
       const file = reel.media?.[0]?.video;
       if (file) rememberPlayer(reel.code, file);
@@ -125,10 +119,16 @@ export function startReels(page: PageRuntime) {
     const freshRows = reels.map((reel, index) => ({
       key: reel.code, value: embedded && !index ? { ...reel, embedded: true } : reel,
     }));
-    state.rows = joined(state.rows, freshRows, fresh ? "replace" : "append");
-    if (settle(state, REELS_MAX, BYTES_MAX, true)) handle(REELS_FEEDS.reels, key).publish(state.rows);
+    state.rows = joined(state.rows, freshRows, "append");
+    // settle marks a trimmed transfer incomplete. A retained tail can still be the site's last page.
+    const end = more === false;
+    const changed = state.complete !== end;
+    state.complete = end;
+    if (settle(state, REELS_MAX, BYTES_MAX, true) || changed) {
+      state.complete = end;
+      handle(REELS_FEEDS.reels, key).publish(state.rows, { complete: end });
+    }
   };
-  const reelsOf = (root: unknown) => mediaIn(root).map(reelOf).filter((reel): reel is ReelView => reel !== null);
 
   const sourceHere = () => sourceOfPath(page.location.pathname);
   const audioHere = (json: unknown) => {
@@ -139,15 +139,15 @@ export function startReels(page: PageRuntime) {
   };
 
   const v1 = (path: string, json: unknown) => {
-    if (path.startsWith("/clips/home/") || path.startsWith("/clips/discover/") || path.startsWith("/clips/trending/")) add(reelsKey({ kind: "tab" }), reelsOf(json));
+    if (path.startsWith("/clips/home/") || path.startsWith("/clips/discover/") || path.startsWith("/clips/trending/")) add(reelsKey({ kind: "tab" }), json);
     else if (path.startsWith("/clips/user/")) {
       const user = reelsUserOf(page.location.pathname);
-      if (user) add(reelsKey({ kind: "user", user }), reelsOf(json));
+      if (user) add(reelsKey({ kind: "user", user }), json);
     } else if (path.startsWith("/clips/music/") || audioIdOf(page.location.pathname)) {
       const key = audioIdOf(page.location.pathname);
       if (!key) return;
       audioHere(json);
-      add(reelsKey({ kind: "audio", id: key }), reelsOf(json));
+      add(reelsKey({ kind: "audio", id: key }), json, false, path.startsWith("/clips/music/"));
     }
   };
   const graphql = (json: unknown, embedded = false) => {
@@ -156,13 +156,13 @@ export function startReels(page: PageRuntime) {
       if (!/clips|reels|audio|music/.test(name) || /reels_tray|reels_media|story/.test(name)) continue;
       if (/clips__user/.test(name)) {
         const user = reelsUserOf(page.location.pathname);
-        if (user) add(reelsKey({ kind: "user", user }), reelsOf(root));
+        if (user) add(reelsKey({ kind: "user", user }), root);
       } else if (/music|audio/.test(name)) {
         const id = audioIdOf(page.location.pathname);
         if (!id) continue;
         audioHere(root);
-        add(reelsKey({ kind: "audio", id }), reelsOf(root));
-      } else if (sourceHere() === "tab") add("tab", reelsOf(root), false, embedded);
+        add(reelsKey({ kind: "audio", id }), root);
+      } else if (sourceHere() === "tab") add("tab", root, embedded, /clips__(home|discover|trending)|reels__home/.test(name));
     }
   };
 
@@ -179,7 +179,8 @@ export function startReels(page: PageRuntime) {
   });
 
   return (response: NetResponse, endpoint: NonNullable<ReturnType<typeof endpointOf>>, json: unknown) => {
-    if (response.status !== 200 || !response.body || (!response.body.includes("clips") && !response.body.includes("video_versions"))) return;
+    if (response.status !== 200 || !response.body) return;
+    if (endpoint.api === "v1" && !endpoint.path.startsWith("/clips/") && !response.body.includes("video_versions") && !response.body.includes("clips")) return;
     if (endpoint.api === "v1") v1(endpoint.path, json);
     else graphql(json);
   };
@@ -215,19 +216,23 @@ function reelsScroller(doc: Document): Element | null {
   return best;
 }
 
-/**
- * `reels.more`: scrolls the page's reels to the end, where Instagram loads the next ones. Done once
- * an answer with reels came after it.
- */
-export function moreReels(doc: Document) {
-  const scroller = reelsScroller(doc);
-  const key = sourceOfPath(doc.location.pathname);
-  const before = answersOf(key);
-  return {
-    steps: [scroller ? { op: "scroll", target: { css: cssPath(scroller) }, to: "end" } : { op: "scroll", to: "end" }],
-    until: () => answersOf(key) > before,
-    deadlineMs: 10_000,
-  };
+/** Scroll past the last mounted player or tile. The foreground observes actual feed growth. */
+export function moreReels(doc: Document, key?: unknown) {
+  const source = sourceOfPath(doc.location.pathname);
+  if (!source || source !== key || doc.querySelector('[role="dialog"]')) throw new Error("Reels unavailable");
+  const box = source === "tab" ? reelsScroller(doc) : null;
+  const root = box ?? doc;
+  const items = root.querySelectorAll(source === "tab" ? "video" : `main :is(${GRID})`);
+  const top = box?.getBoundingClientRect().top ?? 0;
+  const offset = box?.scrollTop ?? doc.defaultView?.scrollY ?? 0;
+  let bottom = 0;
+  for (const item of [...items].slice(-12)) {
+    const rect = item.getBoundingClientRect();
+    if (rect.height > 0) bottom = Math.max(bottom, rect.bottom - top);
+  }
+  if (bottom <= 0) throw new Error("No mounted reels");
+  const target = box ? { target: { css: cssPath(box), strict: true } } : {};
+  return { steps: [{ op: "scroll", ...target, to: { y: Math.ceil(offset + bottom) } }] };
 }
 
 /** The pages `reels.go` takes the hidden page to. */
