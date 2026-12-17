@@ -34,7 +34,7 @@ async function start() {
     decide,
   });
   const stopMetrics = installMetrics(hacklet, router, script, connected);
-  const data = createAppData(hacklet, () => {
+  const data = createAppData(hacklet, router, () => {
     if (!CONTEXTS.some(id => id === router.state.active)) return false;
     router.navigate({ context: "primary", url: ORIGIN + "/", mode: "replace", sameDocument: false, skipGuard: true });
     return true;

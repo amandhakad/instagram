@@ -1,4 +1,5 @@
-import { epoch, identify, owner, scoped } from "./account.ts";
+import type { Router } from "hacklet/sdk/router";
+import { epoch, identify, scoped } from "./account.ts";
 import { elapsed, measuring, metric } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
@@ -116,7 +117,7 @@ const FULL_STORE: FeedStore<never, never> = {
   get watch(): never { throw new Error("No watch: too many screens are open"); },
 };
 
-export function createAppData(hacklet: Hacklet, resetHome: () => boolean): AppData {
+export function createAppData(hacklet: Hacklet, router: Router, resetHome: () => boolean): AppData {
   const scheduler = createScheduler();
   // Each store holds one of its context's watches; past `watchesMax` Hacklet refuses new ones.
   const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
@@ -163,10 +164,7 @@ export function createAppData(hacklet: Hacklet, resetHome: () => boolean): AppDa
   const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { scheduler });
   let account: string | false | null = null;
   let id: string | undefined;
-  const actions = createActions(hacklet, () => {
-    const current = session.getSnapshot();
-    return current.status === "ready" && current.value && current.value.user.toLowerCase() === owner ? owner : null;
-  });
+  const actions = createActions(hacklet, router, session);
   const epochListeners = new Set<() => void>();
   const unregister = scoped(() => {
     settings.select(null);
@@ -235,6 +233,7 @@ export function createAppData(hacklet: Hacklet, resetHome: () => boolean): AppDa
       getSnapshot: () => epoch,
     },
     close() {
+      actions.clear();
       clearInterval(sampler);
       unwatchSession();
       unregister();

@@ -219,3 +219,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0035: Keep Instagram data with the verified account
 
 2026-12-18, native parity verification. Step 6 supersedes the shared keys in decision-0015. A profile link or the Direct inbox heading proves the username. Only a matching profile or story answer can supply its numeric id. Use the lower-case route name for account documents because an id can arrive late. Revision checks and a read after copying protect the first migration. Keep the old documents untouched. Music and Reels preferences remain device-wide. On a switch, retire Instagram pages and pending work before a fresh Home can appear.
+
+## decision-0036: Keep one outcome per account and write target
+
+2026-12-18, native parity step 7. The phone audit measured six seconds to like a reel after navigation and eight seconds for an uncertain comment like. Try the exact mounted player first. Only a refusal before any effect can lead to alignment or a different page. Give each context its own queue and hold it through confirmation. An uncertain tap keeps its mark and opens a check list instead of the old review banner. Back closes the sheet. Checking requires a visit to the matching website item and a separate acknowledgment. Never answer an unrecognized website question. This replaces the separate reaction maps in decision 0021.

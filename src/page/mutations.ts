@@ -88,13 +88,9 @@ export function noteCommentLike(like: CommentLike): void {
   commentLikes = [...commentLikes.filter(old => like.at - old.at < EXPECT_MS), like].slice(-12);
 }
 
-/**
- * The answer to a comment like started at `since`: of that direction, and naming comment `id` when
- * both name one (a comment read from the page may have only a made-up key).
- */
+/** A synthetic DOM key cannot identify a server response. */
 export function commentLikeOf(id: string, on: boolean, since: number): CommentLike | null {
-  const numeric = /^\d+$/.test(id);
-  return commentLikes.find(like => like.at >= since && like.on === on && (!numeric || like.id === null || like.id === id)) ?? null;
+  return commentLikes.find(like => like.at >= since && like.on === on && like.id === id) ?? null;
 }
 
 /** A message the website sent (a story reply goes as a direct message): when, and whether it took. */

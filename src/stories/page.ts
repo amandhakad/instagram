@@ -1,5 +1,5 @@
 import type { CommandSteps } from "hacklet/sdk/page";
-import { expectSend, sendResult, takeRoots } from "../page/mutations.ts";
+import { expect, resultOf, expectSend, sendResult, takeRoots } from "../page/mutations.ts";
 
 /**
  * The page module's side of the native story viewer (decision-0020). The viewer draws the stories
@@ -8,7 +8,7 @@ import { expectSend, sendResult, takeRoots } from "../page/mutations.ts";
  * website shows the item the person acted on, and fails closed otherwise.
  */
 
-type Result = CommandSteps | { satisfied: true };
+type Result = CommandSteps | { satisfied: true } | { status: string };
 
 const STORY_PATH = /^\/stories\/([A-Za-z0-9._]{1,30})\/(\d{1,30})\/?$/;
 const GATE = 'div[role="button"], button';
@@ -61,9 +61,19 @@ export function storyPause(doc: Document, args?: Record<string, unknown>): Resul
 export function storyLike(doc: Document, args?: Record<string, unknown>): Result {
   const item = itemArg(args);
   proveItem(doc, item);
+  if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
   if (doc.querySelector(UNLIKE)) return { satisfied: true };
   if (doc.querySelectorAll(LIKE).length !== 1) throw new Error("The website shows no one Like button");
-  return { steps: [{ op: "click", target: { css: LIKE } }], until: now => storyHere(now)?.item === item && now.querySelector(UNLIKE) !== null, deadlineMs: 8000 };
+  if (args?.dryRun) return { status: "would-click" };
+  const token = String(args?.write);
+  const heart = doc.querySelector(LIKE);
+  expect({ token, action: "like", on: true, id: item });
+  return {
+    guard: element => element === heart && storyHere(doc)?.item === item && doc.querySelectorAll(LIKE).length === 1 && !doc.querySelector('[role="dialog"]'),
+    steps: [{ op: "click", target: { css: LIKE, strict: true } }],
+    until: () => resultOf(token) !== null,
+    deadlineMs: 1600,
+  };
 }
 
 /** Replies to the story item the website shows, when it is `item`, through its own reply box. */
@@ -75,8 +85,10 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
   const boxes = doc.querySelectorAll<HTMLTextAreaElement>(REPLY);
   if (boxes.length !== 1) throw new Error("The website shows no one reply box");
   if (clean(boxes[0]!.value) && clean(boxes[0]!.value) !== clean(text)) throw new Error("The reply box holds other text");
+  if (args?.dryRun) return { status: "would-send" };
   expectSend();
   return {
+    guard: element => element === boxes[0] && storyHere(doc)?.item === item && doc.querySelectorAll(REPLY).length === 1,
     steps: [
       { op: "click", target: { css: REPLY } },
       ...(clean(boxes[0]!.value) ? [] : [{ op: "type" as const, target: { css: REPLY }, text }]),

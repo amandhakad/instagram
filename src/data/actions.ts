@@ -1,344 +1,326 @@
-/**
- * Writes: like, save, follow and comment, through the page module's `act` and `comment` commands
- * (`src/page/act.ts`), which click Instagram's own control on a page that proves it shows the
- * target and wait for Instagram's answer. Never a request of the applet's own.
- *
- * One write runs at a time, in tap order. A like, save or follow shows at once through an
- * overlay and settles when its write ends: a failed one rolls back and says so, one Instagram
- * confirmed or that already held keeps it, and one whose answer did not come keeps it too, since
- * the click ran. A second tap on a write that has not started yet replaces it.
- *
- * Writes fail closed: a page that does not prove the target (not found, several matches, no single
- * control, a dialog open) clicks nothing and the write fails. With `instagram.dryRun` set to `1` in
- * the applet's storage, every write runs as a dry run: the page module reports what it would click
- * and clicks nothing.
- */
-import { elapsed, measuring, startWrite, type WriteClock } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Store } from "hacklet/sdk/data";
-import type { Mutation } from "../shared/feeds.ts";
+import type { Router } from "hacklet/sdk/router";
+import type { Mutation, SessionValue } from "../shared/feeds.ts";
 import type { ActReport, RevealReport } from "../page/act.ts";
 import type { SendReport } from "../adapter/pages.ts";
+import { ORIGIN } from "../model.ts";
+import { owner, epoch } from "./account.ts";
+import { elapsed, measuring, metric, startWrite, type WriteClock } from "./metrics.ts";
+import { pageQueue } from "./page-queue.ts";
 
 export type WriteAction = "like" | "save" | "follow";
-/** `dry-run`: the page found the one control it would use and clicked or typed nothing. */
-export type Outcome = "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
-
-/** A write as the overlay shows it, per action and target (a shortcode, or a username in lower case). */
+type Toggle = WriteAction | "comment.like" | "story.like";
+type Kind = Toggle | "comment" | "send" | "story.reply";
+export type Outcome = "superseded" | "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
 export interface Shown {
   on: boolean;
-  /** `dry`: a dry run found the control and clicked nothing; the record's state shows. */
-  phase: "pending" | "done" | "failed" | "dry" | "unknown";
-  at: number;
+  phase: "pending" | "done" | "unknown";
+  requested?: boolean;
 }
-
 export interface WriteInput {
-  clock?: WriteClock;
-  /** Restrict the control to this reel, including an author follow. */
-  reel?: string;
-  action: WriteAction;
-  /** A post's shortcode, or a username for a follow. */
+  action: Toggle;
   target: string;
-  /** Instagram's media or user id, when a response named it; it matches the answer exactly. */
   id?: string | null;
   on: boolean;
-  /** The context whose page shows the target. */
   context: string;
+  reel?: string;
+  post?: string;
+  storyUrl?: string;
+  prepare?: (clock: WriteClock, remaining: number) => Promise<"here" | "individual" | "busy" | false>;
 }
-
-export interface Actions {
-  /** Changes whenever the overlay does. */
-  version: Store<number>;
-  /** The overlay's entry for a target, or undefined. */
-  shown(action: WriteAction, target: string): Shown | undefined;
-  write(input: WriteInput): Promise<Outcome>;
-  /** Posts a comment on the post `code`, which the context's page must show. */
-  comment(input: { code: string; text: string; id?: string | null; context: string }): Promise<Outcome>;
-  /** Sends a direct message in the chat `thread`, which the context's page must show. */
-  send(input: { thread: string; text: string; context: string }): Promise<{ outcome: Outcome; message?: string }>;
-  /** The context a write runs in, or null: the shell keeps it running meanwhile. */
-  running: Store<string | null>;
-  review: Store<{ label: string; checked: () => Promise<void> } | null>;
-  clear(): void;
-}
-
-/** The click, Unfollow's confirm and Instagram's answer, with room for the bridge. */
-const ACT_DEADLINE_MS = 18_000;
-const COMMENT_DEADLINE_MS = 18_000;
-const SEND_DEADLINE_MS = 18_000;
-/** How many scrolls `reveal` may take toward a post the site took off its page. */
-const REVEAL_TRIES = 8;
-/** How long a settled write's overlay stays over records that may still be older copies. */
-const KEEP_MS = 120_000;
-
-const isReport = (value: unknown): value is ActReport =>
-  value !== null && typeof value === "object" && typeof (value as ActReport).status === "string";
-
-const isSendReport = (value: unknown): value is SendReport =>
-  value !== null && typeof value === "object" && typeof (value as SendReport).status === "string" && "thread" in (value as object);
-
-function dryRunAll(): boolean {
-  try { return localStorage.getItem("instagram.dryRun") === "1"; } catch { return false; }
-}
-
-interface Job {
-  clock?: WriteClock;
-  changedAt: number;
-  submission?: string;
+type Decision = Omit<WriteInput, "action"> & { action: Kind; text?: string };
+type Job = {
+  input: Decision; key: string; account: string; epoch: number; started: number; clock: WriteClock;
+  locked?: boolean; code: string; dry: boolean; submission?: string; message?: string; requested?: boolean;
+};
+export interface Review {
   key: string;
-  account: string;
-  epoch: number;
-  run: () => Promise<Outcome>;
-  started: boolean;
-  done: (outcome: Outcome) => void;
+  label: string;
   context: string;
-  /** A like, save or follow, which a later tap may still change. */
-  input?: WriteInput;
+  url: string;
+  checked?: () => Promise<void>;
 }
+interface Notice {
+  text: string;
+  context: string;
+  action?: "Retry" | "Check" | "Reload" | "View website";
+  retry?: () => void;
+}
+export type Actions = ReturnType<typeof createActions>;
 
 function signal<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();
   return {
-    store: {
-      subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-      getSnapshot: () => value,
-    } satisfies Store<T>,
+    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    getSnapshot: () => value,
     set(next: T) {
-      if (Object.is(next, value)) return;
+      if (Object.is(value, next)) return;
       value = next;
       for (const listener of listeners) listener();
     },
-    get: () => value,
   };
 }
 
-export function createActions(hacklet: Hacklet, owner: () => string | null): Actions {
+function flag(key: string) {
+  try { return localStorage.getItem("instagram." + key) === "1"; } catch { return false; }
+}
+const current = (job: Job) => job.epoch === epoch && job.account === owner;
+const keyOf = (action: Kind, target: string) => action + ":" + (action === "follow" ? target.toLowerCase() : target);
+const verbs = {
+  like: ["like", "unlike"], save: ["save", "unsave"], follow: ["follow", "unfollow"],
+  "comment.like": ["like comment", "unlike comment"], "story.like": ["like story", "unlike story"],
+  comment: ["post comment"], send: ["send message"], "story.reply": ["reply to story"],
+};
+const verb = ({ action, on }: Decision) => verbs[action][on ? 0 : 1];
+
+function website({ action, target, post, reel, storyUrl }: Decision) {
+  if (storyUrl) return storyUrl;
+  const id = encodeURIComponent(post ?? target);
+  if (action === "follow") return ORIGIN + "/" + id + "/";
+  if (action === "send") return ORIGIN + "/direct/t/" + id + "/";
+  if (action === "comment" || action === "comment.like") return ORIGIN + "/p/" + id + "/comments/";
+  return ORIGIN + (reel ? "/reel/" : "/p/") + id + "/";
+}
+
+export function createActions(hacklet: Hacklet, router: Router, session: Store<{ status: string; value: SessionValue | null }>) {
+  const pages = pageQueue();
   const overlay = new Map<string, Shown>();
   const version = signal(0);
-  const review = signal<{ label: string; checked: () => Promise<void> } | null>(null);
-  const running = signal<string | null>(null);
-  const queue: Job[] = [];
-  let draining = false;
-  let epoch = 0;
-  const current = (job: Job) => job.epoch === epoch && job.account === owner();
-  const accountForStep = () => {
-    const job = queue[0];
-    if (!job || !current(job)) throw new Error("Account changed");
-    return job.account;
+  const unfollow = signal<WriteInput | null>(null);
+  const reviews = signal<Review[]>([]);
+  const notice = signal<Notice | null>(null);
+  const running = signal<ReadonlySet<string>>(new Set());
+  const jobs = new Map<string, Job>();
+  const bump = () => version.set(version.getSnapshot() + 1);
+  const updateRunning = () => running.set(new Set([...jobs.values()].map(job => job.input.context)));
+  const ready = (job: Job) => {
+    const s = session.getSnapshot();
+    const page = hacklet.context(job.input.context).state;
+    const route = router.status(job.input.context);
+    return current(job) && s.status === "ready" && !!s.value && s.value.user.toLowerCase() === job.account &&
+      page.bound && !page.loading && (job.input.storyUrl ? page.url === job.input.storyUrl : route.status === "ready" && !route.stale);
   };
-  const keyOf = (action: WriteAction, target: string) => `${action}:${action === "follow" ? target.toLowerCase() : target}`;
-  const bump = () => version.set(version.get() + 1);
 
-  /** The answer to the write just started in `context`, or `otherwise` when none came. */
-  async function confirmed(context: string, otherwise: Outcome): Promise<Outcome> {
-    try {
-      const result = await hacklet.context(context).invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: queue[0]?.submission }, { deadlineMs: 3000 });
-      const mutation = result.value?.mutation;
-      // The answer names no reader knew while the write waited: a new write answer shows here.
-      if (measuring() && !mutation && result.value?.roots?.length) hacklet.debug("act.roots", { count: result.value.roots.length });
-      if (mutation) return mutation.ok ? "ok" : "failed";
-    } catch { /* below */ }
-    return otherwise;
-  }
-
-  /**
-   * Brings post `code` back onto the context's page when the site took its article off: a few
-   * scrolls toward it (`reveal`). True when the article shows.
-   */
-  async function revealed(context: string, code: string): Promise<boolean> {
-    for (let tries = 0; tries < REVEAL_TRIES; tries++) {
-      let result;
-      try {
-        result = await hacklet.context(context).invoke<RevealReport>("reveal", { code }, { deadlineMs: 4000 });
-      } catch { return false; }
-      const value = result.value;
-      // A report: shown already, or the page cannot place the post.
-      if (value && typeof value === "object" && "status" in value) return value.status === "shown";
-      if (result.outcome === "observed") return true;
-      if (result.outcome === "failed" && result.code !== "DEADLINE") return false;
-    }
-    return false;
-  }
-
-  /** Runs one `act` or `comment` invoke and reads its outcome. */
-  async function invoke(command: "act" | "comment", context: string, args: Record<string, unknown>, deadlineMs: number, again = true): Promise<Outcome> {
-    const dryRun = dryRunAll();
-    let result;
-    try {
-      result = await hacklet.context(context).invoke<ActReport>(command, { ...args, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs });
-    } catch (error) {
-      if (measuring()) hacklet.debug("act.throw", { command, code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
-      return "unknown";
-    }
-    const value = result.value;
-    const clock = queue[0]?.clock;
-    if (clock) clock.code = isReport(value) ? value.status : result.code ?? result.outcome;
-    if (result.outcome === "observed") {
-      if (isReport(value)) {
-        if (measuring()) hacklet.debug("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: value.dryRun });
-        if (value.status === "satisfied") return "satisfied";
-        if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
-        // A post the site took off its page: scroll it back, then try once more.
-        if (!args.reel && value.status === "not-found" && again && command === "act" && typeof args.code === "string" && await revealed(context, args.code)) {
-          return invoke(command, context, args, deadlineMs, false);
-        }
-        // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
-        return "failed";
-      }
-      // The clicks ran and the answer came: read it back. One that cannot be read stays unknown.
-      return confirmed(context, "unknown");
-    }
-    // Refused before any click, or cancelled by a navigation: nothing was written.
-    if (result.outcome === "failed" || result.outcome === "cancelled") return "failed";
-    // After a timeout the dialog may now belong to another target. Never click again.
-    return confirmed(context, "unknown");
-  }
-
-  async function drain() {
-    if (draining) return;
-    draining = true;
-    try {
-      while (queue.length) {
-        const job = queue[0]!;
-        while (job.input && !job.input.reel && current(job) && performance.now() - job.changedAt < 200) {
-          await new Promise(resolve => setTimeout(resolve, Math.ceil(200 - (performance.now() - job.changedAt))));
-        }
-        job.started = true;
-        if (job.clock) job.clock.held = elapsed(job.changedAt);
-        running.set(job.context);
-        let outcome: Outcome;
-        try {
-          if (!current(job)) outcome = "failed";
-          else if (dryRunAll()) outcome = await job.run();
-          else {
-            const result = await hacklet.actions.perform(job.account, job.key, job.input?.on ?? true,
-              () => current(job), submission => {
-                job.submission = submission;
-                return job.run();
-              }, answer => answer === "unknown" ? "unknown" : answer === "ok" || answer === "satisfied" ? "confirm" : "reject");
-            outcome = result.value ?? (result.state === "reject" ? "failed" : "unknown");
-            const checked = result.checked;
-            if (current(job) && checked) {
-              const item = { label: job.key.split(":")[0]!, checked: async () => {
-                if (!current(job) || review.get() !== item) return;
-                await checked();
-                if (!current(job) || review.get() !== item) return;
-                review.set(null);
-                if (overlay.get(job.key)?.phase === "unknown") { overlay.delete(job.key); bump(); }
-                hacklet.context(job.context).resync();
-              } };
-              review.set(item);
-            }
-          }
-        } catch { outcome = "unknown"; }
-        if (!current(job)) outcome = "unknown";
-        queue.shift();
-        if (measuring() && (outcome === "failed" || outcome === "unknown")) hacklet.debug("act.write", { key: job.key.split(":")[0], outcome });
-        job.clock?.finish(outcome);
-        job.done(outcome);
-      }
-    } finally {
-      draining = false;
-      running.set(null);
-    }
-  }
-
-  function enqueue(key: string, context: string, run: () => Promise<Outcome>, input?: WriteInput): Promise<Outcome> {
-    return new Promise(resolve => {
-      const account = owner();
-      const clock = input?.clock ?? (measuring() ? startWrite(key.split(":")[0]!, context) : undefined);
-      if (!account || queue.length >= 64) {
-        if (clock) clock.code = account ? "FULL" : "NO_OWNER";
-        clock?.finish("failed");
-        return resolve("failed");
-      }
-      queue.push({ key, context, account, clock, epoch, changedAt: performance.now(), run, started: false, done: resolve, input });
-      void drain();
+  /** A missing session during a reload does not change the owner of a queued tap. */
+  function waitReady(job: Job, end: number) {
+    if (ready(job)) return Promise.resolve(true);
+    return new Promise<boolean>(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        off.forEach(stop => stop());
+        resolve(ready(job));
+      };
+      const check = () => { if (!current(job) || ready(job)) finish(); };
+      const timer = setTimeout(finish, Math.max(0, end - performance.now()));
+      const off = [session.subscribe(check), router.subscribe(check), hacklet.context(job.input.context).subscribe(check)];
+      check();
     });
   }
 
-  return {
-    version: version.store,
-    running: running.store,
-    review: review.store,
-    shown(action, target) {
-      const entry = overlay.get(keyOf(action, target));
-      if (entry && entry.phase === "done" && Date.now() - entry.at > KEEP_MS) return undefined;
-      return entry;
-    },
-    write(input) {
-      const key = keyOf(input.action, input.target);
-      const startedIn = epoch;
-      overlay.set(key, { on: input.on, phase: "pending", at: Date.now() });
-      bump();
-      // A tap on a write that has not started yet replaces it.
-      const waiting = queue.find(job => job.key === key && !job.started);
-      if (waiting?.input) {
-        waiting.changedAt = performance.now();
-        if (measuring()) {
-          waiting.clock?.finish("superseded");
-          waiting.clock = input.clock ?? startWrite(input.action, input.context);
-        }
-        waiting.input.on = input.on;
-        return new Promise(resolve => {
-          const before = waiting.done;
-          waiting.done = outcome => { before(outcome); resolve(outcome); };
-        });
+  function review(job: Job, consume?: () => Promise<void>) {
+    const { key, input } = job;
+    const item: Review = { key, context: input.context, label: verb(input), url: website(input) };
+    if (consume) item.checked = async () => {
+      if (!current(job) || !reviews.getSnapshot().includes(item)) return;
+      await consume();
+      if (!current(job)) return;
+      reviews.set(reviews.getSnapshot().filter(entry => entry !== item));
+      if (overlay.get(key)?.phase === "unknown") { overlay.delete(key); bump(); }
+      hacklet.context(input.context).resync();
+    };
+    reviews.set([...reviews.getSnapshot().filter(entry => entry.key !== key), item]);
+  }
+
+  async function execute(job: Job): Promise<Outcome> {
+    const { input } = job;
+    const end = performance.now() + 15_000;
+    if (!current(job)) return "failed";
+    if (input.prepare) {
+      job.locked = true;
+      const place = await input.prepare(job.clock, end - performance.now());
+      if (!place || place === "busy") { job.code = place || "TARGET"; return "failed"; }
+      if (place === "individual") input.reel = undefined;
+    }
+    if (!await waitReady(job, end)) { job.code = "NOT_READY"; return "failed"; }
+    job.locked = true;
+    if (job.clock) job.clock.held = elapsed(job.started);
+    if (job.dry) {
+      const outcome = await dispatch(hacklet, job);
+      if (current(job) && measuring() && flag("forceUnknown") && outcome === "dry-run") {
+        job.code = "SIMULATED";
+        review(job, async () => {});
+        return "unknown";
       }
-      const args = (job: WriteInput) => job.action === "follow"
-        ? { action: "follow", user: job.target, on: job.on, id: job.id ?? undefined }
-        : { action: job.action, code: job.target, on: job.on, id: job.id ?? undefined };
-      const job: WriteInput = { ...input };
-      return enqueue(key, job.context, () => invoke("act", job.context, { ...args(job), reel: job.reel }, ACT_DEADLINE_MS), job).then(outcome => {
-        const now = overlay.get(key);
-        if (epoch === startedIn && now && now.on === job.on && !queue.some(entry => entry.key === key)) {
-          // A dry run changed nothing: the record's state shows again, with a notice.
-          overlay.set(key, { on: job.on, phase: outcome === "unknown" ? "unknown" : outcome === "failed" ? "failed" : outcome === "dry-run" ? "dry" : "done", at: Date.now() });
-          bump();
-        }
-        return outcome;
-      });
+      return outcome;
+    }
+    const result = await hacklet.actions.perform(job.account, job.key, input.on, () => current(job), async submission => {
+      if (!ready(job)) { job.code = "NOT_READY"; return "failed" as const; }
+      job.submission = submission;
+      return dispatch(hacklet, job);
+    }, answer => answer === "unknown" ? "unknown" : answer === "ok" || answer === "satisfied" ? "confirm" : "reject");
+    if (result.state === "unknown" && current(job)) {
+      // A receipt left by a previous visit describes that decision, not the new tap.
+      if (!job.submission) {
+        const old = await hacklet.actions.lookup(job.account, job.key).catch(() => []);
+        if (!current(job)) return "unknown";
+        const prior = old.find(item => item.state === "unknown" || item.state === "dispatching") ?? old[0];
+        if (prior) input.on = prior.desired;
+      }
+      review(job, result.checked);
+    }
+    return result.value ?? (result.state === "reject" ? "failed" : "unknown");
+  }
+
+  function feedback(job: Job, outcome: Outcome) {
+    const { input, code } = job;
+    const { context } = input;
+    if (outcome === "unknown") notice.set({ context, text: "Instagram didn't confirm.", action: "Check" });
+    else if (outcome === "dry-run") notice.set({ context, text: "Dry run. Nothing was sent." });
+    else if (outcome === "failed") {
+      if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, text: "Couldn't confirm your account.", action: "Reload" });
+      else if (code === "busy") notice.set({ context, text: "Instagram is asking something.", action: "View website" });
+      else if (!input.text) notice.set({ context, text: "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
+        if (current(job) && job.dry === flag("dryRun")) void submit({ ...input });
+      } });
+    }
+  }
+
+  async function submit(input: Decision): Promise<{ outcome: Outcome; message?: string }> {
+    const { context, target, action } = input;
+    const key = keyOf(action, target);
+    if (reviews.getSnapshot().some(entry => entry.key === key)) {
+      notice.set({ context, text: "Check the previous change first.", action: "Check" });
+      return { outcome: "unknown" };
+    }
+    const clock = startWrite(action, context);
+    const waiting = jobs.get(key);
+    if (waiting && !waiting.locked && !input.text && waiting.input.context === context && !input.prepare && !waiting.input.prepare) {
+      waiting.clock?.finish("superseded");
+      waiting.clock = clock;
+      waiting.started = performance.now();
+      waiting.input.on = input.on;
+      overlay.set(key, { on: input.on, phase: "pending" });
+      bump();
+      return { outcome: "superseded" };
+    }
+    if (!owner || jobs.size >= 64 || waiting) {
+      if (clock) clock.code = !owner ? "NO_OWNER" : jobs.has(key) ? "PENDING" : "FULL";
+      clock?.finish("failed");
+      notice.set(!owner ? { context, text: "Couldn't confirm your account.", action: "Reload" } : { context, text: "Wait for the previous change." });
+      return { outcome: "failed" };
+    }
+    const job: Job = { input, key, account: owner, epoch, clock, started: performance.now(), code: "", dry: flag("dryRun") };
+    jobs.set(key, job);
+    updateRunning();
+    const previous = overlay.get(key);
+    if (!input.text) { overlay.set(key, { on: input.on, phase: "pending" }); bump(); }
+    const outcome = await pages.schedule(context, true, async () => {
+      try { return await execute(job); }
+      catch {
+        if (!job.submission) return "failed";
+        if (current(job)) review(job);
+        return "unknown";
+      }
+    }, "failed" as Outcome);
+    if (job.clock && job.code) job.clock.code = job.code;
+    job.clock?.finish(current(job) ? outcome : "retired");
+    if (!current(job)) return { outcome: "unknown" };
+    jobs.delete(key);
+    updateRunning();
+    if (!input.text) {
+      overlay.delete(key);
+      if (outcome === "failed" || outcome === "dry-run") {
+        if (previous) overlay.set(key, previous);
+      } else overlay.set(key, { on: input.on, phase: outcome === "unknown" ? "unknown" : "done", requested: job.requested });
+      if (overlay.size > 500) for (const [id, item] of overlay) if (item.phase === "done") { overlay.delete(id); break; }
+      bump();
+    }
+    feedback(job, outcome);
+    return { outcome, message: job.message };
+  }
+
+  return {
+    version, running, reviews, notice, unfollow,
+    shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
+    move<T>(context: string, run: () => Promise<T>, cancelled: T) {
+      return pages.schedule(context, false, run, cancelled);
     },
-    comment(input) {
-      const args = { code: input.code, text: input.text, id: input.id ?? undefined };
-      return enqueue(`comment:${input.code}`, input.context, () => invoke("comment", input.context, args, COMMENT_DEADLINE_MS));
+    async write(input: WriteInput) { return (await submit({ ...input })).outcome; },
+    async comment(input: { code: string; text: string; id?: string | null; context: string }) {
+      return (await submit({ ...input, action: "comment", target: input.code, on: true })).outcome;
     },
-    async send(input) {
-      let message: string | undefined;
-      const outcome = await enqueue(`send:${input.thread}`, input.context, async () => {
-        const dryRun = dryRunAll();
-        let result;
-        try {
-          result = await hacklet.context(input.context).invoke<SendReport>("sendMessage", { thread: input.thread, text: input.text, dryRun, receipt: queue[0]?.submission, write: queue[0]?.submission, account: accountForStep() }, { deadlineMs: SEND_DEADLINE_MS });
-        } catch (error) {
-          if (measuring()) hacklet.debug("send.throw", { code: (error as { code?: string } | null)?.code ?? "UNKNOWN" });
-          return "unknown";
-        }
-        const value = result.value;
-        const clock = queue[0]?.clock;
-        if (clock) clock.code = isSendReport(value) ? value.status : result.code ?? result.outcome;
-        let outcome: Outcome;
-        if (result.outcome === "observed" && isSendReport(value)) {
-          if (measuring()) hacklet.debug("send.report", { status: value.status, accountMatch: value.accountMatch, controls: value.controls, dryRun: value.dryRun });
-          outcome = value.status === "would-send" ? (value.dryRun ? "dry-run" : "failed") : "failed";
-        } else if (result.outcome === "observed") outcome = "ok";
-        else if (result.outcome === "failed" || result.outcome === "cancelled") outcome = "failed";
-        else outcome = "unknown";
-        if (outcome === "failed") {
-          if (isSendReport(value)) message = value.reason ?? "Check the open chat and message box.";
-          else message = result.message || "Instagram couldn't verify the chat or account.";
-        }
-        return outcome;
-      });
-      return { outcome, ...(message ? { message } : {}) };
+    send(input: { thread: string; text: string; context: string }) {
+      return submit({ ...input, action: "send", target: input.thread, on: true });
+    },
+    reply(input: { target: string; text: string; context: string; storyUrl: string; prepare: WriteInput["prepare"] }) {
+      return submit({ ...input, action: "story.reply", on: true });
     },
     clear() {
-      epoch++;
-      review.set(null);
-      for (const job of queue.splice(draining ? 1 : 0)) { job.clock?.finish("failed"); job.done("failed"); }
+      pages.clear();
+      jobs.clear();
       overlay.clear();
+      notice.set(null);
+      reviews.set([]);
+      unfollow.set(null);
+      updateRunning();
       bump();
     },
   };
+}
+
+/** Only a pre-click refusal may lead to a second lookup. Never repeat an uncertain click. */
+async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outcome> {
+  if (!current(job)) return "failed";
+  const { input, submission, dry } = job;
+  const { context, action, target, id, on, reel, text } = input;
+  const page = hacklet.context(context);
+  const command = action === "send" ? "sendMessage" : action === "comment.like" ? "comments.like"
+    : action === "story.like" ? "storyLike" : action === "story.reply" ? "storyReply" : action === "comment" ? "comment" : "act";
+  const args = {
+    account: job.account, receipt: submission, write: submission, dryRun: dry, action, on, text, reel,
+    ...(action === "follow" ? { user: target, id } : action === "send" ? { thread: target }
+      : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
+  };
+  type Report = ActReport | SendReport | { status: string };
+  const result = await page.invoke<Report>(command, args, { deadlineMs: action === "comment.like" ? 1600 : 18_000 });
+  const value = result.value;
+  job.code = value?.status ?? result.code ?? result.outcome;
+  if (!current(job)) return "unknown";
+  if (result.noop) return "satisfied";
+  if (value?.status) {
+    if ("controls" in value && measuring()) {
+      if ("thread" in value) metric("send.report", { status: value.status, accountMatch: value.accountMatch, controls: value.controls, dryRun: dry });
+      else metric("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: dry });
+    }
+    if (value.status === "satisfied") return "satisfied";
+    if (dry && (value.status === "would-click" || value.status === "would-send")) return "dry-run";
+    if ("thread" in value) job.message = value.reason;
+    if (value.status === "not-found" && command === "act" && action !== "follow" && !reel && reveal) {
+      for (let i = 0; i < 8 && current(job); i++) {
+        const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: 4000 });
+        if (step.value?.status === "shown" || (!step.value && step.outcome === "observed")) return dispatch(hacklet, job, false);
+        if (step.value || step.code !== "DEADLINE") break;
+      }
+    }
+    return "failed";
+  }
+  if (dry) return "failed";
+  if (result.code === "INVALID_STEPS" && result.message?.includes("cannot verify this command")) job.code = "ACCOUNT";
+  if ((result.outcome === "failed" || result.outcome === "cancelled") && !result.completedSteps && !result.partial) return "failed";
+  if (action === "send") return result.outcome === "observed" ? "ok" : "unknown";
+  if (action === "comment.like") {
+    const read = await page.invoke<{ answer: boolean | null }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 350 });
+    return read.value?.answer === true ? "ok" : read.value?.answer === false ? "failed" : "unknown";
+  }
+  if (action === "story.reply") {
+    const read = await page.invoke<{ outcome: string }>("storyReplyResult", {}, { deadlineMs: 2000 });
+    return read.value?.outcome === "sent" ? "ok" : read.value?.outcome === "refused" ? "failed" : "unknown";
+  }
+  const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: 3000 });
+  const answer = read.value?.mutation;
+  if (!answer && read.value?.roots?.length) metric("act.roots", { count: read.value.roots.length });
+  job.requested = answer?.requested;
+  return answer ? answer.ok ? "ok" : "failed" : "unknown";
 }

@@ -13,12 +13,10 @@ export function FollowButton({ user, id, label, context }: { user: string; id?: 
   const follow = useWrite("follow", profileKey(user), id, FOLLOWING.test(label), context);
   if (label === "Message" || label === "Remove") return null;
   return <>
-    <button type="button" className={follow.shown ? "small secondary" : "small primary"} aria-pressed={follow.shown}
+    <button type="button" className={follow.shown ? "small secondary" : "small primary"} data-unconfirmed={follow.uncertain || undefined} aria-pressed={follow.shown}
       onClick={event => { event.stopPropagation(); follow.toggle(); }}>
-      {follow.busy || follow.shown !== FOLLOWING.test(label) ? (follow.shown ? "Following" : "Follow") : label}
+      {follow.busy || follow.shown !== FOLLOWING.test(label) ? (follow.shown ? follow.requested ? "Requested" : "Following" : "Follow") : label}
     </button>
-    {follow.failed && <span className="sr-only" role="alert">That didn't go through on Instagram.</span>}
-    {follow.dry && <span className="sr-only" role="status">Dry run: nothing was clicked.</span>}
   </>;
 }
 

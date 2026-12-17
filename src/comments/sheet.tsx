@@ -9,13 +9,13 @@
  * posts through the data layer's one-at-a-time writes and shows at once as "Posting…", then as
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useHacklet, useRouterActions } from "hacklet/sdk/react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useHacklet } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
-import { epoch, scoped, owner } from "../data/account.ts";
-import { startWrite, measuring } from "../data/metrics.ts";
+import { epoch, owner } from "../data/account.ts";
+import { measuring } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
 import { useData, useDraft, useFeed } from "../ui/data.ts";
@@ -69,20 +69,9 @@ interface Pending {
   id: string;
   text: string;
   typed: string;
+  before: Set<string>;
   phase: "posting" | "posted" | "failed" | "unsure";
 }
-
-// Comment likes, by comment id, for the session: shown at once, kept once the page took them.
-type LikePhase = "pending" | "done" | "unsure";
-const likes = new Map<string, { on: boolean; phase: LikePhase }>();
-scoped(() => likes.clear());
-const likeListeners = new Set<() => void>();
-const putLike = (id: string, entry: { on: boolean; phase: LikePhase } | null) => {
-  if (entry) likes.set(id, entry);
-  else likes.delete(id);
-  for (const listener of likeListeners) listener();
-};
-const subscribeLikes = (listener: () => void) => { likeListeners.add(listener); return () => { likeListeners.delete(listener); }; };
 
 /** The keyboard's height over the layout viewport, from `visualViewport`; 0 without one. */
 function useKeyboardInset(on: boolean) {
@@ -102,7 +91,6 @@ function useKeyboardInset(on: boolean) {
 export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "theme", prepare, mediaId, count, onPosted, onProfile }: CommentsSheetProps) {
   const { actions, known } = useData();
   const hacklet = useHacklet();
-  const router = useRouterActions();
   const comments = useFeed<CommentView>(FEEDS.comments, code, context);
   const answered = useFeed<never, number>(FEEDS.commentCount, code, context).value;
   // Comments confirmed here since Instagram last gave a count: its next count holds them.
@@ -146,21 +134,24 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   }, [open, place]);
 
   // Posted comments leave the pending rows once the list shows them.
-  const shownTexts = useMemo(() => new Set(comments.items.map(textOf)), [comments.items]);
   useEffect(() => {
-    setPending(rows => {
-      const left = rows.filter(row => !((row.phase === "posted" || row.phase === "unsure") && shownTexts.has(flat(row.text))));
-      return left.length === rows.length ? rows : left;
+    const used = new Set<string>();
+    const left = pending.filter(row => {
+      if (row.phase !== "posted" && row.phase !== "unsure") return true;
+      const match = comments.items.find(item => !row.before.has(item.id) && !used.has(item.id) &&
+        item.user.toLowerCase() === owner && textOf(item) === flat(row.text));
+      if (!match) return true;
+      used.add(match.id);
+      return false;
     });
-  }, [shownTexts]);
+    if (left.length !== pending.length) setPending(left);
+  }, [comments.items, pending]);
 
-  const post = useCallback((value: string, typed: string, id = `p${Date.now()}`) => {
+  const post = useCallback((value: string, typed: string, id = "p" + Date.now()) => {
     const turn = epoch;
-    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, typed, phase: "posting" }]);
-    const run = async () => {
-      if (!owner || (prepare && !await prepare()) || turn !== epoch) return "failed" as const;
-      return actions.comment({ code, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
-    };
+    const before = new Set(comments.items.map(item => item.id));
+    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, typed, phase: "posting", before }]);
+    const run = () => actions.comment({ code, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
     void run().then(outcome => {
       if (turn !== epoch) return;
       const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
@@ -168,10 +159,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
       if (phase === "posted") draft.clear(typed);
       if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
       if (measuring() && outcome === "dry-run") hacklet.debug("comments.dry", {});
-      // Instagram lists a new comment once the comments load again.
-      if (phase === "posted" || phase === "unsure") router.reload(context);
     });
-  }, [actions, code, context, mediaId, known, prepare, hacklet, router, onPosted, draft]);
+  }, [actions, code, context, mediaId, known, comments.items, hacklet, onPosted, draft]);
 
   const submit = () => {
     const value = text.trim();
@@ -187,35 +176,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   }, []);
 
   const like = useCallback((comment: CommentView, on: boolean) => {
-    const turn = epoch;
-    const clock = startWrite("comment.like", context);
-    putLike(comment.id, { on, phase: "pending" });
-    // Confirmed by Instagram's answer. Without one, a heart the page turned keeps showing as
-    // asked but unconfirmed; a refusal, or no click, rolls back. Never clicked twice.
-    const run = async (): Promise<"done" | "unsure" | "failed"> => {
-      if (!owner || (prepare && !await prepare()) || turn !== epoch) return "failed";
-      let result;
-      try {
-        result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on, account: owner }, { deadlineMs: 10_000 });
-      } catch { return "failed"; }
-      if (turn !== epoch) return "unsure";
-      const value = result.value as { satisfied?: boolean; ok?: boolean } | undefined;
-      if (value?.satisfied) return "done";
-      if (value?.ok === false) return "failed";
-      try {
-        const read = await hacklet.context(context).invoke<{ answer: boolean | null; shown: boolean | null }>("comments.likeResult", { id: comment.id, on }, { deadlineMs: 3000 });
-        if (read.value?.answer === true) return "done";
-        if (read.value?.answer === false) return "failed";
-        return read.value?.shown === on ? "unsure" : "failed";
-      } catch { return "unsure"; }
-    };
-    void run().then(outcome => {
-      clock?.finish(outcome);
-      if (turn !== epoch || likes.get(comment.id)?.on !== on) return;
-      if (measuring() && outcome === "unsure") hacklet.debug("comments.like", { outcome });
-      putLike(comment.id, outcome === "failed" ? null : { on, phase: outcome });
-    });
-  }, [code, context, prepare, hacklet]);
+    void actions.write({ action: "comment.like", target: comment.id, post: code, on, context });
+  }, [actions, code, context]);
 
   const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
@@ -234,7 +196,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
           draft.edit(next.slice(prefix.length));
         }}
         onFocus={() => { setFocused(true); setExpanded(true); }} onBlur={() => setFocused(false)} />
-      <button type="submit" className="cm-post" disabled={!draft.text.trim() || submitted === draft.text}>Post</button>
+      <button type="submit" className="cm-post" onPointerDown={event => event.preventDefault()} disabled={!draft.text.trim() || submitted === draft.text}>Post</button>
     </div>
   </form>;
 
@@ -261,9 +223,9 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   onProfile?: (user: string) => void;
 }) {
   const open = useOpenUrl();
-  const { known } = useData();
-  const read = useCallback(() => likes.get(comment.id), [comment.id]);
-  const entry = useSyncExternalStore(subscribeLikes, read, read);
+  const { known, actions } = useData();
+  const read = useCallback(() => actions.shown("comment.like", comment.id), [actions, comment.id]);
+  const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const liked = entry ? entry.on : comment.liked;
   const base = /^\d+$/.test((comment.likes ?? "").replace(/[^\d]/g, "")) ? Number((comment.likes ?? "").replace(/[^\d]/g, "")) : null;
   const shownCount = base === null ? (liked && !comment.liked ? 1 : null) : Math.max(0, base + (liked === comment.liked ? 0 : liked ? 1 : -1));
@@ -280,7 +242,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
         {comment.replies && <span>{comment.replies}</span>}
       </p>
     </div>
-    <button type="button" className={liked ? "cm-like on" : "cm-like"} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
+    <button type="button" className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
       onClick={() => onLike(comment, !liked)}>
       <Icon name="heart" filled={liked} />
       {shownCount ? <span>{shownCount.toLocaleString("en-US")}</span> : null}

@@ -111,7 +111,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     settle(heights().lowY, () => {
       if (!started) return;
       const id = label === "Comments" ? "comments" : label === "Share" ? "share" : label === "Reel options" ? "options"
-        : className === "rl-sheet" ? "unfollow" : "playlist";
+        : className === "review-sheet" ? "review" : className === "rl-sheet" ? "unfollow" : "playlist";
       metric("sheet", { id, ms: elapsed(started) });
     });
     panel.current?.focus({ preventScroll: true });

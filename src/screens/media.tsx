@@ -211,10 +211,9 @@ export function MediaScreen() {
     <div className="viewer-chrome">
       <button type="button" className="viewer-close" aria-label="Close" onClick={close}><Icon name="close" /></button>
       {slides.length > 1 && <span className="slide-count">{index + 1}/{slides.length}</span>}
-      {post && <button type="button" className={`viewer-like${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} aria-pressed={like.shown}
+      {post && <button type="button" className={`viewer-like${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown}
         aria-label={like.shown ? "Unlike" : "Like"} disabled={like.busy} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>}
-      {post?.audio && !like.failed && <SongRow audio={post.audio} tone="dark" className="viewer-song" />}
-      {like.failed && <p className="viewer-error" role="alert">Instagram did not take that. Try again on the post.</p>}
+      {post?.audio && <SongRow audio={post.audio} tone="dark" className="viewer-song" />}
     </div>
   </div>;
 }

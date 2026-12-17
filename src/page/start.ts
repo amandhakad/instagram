@@ -197,6 +197,10 @@ export function startPage(page: PageRuntime) {
   };
   const write = (found: { action: Mutation["action"]; on: boolean; id: string | null }, response: NetResponse, json: unknown) => {
     const record: Mutation = { ...found, ok: writeOk(response.status, json), status: response.status, at: Date.now() };
+    if (found.action === "follow" && found.on) {
+      const requested = (value: unknown) => (value as { friendship_status?: { outgoing_request?: boolean } } | null)?.friendship_status?.outgoing_request === true;
+      if (requested(json) || Object.values(graphqlRoots(json)).some(requested)) record.requested = true;
+    }
     answer(record);
     handle(FEEDS.mutations).publish([{ key: `${record.at}-${Math.random().toString(36).slice(2, 7)}`, value: record }], { replace: false });
   };

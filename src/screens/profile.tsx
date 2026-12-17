@@ -6,7 +6,7 @@ import { FEEDS, profileKey } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { invoking, useWrite } from "../components/post";
-import { Avatar, Icon, InlineError, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
+import { Avatar, Icon, ModeTabs, Notice, OpenOnWebsite, PageScroller, RichText, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
 import { useData, useFeed } from "../ui/data";
 import { tap } from "../ui/press";
 import { signedIn, useRefresh, useScreenPage } from "../screen";
@@ -112,11 +112,9 @@ function Follow({ profile, label, context, actionable }: { profile: ProfileHeade
   const follow = useWrite("follow", profileKey(profile.user), profile.id, FOLLOWING.test(label), context);
   const changed = follow.shown !== FOLLOWING.test(label);
   return <>
-    <button type="button" className={follow.shown ? "secondary" : "primary"} aria-pressed={follow.shown} disabled={!actionable} onClick={follow.toggle}>
-      {changed ? (follow.shown ? "Following" : "Follow") : label}
+    <button type="button" className={follow.shown ? "secondary" : "primary"} data-unconfirmed={follow.uncertain || undefined} aria-pressed={follow.shown} disabled={!actionable} onClick={follow.toggle}>
+      {changed ? (follow.shown ? follow.requested ? "Requested" : "Following" : "Follow") : label}
     </button>
-    {follow.failed && <InlineError>That didn't go through on Instagram.</InlineError>}
-    {follow.dry && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
   </>;
 }
 

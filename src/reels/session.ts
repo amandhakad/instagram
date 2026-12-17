@@ -8,10 +8,10 @@
  * overlay, a host opens its overlay, or steps back when the person just closed one.
  */
 import { epoch as accountEpoch, scoped } from "../data/account.ts";
-import { measuring, startWrite, type WriteClock } from "../data/metrics.ts";
+import { measuring, type WriteClock } from "../data/metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { AppData } from "../data/index.ts";
-import type { Outcome, WriteInput } from "../data/actions.ts";
+import type { WriteInput } from "../data/actions.ts";
 import type { Router } from "hacklet/sdk/router";
 import type { RouteStatus } from "hacklet/sdk/react";
 import { ORIGIN, postRef } from "../model.ts";
@@ -74,11 +74,6 @@ export const placeKey = (params: PagerParams) =>
   `${params.context}:${params.source}:${params.key ?? ""}${params.source === "code" ? `:${params.code ?? ""}` : ""}`;
 export const placeOf = (params: PagerParams) => places.get(placeKey(params)) ?? null;
 export const setPlace = (params: PagerParams, code: string) => remember(places, placeKey(params), code, 20);
-
-/** Writes Instagram took, by `action:target`: the reels feed keeps the copy it first had. */
-const taken = new Map<string, boolean>();
-export const takenOf = (action: string, target: string) => taken.get(`${action}:${target.toLowerCase()}`);
-export const setTaken = (action: string, target: string, on: boolean) => remember(taken, `${action}:${target.toLowerCase()}`, on, 500);
 
 /** Comments Instagram confirmed in this session, by reel code: the pager adds them to its count. */
 const commentsAdded = new Map<string, number>();
@@ -213,26 +208,22 @@ function waitFor(context: string, test: (status: RouteStatus) => boolean, ms: nu
   });
 }
 
-/** One move of a hidden page at a time: a like and the next reels never pull it two ways. */
-let queue: Promise<unknown> = Promise.resolve();
+let alignment: { context: string; code: string; generation: number; at: number } | null = null;
 scoped(() => {
+  alignment = null;
   places.clear();
-  taken.clear();
   commentsAdded.clear();
   audios.clear();
   opened = leaving = resume = notice = null;
-  queue = Promise.resolve();
 });
 
-function serial<T>(run: () => Promise<T>, cancelled: T): Promise<T> {
+function serial<T>(context: string, run: () => Promise<T>, cancelled: T): Promise<T> {
   const turn = accountEpoch;
-  const next = queue.then(async () => {
+  return binding().data.actions.move(context, async () => {
     if (turn !== accountEpoch) return cancelled;
     const result = await run();
     return turn === accountEpoch ? result : cancelled;
-  });
-  queue = next.catch(() => undefined);
-  return next;
+  }, cancelled);
 }
 
 /** Takes the context's page to `url` and waits until it is ready. */
@@ -258,11 +249,14 @@ async function go(context: string, url: string, here: (path: string) => boolean,
 /** Follow one settled swipe. A later write always proves its control afresh. */
 export function alignPlayer(context: string, code: string, advance: number) {
   let cancelled = false;
-  void serial(async () => {
+  void serial(context, async () => {
     const { hacklet, router } = binding();
     if (cancelled || !isReelsTabPath(pathOf(router.status(context).url))) return;
     const result = await hacklet.context(context).invoke<{ status: string }>("reels.go",
       { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
+    if (!cancelled && (result.value?.status === "aligned" || result.value?.status === "satisfied")) {
+      alignment = { context, code, generation: hacklet.context(context).state.generation, at: performance.now() };
+    }
     if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance });
   }, undefined).catch(() => undefined);
   return () => { cancelled = true; };
@@ -271,58 +265,45 @@ export function alignPlayer(context: string, code: string, advance: number) {
 const individualReel = (path: string, code: string) =>
   !isReelsTabPath(path) && postRef(path)?.code === code;
 
-/** Keep paging out of the way until the journal settles the one attempted write. */
-export function writeOnReel(input: WriteInput & { code: string }): Promise<Outcome> {
+/** Prepare inside the context queue. Alignment never grants permission to click. */
+export function writeOnReel(input: WriteInput & { code: string }) {
   const { hacklet, router, data } = binding();
   const { context, code, action, on, target } = input;
-  const clock = startWrite(action, context);
-  let queued = false;
-  const epoch = data.epoch.getSnapshot();
-  const owner = data.session.getSnapshot().value;
   const pager = [...router.state.overlay].reverse().find(item => item.id === "reels");
-  const current = () => data.epoch.getSnapshot() === epoch && router.state.active === context &&
+  const turn = accountEpoch;
+  const current = () => turn === accountEpoch && router.state.active === context &&
     router.state.overlay.some(item => item.key === pager?.key);
-  return serial(async (): Promise<Outcome> => {
-    if (!owner || !current()) return "failed";
+  return data.actions.write({ ...input, reel: code, prepare: async (clock, remaining) => {
+    if (!current()) return false;
     const started = performance.now();
-    const result = await hacklet.context(context).invoke<{ status: string }>("reels.go", {
+    const page = hacklet.context(context);
+    const aligned = alignment?.context === context && alignment.code === code && alignment.generation === page.state.generation &&
+      performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && action === "like";
+    const result = aligned ? null : await page.invoke<{ status: string }>("reels.go", {
       reel: code, code, action, on, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
-    if (!current()) return "failed";
-    const status = result.value?.status;
-    if (clock) clock.code = status ?? result.code ?? result.outcome;
-    const here = result.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    if (measuring()) hacklet.debug("reels.target", { status: status ?? result.outcome, here, ms: Math.round(performance.now() - started) });
-    if (status === "busy" || status === "ambiguous" || status === "bad-args") return "failed";
-    const end = Date.now() + 15_000;
-    if (!here && !await go(context, ORIGIN + "/reel/" + code + "/",
-      path => individualReel(path, code), 15_000, clock)) return "failed";
-    // The route can become ready before the primary session watch rebinds.
-    if (current() && data.session.getSnapshot().status !== "ready") {
-      await new Promise<void>(resolve => {
-        const finish = () => { off(); clearTimeout(timer); resolve(); };
-        const timer = setTimeout(finish, Math.max(0, end - Date.now()));
-        const off = data.session.subscribe(() => {
-          if (!current() || data.session.getSnapshot().status === "ready") finish();
-        });
-      });
-    }
-    const live = data.session.getSnapshot();
-    if (!current() || live.status !== "ready" || !live.value || live.value.user !== owner.user) return "failed";
-    queued = true;
-    return data.actions.write({ ...input, clock, reel: here ? code : undefined });
-  }, "failed").finally(() => { if (!queued) clock?.finish("failed"); });
+    if (!current()) return false;
+    const status = aligned ? "recent" : result?.value?.status;
+    const here = aligned || result?.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, ms: Math.round(performance.now() - started) });
+    if (here) return "here";
+    if (status === "busy") return "busy";
+    if (status === "ambiguous" || status === "bad-args") return false;
+    const ok = await go(context, ORIGIN + "/reel/" + code + "/", path => individualReel(path, code),
+      Math.max(0, remaining - (performance.now() - started)), clock);
+    return ok && current() ? "individual" : false;
+  } });
 }
 
 /** Open the individual permalink for website actions and media recovery. */
 export function ensureReel(context: string, code: string): Promise<boolean> {
-  return serial(() => go(context, `${ORIGIN}/reel/${code}/`, path => individualReel(path, code)), false);
+  return serial(context, () => go(context, `${ORIGIN}/reel/${code}/`, path => individualReel(path, code)), false);
 }
 
 /** The page shows post `code`'s comments, where Instagram lists them and takes a comment or a like. */
 export function ensureComments(context: string, code: string): Promise<boolean> {
   const here = new RegExp(`^/(?:[A-Za-z0-9._]{1,30}/)?p/${code}/comments/?$`);
-  return serial(() => go(context, `${ORIGIN}/p/${code}/comments/`, path => here.test(path)), false);
+  return serial(context, () => go(context, `${ORIGIN}/p/${code}/comments/`, path => here.test(path)), false);
 }
 
 /** The page whose reels a source pages through. */
@@ -339,7 +320,7 @@ export function sourcePage(params: Pick<PagerParams, "source" | "key">): { url: 
  */
 export function moreReels(params: PagerParams): Promise<boolean> {
   const turn = accountEpoch;
-  return serial(async () => {
+  return serial(params.context, async () => {
     const { hacklet, router } = binding();
     const page = sourcePage(params);
     const was = page.here(pathOf(router.status(params.context).url));
@@ -353,7 +334,7 @@ export function moreReels(params: PagerParams): Promise<boolean> {
 /** Takes the page to an audio's page, for its reels. */
 export function ensureAudio(context: string, id: string): Promise<boolean> {
   const page = sourcePage({ source: "audio", key: id });
-  return serial(() => go(context, page.url, page.here), false);
+  return serial(context, () => go(context, page.url, page.here), false);
 }
 
 /** Runs a page command once the context's page shows reel `code`. */

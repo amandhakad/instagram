@@ -19,7 +19,7 @@ import { useMusic } from "../music/install.ts";
 import { CommentsSheet } from "../comments/sheet.tsx";
 import { useData } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
-import { asReel, moved, shownWrite, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
+import { asReel, moved, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
   alignPlayer, comments as sessionComments, ensureComments, ensureReel, lastReelsOverlay, markLeaving, noteOpened, moreReels, notices, pagerParams, paramsOf, placeOf, playback, rememberAudio, setPlace,
   type PagerParams,
@@ -42,6 +42,7 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
 interface Heart { id: number; x: number; y: number; tilt: number }
 
 export function ReelsScreen() {
+  const { actions } = useData();
   const screen = useScreen();
   const raw = screen?.params;
   const params = useMemo(() => paramsOf(raw), [raw?.source, raw?.key, raw?.code, raw?.context]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -150,8 +151,8 @@ export function ReelsScreen() {
     setHearts(list => [...list.slice(-3), { id, x, y, tilt: Math.round(Math.random() * 40 - 20) }]);
     setTimeout(() => setHearts(list => list.filter(heart => heart.id !== id)), 900);
     // A double tap only likes, never unlikes, as in the app.
-    if (!shownWrite("like", shown.code, shown.liked)) writeReel({ action: "like", target: shown.code, id: shown.id, on: true, code: shown.code, context: params.context });
-  }, [params.context]);
+    if (!(actions.shown("like", shown.code)?.on ?? shown.liked)) writeReel({ action: "like", target: shown.code, id: shown.id, on: true, code: shown.code, context: params.context });
+  }, [actions, params.context]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || sheet || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -533,7 +534,7 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
 
   return <div className="rl-chrome">
     <div className="rl-rail">
-      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike reel" : "Like reel"} aria-pressed={like.shown}
+      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike reel" : "Like reel"} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown}
         onClick={() => { like.set(!like.shown); setBounce(value => value + 1); }}>
         <span key={bounce} className={bounce ? "rl-bounce" : undefined}><Icon name="heart" filled={like.shown} /></span>
         {likes && <span className="rl-count">{likes}</span>}
@@ -544,7 +545,7 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
       <button type="button" className="rl-action" aria-label="Share" onClick={onShare}>
         <Icon name="send" />{reel.shares && <span className="rl-count">{reel.shares}</span>}
       </button>
-      <button type="button" className="rl-action" aria-label={save.shown ? "Remove reel from saved" : "Save reel"} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
+      <button type="button" className="rl-action" aria-label={save.shown ? "Remove reel from saved" : "Save reel"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
         <Icon name="save" filled={save.shown} />
       </button>
       <button type="button" className="rl-action" aria-label="More options" onClick={onMore}><Icon name="more" /></button>
@@ -561,10 +562,10 @@ function Chrome({ reel, context, current, onComments, onShare, onMore, onAudio, 
           <span className="rl-name">{reel.user}</span>
           {reel.verified && <Verified />}
         </button>
-        {showFollow && <button type="button" className="rl-follow" aria-pressed={follow.shown}
+        {showFollow && <button type="button" className="rl-follow" data-unconfirmed={follow.uncertain || undefined} aria-pressed={follow.shown}
           aria-label={follow.shown ? `Following ${reel.user}` : `Follow ${reel.user}`}
           onClick={() => (follow.shown ? onUnfollow(reel.user, () => follow.set(false)) : follow.set(true))}>
-          {follow.shown ? "Following" : "Follow"}
+          {follow.shown ? follow.requested ? "Requested" : "Following" : "Follow"}
         </button>}
       </div>
       {reel.caption.length > 0 && <div role="button" tabIndex={0} className={open ? "rl-caption open" : "rl-caption"} aria-expanded={open}

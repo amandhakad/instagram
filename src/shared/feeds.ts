@@ -138,6 +138,7 @@ export type SessionValue = { user: string; avatar: string | null; id?: string } 
 
 /** One answer of Instagram to a write, as the `mutations` feed and `act` keep it. */
 export interface Mutation {
+  requested?: boolean;
   /** What the write did. */
   action: "like" | "save" | "follow" | "comment";
   /** The direction: true likes, saves or follows; false undoes it. A comment is always true. */

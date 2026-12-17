@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
-import { useList } from "../ui/data.ts";
-import { measuring, startWrite, visible } from "../data/metrics.ts";
+import { useData, useList } from "../ui/data.ts";
+import { measuring, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
 import { RingSpinner } from "../motion/loader.tsx";
@@ -532,11 +532,11 @@ function SoundIcon({ on }: { on: boolean }) {
  */
 function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: StoryItem; onTyping(on: boolean): void; onWebsite(): void }) {
   const hacklet = useHacklet();
-  const like = useCommand<{ item: string }>("storyLike", STORY_CONTEXT);
-  const reply = useCommand<{ item: string; text: string }>("storyReply", STORY_CONTEXT);
+  const { actions } = useData();
+  const state = useSyncExternalStore(actions.version.subscribe, () => actions.shown("story.like", item.id));
+  const liked = state?.on ?? false;
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
-  const [liked, setLiked] = useState(false);
   const [pop, setPop] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -545,64 +545,32 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const own = reel.key.startsWith("highlight:") ? null : item.id;
 
   /** The page behind shows this story before the website's control is used. */
-  const align = async () => {
+  const url = storyUrl(reel.key, reel.user, item.id);
+  const prepare = async () => {
     const context = hacklet.context(STORY_CONTEXT);
-    if (!context.state.url.includes(`/${item.id}/`)) await context.navigate(storyUrl(reel.key, reel.user, item.id), { mode: "replace", sameDocument: true });
+    if (!input.current?.isConnected) return false as const;
+    if (context.state.url !== url) await context.navigate(url, { mode: "replace", sameDocument: true });
+    return "here" as const;
   };
-  const failed = (what: string) => {
-    setNote(`Couldn't ${what} here. Opening Instagram…`);
-    setTimeout(onWebsite, 900);
-  };
-
-  const onLike = async () => {
-    if (liked || !own) return own ? undefined : failed("like this story");
-    const clock = startWrite("story.like", STORY_CONTEXT);
-    setLiked(true);
+  const onLike = () => {
+    if (!own) return onWebsite();
+    if (liked) return;
     setPop(value => value + 1);
-    try {
-      await align();
-      const result = await like({ item: own }) as { outcome?: string };
-      clock?.finish(result?.outcome ?? "unknown");
-      if (result?.outcome === "failed") { setLiked(false); failed("like this story"); }
-    } catch {
-      clock?.finish("unknown");
-      setLiked(false);
-      failed("like this story");
-    }
+    void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: true, prepare });
   };
   const send = async (message: string) => {
     const body = message.trim();
     if (!body || sending) return;
-    if (!own) return failed("reply to this story");
-    const clock = startWrite("story.reply", STORY_CONTEXT);
+    if (!own) return onWebsite();
     setSending(true);
-    try {
-      await align();
-      const result = await reply({ item: own, text: body });
-      // Refused before any step ran (no item, no box): nothing was sent.
-      if (result.outcome !== "observed" && !result.completedSteps && result.code !== "DEADLINE") {
-        clock?.finish("failed");
-        return failed("send that");
-      }
-      // Instagram's answer or its "Sent" notice decides; without either it is never sent again.
-      let outcome = "unknown" as "sent" | "refused" | "unknown";
-      try {
-        const read = await hacklet.context(STORY_CONTEXT).invoke<{ outcome: typeof outcome; roots: string[] }>("storyReplyResult", {}, { deadlineMs: 3000 });
-        outcome = read.value?.outcome ?? "unknown";
-        if (measuring() && outcome === "unknown" && read.value?.roots?.length) hacklet.debug("story.roots", { count: read.value.roots.length });
-      } catch { /* unknown */ }
-      clock?.finish(outcome);
-      if (outcome === "refused") return failed("send that");
-      setText("");
-      setNote(outcome === "sent" ? "Sent" : "Instagram didn't confirm");
+    const { outcome } = await actions.reply({ context: STORY_CONTEXT, target: own, storyUrl: url, text: body, prepare });
+    setSending(false);
+    if (outcome === "ok") {
+      setText(value => value.trim() === body ? "" : value);
+      setNote("Sent");
       input.current?.blur();
-      setTimeout(() => setNote(null), outcome === "sent" ? 1500 : 3000);
-    } catch {
-      clock?.finish("unknown");
-      failed("send that");
-    } finally {
-      setSending(false);
-    }
+    } else if (outcome === "failed") setNote("Couldn't send. Check the story on Instagram.");
+    setTimeout(() => setNote(null), 3000);
   };
 
   const typing = (on: boolean) => {
@@ -621,7 +589,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
         enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />
       {text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>
-        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Liked" : "Like"} aria-pressed={liked}
+        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Liked" : "Like"} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
           onClick={() => void onLike()}><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
     </form>
   </div>;

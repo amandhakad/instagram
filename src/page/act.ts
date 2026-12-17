@@ -334,6 +334,7 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   const base = { dryRun, path, action: "comment", target: code, on: true };
   if (!code || !text || text.length > 2200) return report({ ...base, status: "bad-args", reason: "needs a code and 1 to 2200 characters" });
   if (postRef(path.replace(/comments\/$/, ""))?.code !== code) return report({ ...base, status: "not-found", reason: "this page is not the post" });
+  if (doc.querySelector(DIALOG)) return report({ ...base, status: "busy" });
   const found = commentBoxes(doc, code);
   if (found.proven > 1) return report({ ...base, status: "ambiguous", proven: found.proven, reason: "several articles prove they are this post" });
   if (!found.matched) return report({ ...base, status: "not-found", reason: "no article here proves it is this post" });

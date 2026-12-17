@@ -1,6 +1,7 @@
+import { useData } from "../ui/data";
 import { paging } from "../data/metrics.ts";
 import { useEffect, useRef, useState } from "react";
-import { useLoadMore, useScreenActive } from "hacklet/sdk/react";
+import { useLoadMore, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
 /**
@@ -22,6 +23,8 @@ export function LoadMore({ context, total, grid = false, after, complete = false
   const [attempt, retry] = useState(0);
   const more = useLoadMore("loadMore", { context, args: { grid }, after: after === null ? null : `${attempt}:${after}`, deadlineMs: 12_000 });
   const front = useScreenActive();
+  const { actions } = useData();
+  const writing = useStore(actions.running).has(context);
   const sentinel = useRef<HTMLDivElement>(null);
   const { load, state } = more;
   const requested = useRef<string | null>(null);
@@ -43,14 +46,14 @@ export function LoadMore({ context, total, grid = false, after, complete = false
   }, [grid, state, total, front, complete, after]);
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !front || blocked || complete || after === null || state !== "idle") return;
+    if (!element || !front || writing || blocked || complete || after === null || state !== "idle") return;
     // The margin counts only against the screen's own scroller: the viewport does not scroll.
     const root = element.closest(".screen");
     const scroller = root ?? document.scrollingElement;
     let near = false;
     let asked = false;
     const go = () => {
-      if (asked || !near || !scroller) return;
+      if (asked || !near || !scroller || actions.running.getSnapshot().has(context)) return;
       const scrolled = scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight + 1;
       if (!scrolled) return;
       if (requested.current === after) return;
@@ -64,13 +67,13 @@ export function LoadMore({ context, total, grid = false, after, complete = false
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
     return () => { observer.disconnect(); target.removeEventListener("scroll", go); };
-  }, [after, blocked, complete, front, load, state]);
+  }, [actions, writing, after, blocked, complete, front, load, state]);
   return <div ref={sentinel} className="more" aria-live="polite">
     {state === "loading" && <span className="spinner" role="status" aria-label={`Loading more ${what}`} />}
     {(state === "done" || complete) && <p className="muted">No more {what} right now.</p>}
     {(state === "failed" || blocked && state === "idle") && <>
       <InlineError>Couldn't load more {what}.</InlineError>
-      <button type="button" className="secondary" onClick={() => {
+      <button type="button" className="secondary" disabled={writing} onClick={() => {
         if (blocked) { retry(value => value + 1); setStuck(null); }
         else { requested.current = after; load(); }
       }}>Try again</button>

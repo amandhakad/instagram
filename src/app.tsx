@@ -1,3 +1,4 @@
+import { WriteFeedback } from "./components/write-feedback";
 import { refresh, tab as measureTab } from "./data/metrics.ts";
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "hacklet/sdk/react";
@@ -69,20 +70,18 @@ function AccountShell() {
   useEffect(() => hacklet.onResume(() => { refresh("primary", "resume"); reload("primary"); }), [hacklet, reload]);
   // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
   const running = useStore(data.actions.running);
-  const review = useStore(data.actions.review);
-  useHold(running === CONTEXTS[0], { context: CONTEXTS[0], level: "running" });
-  useHold(running === CONTEXTS[1], { context: CONTEXTS[1], level: "running" });
-  useHold(running === CONTEXTS[2], { context: CONTEXTS[2], level: "running" });
+  useHold(running.has(CONTEXTS[0]), { context: CONTEXTS[0], level: "running" });
+  useHold(running.has(CONTEXTS[1]), { context: CONTEXTS[1], level: "running" });
+  useHold(running.has(CONTEXTS[2]), { context: CONTEXTS[2], level: "running" });
 
   // The stack keeps the screens under the front one mounted and asleep, so a tap draws its
   // destination at once and Back shows the screen as it was.
   return <div className="app">
     <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
-    {review && <aside role="status" className="action-review">Check the {review.label} on Instagram.
-      <button type="button" className="link" onClick={() => void review.checked()}>I checked</button>
-    </aside>}
+
     <Tabs />
     <AddToPlaylistSheet />
+    <WriteFeedback />
   </div>;
 }
 

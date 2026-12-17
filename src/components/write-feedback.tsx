@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { useHacklet, useRouter, useStore } from "hacklet/sdk/react";
+import type { Review } from "../data/actions";
+import { metric } from "../data/metrics";
+import { BottomSheet } from "../music/bottom-sheet";
+import { useData } from "../ui/data";
+
+export function WriteFeedback() {
+  const { actions } = useData();
+  const router = useRouter();
+  const hacklet = useHacklet();
+  const toast = useStore(actions.notice);
+  const reviews = useStore(actions.reviews);
+  const unfollow = useStore(actions.unfollow);
+  const [open, setOpen] = useState(false);
+  const [visit, setVisit] = useState<Review | null>(null);
+  const [visited, setVisited] = useState<Review | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => actions.notice.set(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast, actions]);
+
+  // A navigation request can fail. Enable acknowledgment only after the website
+  // actually opened the matching document and the person returned.
+  useEffect(() => {
+    if (!visit || router.revealed !== visit.context) return;
+    const page = hacklet.context(visit.context);
+    const observe = () => {
+      const { url, bound, loading, error } = page.state;
+      if (url === visit.url && bound && !loading && !error) setVisited(visit);
+    };
+    observe();
+    return page.subscribe(observe);
+  }, [visit, router.revealed, hacklet]);
+  useEffect(() => {
+    if (!visited || router.revealed || visited !== visit) return;
+    setVisit(null);
+    setOpen(true);
+  }, [visit, visited, router.revealed]);
+
+  const check = async (item: Review) => {
+    if (visited !== item || !item.checked) return;
+    try {
+      await item.checked();
+      setError(false);
+      if (!actions.reviews.getSnapshot().length) setOpen(false);
+      metric("review", { event: "checked" });
+    } catch { setError(true); }
+  };
+  const show = (item: Review) => {
+    setOpen(false);
+    setError(false);
+    setVisited(null);
+    setVisit(item);
+    router.navigate({ context: item.context, url: item.url });
+    router.viewWebsite(item.context);
+    metric("review", { event: "open" });
+  };
+
+  return <>
+    {toast && <aside className="write-toast" role="status">
+      <span>{toast.text}</span>
+      {toast.action && <button type="button" onClick={() => {
+        actions.notice.set(null);
+        if (toast.action === "Check") setOpen(true);
+        else if (toast.action === "Reload") router.reload(toast.context);
+        else if (toast.action === "View website") router.viewWebsite(toast.context);
+        else toast.retry?.();
+      }}>{toast.action}</button>}
+    </aside>}
+    {!toast && !open && !unfollow && reviews.length > 0 &&
+      <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
+    <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet"
+      header={<h2>Needs checking</h2>}>
+      {reviews.map(item => <div key={item.key} className="review-row">
+        <span>{item.label}</span>
+        <button type="button" className="link" onClick={() => show(item)}>View website ↗</button>
+        {visited === item && item.checked && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}
+      </div>)}
+      {error && <p role="alert">Couldn't save this check. Try again.</p>}
+    </BottomSheet>
+    <BottomSheet open={!!unfollow} label="Unfollow" className="rl-sheet" low={0.28} high={0.38}
+      onClose={() => actions.unfollow.set(null)} header={<h2>Unfollow {unfollow?.target}?</h2>}>
+      <button type="button" className="review-row" onClick={() => {
+        actions.unfollow.set(null);
+        if (unfollow) void actions.write(unfollow);
+      }}>Unfollow</button>
+      <button type="button" className="review-row" onClick={() => actions.unfollow.set(null)}>Cancel</button>
+    </BottomSheet>
+  </>;
+}

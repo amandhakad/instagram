@@ -2,14 +2,14 @@
  * The pager's data (decision-0021): its rows, kept in order for the session whatever the page
  * publishes next, and its writes, shown at once and confirmed by Instagram's page.
  */
-import { epoch, scoped } from "../data/account.ts";
+import { scoped } from "../data/account.ts";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GridItem, PostView } from "../model.ts";
 import { FEEDS, profileKey } from "../shared/feeds.ts";
 import { REELS_FEEDS, type ReelView } from "../shared/reels.ts";
 import type { WriteAction } from "../data/actions.ts";
 import { useData, useFeed } from "../ui/data.ts";
-import { writeOnReel, placeKey, placeOf, say, setTaken, takenOf, type PagerParams } from "./session.ts";
+import { writeOnReel, placeKey, placeOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
@@ -93,62 +93,16 @@ export function useReelRows(params: PagerParams) {
 
 // ---- Writes ---------------------------------------------------------------------------------
 
-/** `unknown`: clicked, but Instagram's answer did not come; it shows as asked and is not taken. */
-type Phase = "pending" | "done" | "unknown" | "failed";
-const writes = new Map<string, { on: boolean; phase: Phase }>();
-scoped(() => { kept.clear(); writes.clear(); });
-const writeListeners = new Set<() => void>();
-const putWrite = (key: string, entry: { on: boolean; phase: Phase }) => {
-  writes.set(key, entry);
-  for (const listener of writeListeners) listener();
-};
-const subscribeWrites = (listener: () => void) => { writeListeners.add(listener); return () => { writeListeners.delete(listener); }; };
+scoped(() => kept.clear());
 
-const VERBS: Record<WriteAction, [string, string]> = { like: ["like", "unlike"], save: ["save", "unsave"], follow: ["follow", "unfollow"] };
-const writeKey = (action: WriteAction, target: string) => `${action}:${target.toLowerCase()}`;
+export const writeReel = writeOnReel;
 
-/** What a write shows now: the person's own, else the one Instagram took, else the copy's `value`. */
-export function shownWrite(action: WriteAction, target: string, value: boolean): boolean {
-  const entry = writes.get(writeKey(action, target));
-  return entry && entry.phase !== "failed" ? entry.on : takenOf(action, target) ?? value;
-}
-
-/**
- * A like, save or follow from the pager. It shows at once; the page locates the reel and
- * moves only when needed, the data layer's write clicks it, and a failure rolls back
- * with a notice. A write Instagram confirmed stays for the session, over the feed's older copy;
- * one whose answer did not come shows as asked with a quiet notice and is never taken.
- */
-export function writeReel(input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
-  const { action, target, on } = input;
-  const key = writeKey(action, target);
-  const turn = epoch;
-  putWrite(key, { on, phase: "pending" });
-  void writeOnReel(input).catch(() => "unknown" as const)
-    .then(outcome => {
-      if (turn !== epoch || writes.get(key)?.on !== on) return;
-      if (outcome === "failed" || outcome === "dry-run") {
-        putWrite(key, { on, phase: "failed" });
-        say(outcome === "dry-run" ? "Dry run: nothing was changed." : `Couldn't ${VERBS[action][on ? 0 : 1]}. Try again.`);
-      } else if (outcome === "unknown") {
-        // Never recorded as done: it shows as asked only while this pager's entry lives.
-        putWrite(key, { on, phase: "unknown" });
-        say("Instagram didn't confirm. Check the post on the website.");
-      } else {
-        setTaken(action, target, on);
-        putWrite(key, { on, phase: "done" });
-      }
-    });
-}
-
-/** A write's state for a control: what it shows, the copy's value, and `set`. */
 export function useReelWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, code: string, context: string) {
-  const key = writeKey(action, target);
-  const read = useCallback(() => writes.get(key), [key]);
-  const entry = useSyncExternalStore(subscribeWrites, read, read);
-  const shown = entry && entry.phase !== "failed" ? entry.on : takenOf(action, target) ?? value;
+  const { actions } = useData();
+  const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
+  const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const set = useCallback((on: boolean) => writeReel({ action, target, id, on, code, context }), [action, target, id, code, context]);
-  return { shown, busy: entry?.phase === "pending", set };
+  return { shown: entry?.on ?? value, uncertain: entry?.phase === "unknown", requested: entry?.requested, set };
 }
 
 /** "1,234" as Instagram shortens it: 1,234 · 12.3K · 1.2M. */

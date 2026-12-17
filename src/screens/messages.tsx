@@ -55,8 +55,9 @@ export function ThreadScreen() {
   const openUrl = useOpenUrl();
   const rows = here ? messages.items : [];
   const refresh = useRefresh(page, context);
+  const [pending, setPending] = useState<{ text: string; count: number; thread: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [rows.length]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [rows.length, pending]);
 
   return <div className="screen-with-composer">
     <PageScroller busy={refresh.busy} context={context} className="chat">
@@ -71,10 +72,12 @@ export function ThreadScreen() {
           </li>)}
         </ol>
       </ScreenState>
+      {pending && pending.thread === key(FEEDS.thread) && rows.filter(row => row.mine && flat(row.text ?? "") === flat(pending.text)).length <= pending.count &&
+        <div className="messages"><div className="bubble mine" role="status"><p dir="auto">{pending.text}</p>Sending…</div></div>}
       <div ref={end} />
     </PageScroller>
     {here && key(FEEDS.thread) && <Composer key={key(FEEDS.thread)} thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
-      matches={text => rows.filter(message => message.mine && message.text === text).length} />}
+      onPending={setPending} matches={text => rows.filter(message => message.mine && flat(message.text ?? "") === text).length} />}
   </div>;
 }
 
@@ -86,7 +89,7 @@ const flat = (value: string) => value.replace(/\s+/g, " ").trim();
  * applies, and only into the chat `thread` names. After a send whose outcome is unknown, Send stays
  * off until the person edits the text or the chat shows the message, so one tap never sends it twice.
  */
-function Composer({ thread, context, disabled, matches }: { thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
+function Composer({ thread, context, disabled, matches, onPending }: { onPending: (value: { thread: string; count: number; text: string } | null) => void; thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
   const { actions } = useData();
   const draft = useDraft("thread." + thread);
   const text = draft.text;
@@ -99,16 +102,20 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
     if (!arrived) return;
     setUnsure(null);
     setFailed(null);
-    draft.clear(text);
+    if (unsure && flat(text) === unsure.text) draft.clear(text);
   }, [arrived]);
+  const submitted = useRef("");
   const submit = () => {
     const value = text.trim();
     if (disabled || !value || unsure || sending) return;
     setRetryable(false);
+    submitted.current = text;
     const count = matches(flat(value));
     setFailed(null);
     setSending(true);
+    onPending({ thread, text: value, count });
     void actions.send({ thread, text: value, context }).then(result => {
+      onPending(null);
       setSending(false);
       if (result.outcome === "ok") draft.clear(text);
       else if (result.outcome === "dry-run") setFailed("Dry run: the message box was found and nothing was sent.");
@@ -131,8 +138,8 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-row">
-      <input aria-label="Message" placeholder="Message…" value={text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={sending || draft.loading} />
-      <button type="submit" className="link primary-text" disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
+      <input aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
+      <button type="submit" className="link primary-text" onPointerDown={event => event.preventDefault()} disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
     {draft.failed && <InlineError>Draft storage unavailable.</InlineError>}
     {failed && <InlineError>{failed} {retryable &&

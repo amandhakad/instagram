@@ -275,50 +275,43 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
  * comments page. Satisfied when it already shows `on`. UNCONFIRMED: the heart's label ("Like",
  * "Unlike") as the website draws it on a phone.
  */
-export function likeComment(doc: Document, args: { code?: unknown; id?: unknown; on?: unknown }) {
+export function likeComment(doc: Document, args: { code?: unknown; id?: unknown; on?: unknown; dryRun?: boolean; write?: string }) {
   const code = validCode(args?.code) ? args.code : null;
   const id = typeof args?.id === "string" && args.id.length < 80 ? args.id : null;
   const on = args?.on === true;
-  if (!code || !id) return { ok: false, reason: "bad args" };
-  if (!new RegExp(`^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/${code}/`).test(doc.location.pathname)) return { ok: false, reason: "not-found" };
+  if (!code || !id) return { status: "bad-args" };
+  if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
+  const path = doc.location.pathname;
+  if (!new RegExp("^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/" + code + "/").test(path)) return { status: "not-found" };
   const row = commentRowOf(doc, id);
-  if (!row) return { ok: false, reason: "not-found" };
-  const heart = row.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]');
-  if (!heart) return { ok: false, reason: "no-control" };
+  if (!row) return { status: "not-found" };
+  const hearts = row.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]');
+  if (hearts.length !== 1) return { status: "no-control" };
+  const heart = hearts[0];
   if ((heart.getAttribute("aria-label") === "Unlike") === on) return { satisfied: true };
+  if (args.dryRun) return { status: "would-click" };
   const button = heart.closest("button, [role=button]") ?? heart;
-  // The proven heart, marked once: a list that renders again cannot move the click to another row.
-  for (const old of doc.querySelectorAll(`[${LIKE_MARK}]`)) old.removeAttribute(LIKE_MARK);
-  const token = `like.${++likeTokens}`;
-  button.setAttribute(LIKE_MARK, token);
-  likeSince = Date.now();
+  const since = Date.now();
+  lastLike = { since, id, on, write: args.write };
   return {
-    steps: [{ op: "click", target: { css: `[${LIKE_MARK}="${token}"]`, strict: true }, timeoutMs: 2000 }],
-    // Instagram's answer confirms it; its heart turns before the answer, so it is only the fallback.
-    until: () => commentLikeOf(id, on, likeSince) !== null,
-    deadlineMs: 8000,
+    guard: (element: Element | null) => element === button && doc.location.pathname === path &&
+      commentRowOf(doc, id) === row && row.contains(heart) && button.contains(heart) &&
+      heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
+    steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
+    until: () => commentLikeOf(id, on, since) !== null,
+    deadlineMs: 1200,
   };
 }
 
-const LIKE_MARK = "data-hacklet-like";
-let likeTokens = 0;
-let likeSince = 0;
+let lastLike: { since: number; id: string; on: boolean; write?: string } | undefined;
 
 function commentRowOf(doc: Document, id: string): Element | null {
-  for (const time of doc.querySelectorAll("main time")) if (commentKey(time) === id) return commentRow(time);
-  return null;
+  const times = [...doc.querySelectorAll("main time")].filter(time => commentKey(time) === id);
+  return times.length === 1 ? commentRow(times[0]) : null;
 }
 
-/**
- * The outcome of the last comment like: Instagram's answer when it came (`answer`), else what the
- * page's heart shows (`shown`), which the caller takes as unconfirmed. Clears the mark.
- */
-export function likeCommentResult(doc: Document, args: { id?: unknown; on?: unknown }) {
-  for (const old of doc.querySelectorAll(`[${LIKE_MARK}]`)) old.removeAttribute(LIKE_MARK);
-  const id = typeof args?.id === "string" && args.id.length < 80 ? args.id : null;
-  const on = args?.on === true;
-  if (!id || !likeSince) return { answer: null, shown: null };
-  const answered = commentLikeOf(id, on, likeSince);
-  const label = commentRowOf(doc, id)?.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]')?.getAttribute("aria-label");
-  return { answer: answered ? answered.ok : null, shown: label ? label === "Unlike" : null };
+export function likeCommentResult(_doc: Document, args: { id?: unknown; on?: unknown; write?: unknown }) {
+  const like = lastLike;
+  if (!like || args.write !== like.write || args.id !== like.id || args.on !== like.on) return { answer: null };
+  return { answer: commentLikeOf(like.id, like.on, like.since)?.ok ?? null };
 }

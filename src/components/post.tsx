@@ -4,7 +4,7 @@ import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from
 import { useData } from "../ui/data";
 import { tap } from "../ui/press";
 import { openWebsite } from "../navigation";
-import { Avatar, Icon, InlineError, RichText, useOpenUrl, Verified } from "./ui";
+import { Avatar, Icon, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { SwipeMedia } from "../gestures/media";
@@ -28,9 +28,13 @@ export function useWrite(action: WriteAction, target: string, id: string | null 
   // This target's entry only: a write on another post does not render this one again.
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
-  const shown = entry && (entry.phase === "pending" || entry.phase === "done") ? entry.on : value;
-  const toggle = () => void actions.write({ action, target, id, on: !shown, context });
-  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", uncertain: entry?.phase === "unknown", dry: entry?.phase === "dry", toggle };
+  const shown = entry?.on ?? value;
+  const toggle = () => {
+    const input = { action, target, id, on: !shown, context };
+    if (action === "follow" && shown && entry?.phase !== "unknown") actions.unfollow.set(input);
+    else void actions.write(input);
+  };
+  return { shown, busy: entry?.phase === "pending", requested: entry?.requested, uncertain: entry?.phase === "unknown", toggle };
 }
 
 /** A post's slides: Instagram's answer's media when the post came from one, else the pictures the page showed. */
@@ -157,7 +161,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
     </div>}
 
     <div className="post-actions">
-      <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} aria-pressed={like.shown} disabled={!actionable}
+      <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown} disabled={!actionable}
         aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>
       {post.likes && <span className="count">{post.likes}</span>}
       <button type="button" className="action" aria-label="Comments" {...tap(() => open(comments))}><Icon name="comment" /></button>
@@ -165,15 +169,9 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       <button type="button" className="action" aria-label="Share on Instagram" onClick={website}><Icon name="share" /></button>
       {post.shares && <span className="count">{post.shares}</span>}
       <span className="spacer" />
-      <button type="button" className={save.shown ? "action saved" : "action"} aria-pressed={save.shown} disabled={!actionable}
+      <button type="button" className={save.shown ? "action saved" : "action"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} disabled={!actionable}
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
-    {(like.dry || save.dry) && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
-    {(like.uncertain || save.uncertain) && <InlineError>Instagram didn't confirm the change. Check the post before trying again.</InlineError>}
-    {(like.failed || save.failed) && <InlineError>
-      That didn't go through on Instagram.{!focus && <> <button type="button" className="link" onClick={() => open(post.url)}>Open the post</button> to try again.</>}
-    </InlineError>}
-
     {post.caption.length > 0 && <div className="caption">
       <RichText parts={post.caption} className={focus ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
       {post.excerpt && fromFeed && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
