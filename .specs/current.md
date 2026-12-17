@@ -376,3 +376,5 @@ V5. The Reels tab follows settled swipes with one bounded alignment. An exact vi
 V4. Home sends each slide image once and keeps the latest appended rows within its transfer limit. The visible list keeps older posts. A recognized article following the known tail can extend a tapped first page. An unchanged tail stops automatic scrolling and offers Try again. Check `app.more` for growth or a stalled outcome on the phone.
 
 V9. Tapping Home from Messages or Search selects the primary context only on Home. Otherwise it replaces the current primary route with Home. Check `app.tab` and the next screen on the phone.
+
+V2 and V3. Feed reels open the pager, and pictures and ordinary videos open the media viewer. A single Back should show the previous scroll position. Check for one `app.open` destination and no blank frame during the return.

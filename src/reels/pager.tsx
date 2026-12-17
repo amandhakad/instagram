@@ -59,6 +59,7 @@ export function ReelsScreen() {
   useEffect(() => { if (reel && reel.code !== code) setCode(reel.code); }, [reel, code]);
   useEffect(() => { if (reel) setPlace(params, reel.code); }, [reel, params]);
 
+  const [wantsNext, setWantsNext] = useState(false);
   const alignedIndex = useRef(index);
   useEffect(() => {
     if (!active || params.source !== "tab" || !reel) return;
@@ -198,6 +199,7 @@ export function ReelsScreen() {
       const span = Math.max(1, performance.now() - first.at);
       const velocity = (event.clientY - first.y) / span;
       const step: -1 | 0 | 1 = dy < -height * COMMIT || velocity < -FLING ? 1 : dy > height * COMMIT || velocity > FLING ? -1 : 0;
+      if (step === 1) setWantsNext(true);
       settle(step);
       return;
     }
@@ -234,9 +236,10 @@ export function ReelsScreen() {
   const lastAsk = useRef(0);
   useEffect(() => { setMore(value => (value.failures ? { ...value, failures: 0 } : value)); }, [index]);
   useEffect(() => {
-    if (!active || complete || more.asking || more.failures >= 3) return;
+    if (!active || complete || more.asking || more.failures >= 3 || !rows.length) return;
     if (rows.length - index > 3) return;
-    // A link's reel first: the page stays on it until its video is known.
+    // Keep a single linked reel on its own page for actions and Back.
+    if (params.source === "code" && rows.length === 1 && !wantsNext && !autoScroll) return;
     if (params.source === "code" && rows[0] && !videoOf(rows[0])) return;
     const gap = more.failures ? 1500 * 2 ** more.failures : 1500;
     const wait = Math.max(0, gap - (Date.now() - lastAsk.current));
@@ -250,7 +253,7 @@ export function ReelsScreen() {
       });
     }, wait);
     return () => clearTimeout(timer);
-  }, [active, complete, rows, index, params, more.asking, more.failures]);
+  }, [active, complete, rows, index, params, more.asking, more.failures, wantsNext, autoScroll]);
   const atEnd = !complete && rows.length > 0 && index === rows.length - 1;
 
   // ---- Back -----------------------------------------------------------------------------------

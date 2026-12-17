@@ -88,6 +88,8 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    // The article has its own tap recognizer. Do not arm it for this gesture.
+    event.stopPropagation();
     if ((event.target as Element).closest?.("button, a") && event.target !== event.currentTarget) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -169,6 +171,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
 
   // Pointers handled every tap; a click with no pointer before it, as from a keyboard, opens.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
     if ((event.target as Element).closest?.("button, a") && event.target !== event.currentTarget) return;
     if (event.detail === 0) onOpen();
   };

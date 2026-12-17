@@ -10,6 +10,7 @@
  */
 import { useLayoutEffect } from "react";
 import { useRevealed, useScreen, useScreenActive, useTransition } from "hacklet/sdk/react";
+import { useData } from "../ui/data.ts";
 import { pagerParams, resolveHost } from "./session.ts";
 
 function useHost(open: (() => { screen: string; params: Record<string, string> }) | null) {
@@ -35,9 +36,14 @@ export function ReelsHost() {
 export function ReelHost() {
   const screen = useScreen();
   const code = screen?.params.code ?? null;
+  const { known } = useData();
+  const post = code ? known.post(code) : null;
+  const poster = post?.poster ?? post?.media?.[0]?.src ?? (code ? known.tile(code)?.src : null);
   const context = screen?.context ?? "primary";
   useHost(code ? () => ({ screen: "reels", params: pagerParams({ source: "code", code, context }) }) : null);
-  return <div className="rl-host" aria-busy="true" />;
+  return <div className="rl-host" aria-busy="true">
+    {poster && <img className="rl-poster" src={poster} alt="" referrerPolicy="no-referrer" />}
+  </div>;
 }
 
 /** `/reels/audio/<id>/`: the audio page. */

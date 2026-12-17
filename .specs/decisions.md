@@ -199,3 +199,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0030: Select Home only when its route is active
 
 2026-12-18, native parity verification. V9 followed a kept tab selection with a Reels host. The last Home or Profile label is a navigation hint. Only the actual primary route can establish that selecting the shared context will show Home. Replace an unrelated entry until the tab history work in step 11.
+
+## decision-0031: Give each media tap one destination
+
+2026-12-18, native parity verification. V2 reproduced for both pictures and videos. The article handled the click while the carousel still had a pending single tap. Isolate the media gesture from the article. V3 exposed the black host while the pager closed. Show the known poster behind the pager during the return.

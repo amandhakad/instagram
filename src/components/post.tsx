@@ -101,6 +101,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   // A video Instagram's answer did not give a file for plays on Instagram's page.
   const website = () => focus ? viewWebsite() : openWebsite(post.url, true);
   const viewer = () => {
+    if (!focus && post.kind === "reel") return open(post.url);
     if (!shown) return website();
     if (shown.kind === "video" && !shown.video) return website();
     navigate({ screen: "media", params: { code: post.code, slide: String(index) } });
