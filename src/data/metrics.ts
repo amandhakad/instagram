@@ -33,11 +33,11 @@ function report(v: Visit) {
 }
 
 /** Measure the first usable copy. An embedded Home answer can beat the response tap. */
-export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxiliary = false) {
+export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxiliary = false, replay = false) {
   if (!router || !visit) return;
   const kept = snapshot.status === "stale" || (snapshot.updatedAt !== null && snapshot.updatedAt < visit.start);
   const embedded = (feed === "home" || feed === "reels") && (snapshot.items[0] as { embedded?: boolean } | undefined)?.embedded;
-  const source = seed ? "seed" : kept ? "kept" : embedded ? "seed" : "net";
+  const source = replay ? "disk" : seed ? "seed" : kept ? "kept" : embedded ? "seed" : "net";
   if (!first.has(feed)) {
     first.add(feed);
     metric("first.data", { feed, ms: elapsed(), source });
@@ -47,7 +47,7 @@ export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxi
   if (visit.data !== undefined) return;
   visit.data = Math.max(0, Date.now() - visit.start);
   visit.seeded = source === "seed";
-  visit.kept = kept;
+  visit.kept = kept || replay;
   report(visit);
 }
 

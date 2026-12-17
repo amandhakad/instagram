@@ -9,27 +9,40 @@ import { CONTEXTS } from "./data/index";
 import { useData } from "./ui/data";
 import { tap } from "./ui/press";
 import { Avatar, Icon, type IconName } from "./components/ui";
-import { ActivityScreen } from "./screens/activity";
-import { CommentsScreen } from "./screens/comments";
-import { ExploreScreen, KeywordScreen, SearchScreen } from "./screens/explore";
-import { FollowsScreen } from "./screens/follows";
 import { HomeScreen } from "./screens/home";
-import { MediaScreen } from "./screens/media";
-import { InboxScreen, ThreadScreen } from "./screens/messages";
-import { FeedPostScreen, PostScreen } from "./screens/post";
-import { ProfileScreen } from "./screens/profile";
-import { SettingsScreen } from "./screens/settings";
-import { StoryScreen } from "./stories/viewer";
-import { AddToPlaylistSheet, guardMusic } from "./music/index";
-import { AudioHost, AudioScreen, clearLeaving, ReelHost, ReelsHost, ReelsScreen } from "./reels/index";
+import { guardMusic } from "./music/guard";
+import { clearLeaving } from "./reels/session";
+import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
+import { viewers, loadViewers } from "./startup";
 
-// Music contexts show only as websites (sign-in), never as screens.
-const SCREENS: Record<string, ComponentType> = guardMusic({
-  home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
-  "feed-post": FeedPostScreen, post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
-  story: StoryScreen, settings: SettingsScreen,
-  reels: ReelsScreen, audio: AudioScreen, "reels-host": ReelsHost, "reel-host": ReelHost, "audio-host": AudioHost,
+// The SDK emits a single script. Initialize the other screens only on demand or after Home paints.
+function deferred(name: keyof typeof import("./viewers"), kind: SkeletonKind = "rows"): ComponentType {
+  return function Destination() {
+    const modules = useStore(viewers);
+    useEffect(loadViewers, []);
+    if (!modules) return <SkeletonView label="Loading" kind={kind} />;
+    const Screen = modules[name];
+    return <Screen />;
+  };
+}
+
+const SCREENS = guardMusic({
+  home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
+  search: deferred("SearchScreen", "search"), keyword: deferred("KeywordScreen", "grid"),
+  "feed-post": deferred("FeedPostScreen", "posts"), post: deferred("PostScreen", "posts"),
+  comments: deferred("CommentsScreen"), profile: deferred("ProfileScreen", "profile"),
+  follows: deferred("FollowsScreen", "people"), inbox: deferred("InboxScreen", "inbox"),
+  thread: deferred("ThreadScreen", "thread"), media: deferred("MediaScreen", "viewer"),
+  story: deferred("StoryScreen", "viewer"), settings: deferred("SettingsScreen"),
+  reels: deferred("ReelsScreen", "viewer"), audio: deferred("AudioScreen"),
+  "reels-host": deferred("ReelsHost", "viewer"), "reel-host": deferred("ReelHost", "viewer"),
+  "audio-host": deferred("AudioHost", "viewer"),
 });
+
+function MusicSheet() {
+  const modules = useStore(viewers);
+  return modules ? <modules.AddToPlaylistSheet /> : null;
+}
 
 /**
  * The media and story viewers grow from what the person tapped, over the screen it came from. A
@@ -77,7 +90,7 @@ function AccountShell() {
     <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
 
     <Tabs />
-    <AddToPlaylistSheet />
+    <MusicSheet />
     <WriteFeedback />
   </div>;
 }
@@ -101,13 +114,21 @@ function Tabs() {
   useForgetOnSignOut(status("primary").signedIn);
 
   const path = state.contexts.primary?.url ? new URL(state.contexts.primary.url).pathname : "/";
-  const lastPrimary = useRef<TabId>("home");
+  const hacklet = useHacklet();
+  const saved = (hacklet.saved?.app as { primary?: string } | undefined)?.primary;
+  const lastPrimary = useRef<TabId>(saved === "profile" || saved === "reels" ? saved : "home");
   const primary = primaryTabOf(path, account?.user ?? null);
   // Remember the highlight for details without a tab of their own.
   if (primary === "home" || primary === "profile") lastPrimary.current = primary;
   const top = state.overlay[state.overlay.length - 1];
   const reelsTab = top?.id === "reels" && (top.params.source ?? "tab") === "tab";
   const current: TabId = reelsTab ? "reels" : active === "explore" ? "search" : active === "direct" ? "messages" : primary ?? lastPrimary.current;
+
+  useEffect(() => {
+    if (signedOut) return;
+    if (reelsTab) lastPrimary.current = "reels";
+    hacklet.save({ app: { primary: lastPrimary.current } });
+  }, [current, reelsTab, signedOut, hacklet]);
 
   // Search and Messages are contexts: selecting one returns to it, and reselecting it returns it to
   // its start page. Home and Profile load their page in the primary context unless it shows it.

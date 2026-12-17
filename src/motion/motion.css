@@ -34,7 +34,7 @@
 .sk.square { aspect-ratio: 1; border-radius: 0; }
 
 /* A skeleton waits 250 ms before it shows, so a fast load never flashes one. */
-.skel { animation: skel-in var(--dur) 250ms var(--ease-out) both; }
+.skel { width: 100%; min-width: 0; flex: none; animation: skel-in var(--dur) 250ms var(--ease-out) both; }
 @keyframes skel-in { from { opacity: 0; } }
 .skel-post { padding-bottom: 12px; }
 .skel-post .head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
@@ -44,8 +44,8 @@
 .skel > .skel-rows { padding: 4px 0; }
 .skel-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px var(--edge); }
 .skel-row .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.skel > .skel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-.skel-grid .sk { aspect-ratio: 3 / 4; border-radius: 0; }
+.skel > .skel-grid { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.skel-grid .sk { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 0; }
 .skel > .skel-profile { padding: 8px var(--edge) 12px; }
 .skel-profile .top { display: flex; align-items: center; gap: 20px; }
 .skel-profile .stats { flex: 1; display: flex; justify-content: space-around; }

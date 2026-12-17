@@ -231,3 +231,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0038: Refresh Home after five minutes away from fresh data
 
 2026-12-18, native parity step 9. A resume reload interrupted a like in the phone audit. Supersede decision 0009. Only refresh a visible Home older than five minutes, with no pending write. Join pulls and re-taps on the same route. Offer new rows below the header while reading. A return can replace a kept list after ten minutes. Use the viewer's own playback evidence for the local watched ring and keep that state in memory for this account.
+
+## decision-0039: Replay only a public preview
+
+2026-12-18, native parity step 10. Hacklet 0.0.3 builds one script and restores its router through saved state. Defer screen initialization and optional work. Keep every live feed in memory. Only a separate preview can persist. Require explicit public account evidence, exclude relationships and restrict thumbnails to public media by that owner. Never use a preview to enable a write. Use twenty fixed keys because the SDK has no per-key disk eviction. Collisions cost a cache hit. Check the complete profile name before display and replace a revoked preview with an empty marker. This narrows the earlier blanket prohibition on replay.

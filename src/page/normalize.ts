@@ -558,6 +558,30 @@ export function profileIn(json: unknown, me: string | null, meId: string | null 
   return profileOf(user, me, meId);
 }
 
+/** A missing privacy flag is unknown. Never derive public status from a UI default. */
+export function publicPreview(json: unknown, header: ProfileHeader, nodes: unknown[]) {
+  const data = objectAt(json, "data") ?? (isObject(json) ? json : null);
+  const user = objectAt(data, "user");
+  if (user?.is_private !== false || header.private) return false;
+  const { user: name, avatar, verified, bio, posts, followers, following } = header;
+  const profile: ProfileHeader = {
+    user: name, avatar, verified, bio, posts, followers, following, name: header.name, links: [],
+    private: false, own: false, id: null, follow: null, canMessage: false, followedBy: null,
+  };
+  const tiles: GridItem[] = [];
+  for (const node of nodes.slice(0, 18)) {
+    const media = mediaOfNode(node);
+    if (!media || (media.is_public !== true && media.audience !== "public") ||
+        media.is_paid_partnership || media.is_close_friends || media.is_private ||
+        (media.audience && media.audience !== "public")) continue;
+    const owner = objectAt(media, "owner") ?? objectAt(media, "user");
+    if (!header.id || idAt(owner, "id", "pk") !== header.id) continue;
+    const tile = gridItemOf(node);
+    if (tile) tiles.push(tile);
+  }
+  return { profile, tiles };
+}
+
 /** The first page of a profile's posts that its `web_profile_info` answer carries, and whether more follow. */
 export function profileMedia(json: unknown): { items: unknown[]; more: boolean | null } {
   const data = objectAt(json, "data") ?? (isObject(json) ? json : null);

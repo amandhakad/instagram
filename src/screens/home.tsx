@@ -1,3 +1,4 @@
+import { afterHome } from "../startup";
 import { watched } from "../data/watched.ts";
 import { REPLACE_MS } from "../data/refresh.ts";
 import { measuring, visible } from "../data/metrics.ts";
@@ -41,6 +42,9 @@ export function HomeScreen() {
   const epoch = useData().epoch.getSnapshot();
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
   const active = useScreenActive();
+  useEffect(() => {
+    if (active && (feed.items.length || feed.status === "error" || feed.complete || page.status === "error")) afterHome();
+  }, [active, feed.items.length, feed.status, feed.complete, page.status]);
   const [, redraw] = useState(0);
   const grace = active && watched.remaining() > 0;
   useEffect(() => {
@@ -128,7 +132,7 @@ export function HomeScreen() {
         <Icon name="heart" />
       </button>
     </header>
-    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : refresh.busy && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
+    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : !variant && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
     {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
       ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
     }))} />}

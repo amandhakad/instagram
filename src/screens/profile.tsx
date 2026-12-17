@@ -2,7 +2,7 @@ import { ScreenState } from "../components/state";
 import { useCallback } from "react";
 import { useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
-import { FEEDS, profileKey } from "../shared/feeds";
+import { FEEDS, profileKey, previewSlot } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { invoking, useWrite } from "../components/post";
@@ -30,7 +30,10 @@ export function ProfileScreen() {
   const header = useFeed<never, ProfileHeader>(FEEDS.profile, key(FEEDS.profile), context);
   const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
   const user = here ? page.params.user ?? "" : "";
-  const profile = here ? header.value : null;
+  const preview = useFeed<never, { profile?: ProfileHeader; tiles: GridItem[] }>(FEEDS.preview,
+    user && context === "primary" ? previewSlot(user) : null, context);
+  const copy = !header.value && preview.value?.profile?.user.toLowerCase() === user.toLowerCase() ? preview.value : null;
+  const profile = here ? header.value ?? copy?.profile : null;
   const seed = !profile && user ? known.profile(user) : null;
   const path = page.url ? new URL(page.url).pathname : "";
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";
@@ -55,14 +58,17 @@ export function ProfileScreen() {
     <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
       {profile?.own && <button type="button" className="icon-button" aria-label="Settings" onClick={() => navigate({ screen: "settings" })}><Icon name="menu" /></button>}
     </TopBar>
-    <ScreenState name="profile" feed={header} seeded={!!seed} empty={<Notice title="Profile unavailable" />}
+    <ScreenState name="profile" feed={header} replay={!!copy} seeded={!!seed || !!copy} empty={<Notice title="Profile unavailable" />}
       loading={<><Skeleton label="Loading profile" kind="profile" /><Skeleton label="Loading posts" kind="grid" /></>}>
       {profile ? <>
+        {copy && <p className="muted" role="status">Saved preview · Updating profile</p>}
         <Header profile={profile} context={context} actionable={signedIn(page)} />
         <ModeTabs label="Profile sections" icons active={section} options={sections.map(option => ({
           ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, context, mode: "replace" }),
         }))} />
-        {content}
+        {copy?.tiles.length && !section && !grid.keys.length && grid.status === "loading"
+          ? <Grid id={"preview:" + user} keys={copy.tiles.map(tile => tile.code)} items={copy.tiles} />
+          : content}
       </> : seed && <header className="profile">
         <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /></div>
         {seed.name && <p className="profile-name">{seed.name}</p>}

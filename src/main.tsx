@@ -1,3 +1,4 @@
+import { script, viewers, loadViewers } from "./startup";
 import { installMetrics, elapsed } from "./data/metrics.ts";
 import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
@@ -23,7 +24,6 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
-  const script = elapsed();
   noReferrer();
   const hacklet = await connect();
   const connected = elapsed();
@@ -33,7 +33,7 @@ async function start() {
     account: { signedIn: { reader: "account" }, signInUrl },
     decide,
   });
-  const stopMetrics = installMetrics(hacklet, router, script, connected);
+  const stopMetrics = installMetrics(hacklet, router, Math.round(script), connected);
   const data = createAppData(hacklet, router, () => {
     if (!CONTEXTS.some(id => id === router.state.active)) return false;
     router.navigate({ context: "primary", url: ORIGIN + "/", mode: "replace", sameDocument: false, skipGuard: true });
@@ -62,8 +62,13 @@ async function start() {
   };
   const flushDrafts = () => { if (document.visibilityState === "hidden") data.drafts.flush(); };
   document.addEventListener("visibilitychange", flushDrafts);
-  const unwatchSettings = data.settings.subscribe(configure);
-  configure();
+  let unwatchSettings = () => {};
+  const stopWaiting = viewers.subscribe(() => {
+    unwatchSettings = data.settings.subscribe(configure);
+    configure();
+  });
+  // A stalled first page must not prevent notification setup indefinitely.
+  const fallback = setTimeout(loadViewers, 12_000);
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
   const unmount = renderReact(container, { hacklet, router, data });
   hacklet.onRetired(() => {
@@ -71,6 +76,8 @@ async function start() {
     stopNavigation();
     stopMetrics();
     unmount();
+    stopWaiting();
+    clearTimeout(fallback);
     unwatchSettings();
     alerts.close();
     data.close();

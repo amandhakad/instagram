@@ -18,6 +18,7 @@ export const FEEDS = {
   commentCount: "comments.count",
   /** A profile's header, keyed by `profileKey`. */
   profile: "profile",
+  preview: "public.profile",
   /** A grid of posts, keyed by `gridKey`: a profile section, Explore or a keyword. */
   grid: "grid",
   /** Followers or following, keyed by `peopleKey`. */
@@ -61,6 +62,8 @@ export function homeKey(variant: string | null | undefined): HomeKey {
 export const normQuery = (query: string) => query.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 100);
 
 /** A profile key: the username in lower case. */
+export const previewSlot = (user: string) => String(parseInt(hash(user.toLowerCase()), 36) % 20);
+
 export const profileKey = (user: string) => user.toLowerCase();
 
 export type GridSection = "posts" | "reels" | "tagged" | "saved";

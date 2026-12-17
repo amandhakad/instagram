@@ -5,7 +5,7 @@ import "./motion.css";
  * nothing moves when the content arrives. Every piece is a `.sk`, which carries the one shimmer;
  * the wrapper waits 250 ms before it shows, so a fast load never flashes it.
  */
-export type SkeletonKind = "posts" | "grid" | "rows" | "people" | "activity" | "inbox" | "thread" | "profile" | "search" | "tray";
+export type SkeletonKind = "viewer" | "posts" | "grid" | "rows" | "people" | "activity" | "inbox" | "thread" | "profile" | "search" | "tray";
 
 const range = (count: number) => Array.from({ length: count }, (_, index) => index);
 
@@ -18,6 +18,7 @@ export function SkeletonView({ label, kind, rows }: { label: string; kind: Skele
 
 function Body({ kind, rows }: { kind: SkeletonKind; rows?: number }) {
   switch (kind) {
+    case "viewer": return <div className="sk" style={{ height: "100dvh", background: "black" }} />;
     case "posts": return <>{range(rows ?? 2).map(index => <PostSkeleton key={index} />)}</>;
     case "grid": return <div className="skel-grid" aria-hidden="true">{range((rows ?? 4) * 3).map(index => <span key={index} className="sk" />)}</div>;
     case "profile": return <ProfileSkeleton />;

@@ -11,7 +11,8 @@ import type { Renderer } from "./renderer";
 function Ready({ hacklet, children }: { hacklet: Hacklet; children: ReactNode }) {
   useLayoutEffect(() => {
     boot("shell");
-    requestAnimationFrame(() => requestAnimationFrame(() => { boot("ready"); hacklet.ready(); }));
+    hacklet.ready();
+    boot("ready");
   }, [hacklet]);
   return children;
 }

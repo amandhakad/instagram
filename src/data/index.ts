@@ -16,6 +16,11 @@ export type { FeedSnapshot } from "hacklet/sdk/data";
 /** The website contexts: Home and profiles, Search and Explore, and Messages. */
 export const CONTEXTS = ["primary", "explore", "direct"] as const;
 
+/** Only the page's public projection can reach these twenty slots. */
+export function replayable(context: string, name: string, key?: string) {
+  return context === "primary" && name === FEEDS.preview && key !== undefined && /^(?:[0-9]|1[0-9])$/.test(key);
+}
+
 /** Eligibility alone is insufficient. All watches stay in memory until ownership is verified. */
 export function persisted(context: string, name: string, key: string | undefined, publicUser: (user: string) => boolean): boolean {
   if (context !== "primary") return false;
@@ -122,7 +127,7 @@ const FULL_STORE: FeedStore<never, never> = {
 export function createAppData(hacklet: Hacklet, router: Router, resetHome: () => boolean): AppData {
   const scheduler = createScheduler();
   // Each store holds one of its context's watches; past `watchesMax` Hacklet refuses new ones.
-  const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
+  const openMax = Math.max(1, Math.min(26, hacklet.limits.watchesMax) - FIXED_WATCHES);
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
   const settings = createSettings(hacklet);
@@ -177,7 +182,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     actions.clear();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
-    hacklet.save({ router: null });
+    hacklet.save({ router: null, app: null });
     const paths = { primary: "/", explore: "/explore/", direct: "/direct/inbox/" };
     for (const id of CONTEXTS) {
       const context = hacklet.context(id);
@@ -216,7 +221,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, windowed: name === FEEDS.grid }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid }));
         learn(id, name, store);
       }
       stores.set(id, store);

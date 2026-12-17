@@ -18,12 +18,12 @@ import {
   storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey, previewSlot,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, publicPreview, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
@@ -192,6 +192,11 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (header.id && header.user.toLowerCase() === me) noteId(header.id);
     // `web_profile_info` carries the first page of the profile's posts.
     const media = profileMedia(json);
+    if (keyHere(FEEDS.profile) === profileKey(header.user)) {
+      const preview = publicPreview(json, header, media.items);
+      // UTF-8 fits in three bytes per UTF-16 code unit, including surrogate pairs.
+      set(FEEDS.preview, previewSlot(header.user), preview && JSON.stringify(preview).length <= 55_000 ? preview : { cleared: true });
+    }
     if (media.items.length) grid(media.items, gridKey({ user: header.user, section: "posts" }), false, media.more === false ? true : undefined);
     return true;
   };
@@ -607,18 +612,21 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
    * document before any request of the page's: the rows show without waiting for an answer.
    */
   let seeded: Document | null = null;
+  function* scripts(doc: Document) {
+    for (const script of doc.querySelectorAll('script[type="application/json"]')) yield script.textContent ?? "";
+  }
   const seed = (doc: Document) => {
     if (seeded === doc) return;
     seeded = doc;
     if (doc.location.pathname.startsWith("/stories/")) {
       // A story's own page carries its reel in the document (decision-0020).
-      const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+      const texts = scripts(doc);
       const json = embeddedAnswer(texts, ["xdt_api__v1__feed__reels_media", "xdt_api__v1__feed__reels_media__connection"]);
       if (json) reels(json);
       return;
     }
     if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
-    const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+    const texts = scripts(doc);
     const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };

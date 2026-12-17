@@ -26,13 +26,14 @@ interface Props {
   children: ReactNode;
   returning?: boolean;
   seeded?: boolean;
+  replay?: boolean;
   failed?: boolean;
   onRetry?: () => void;
   onWebsite?: () => void;
 }
 
 /** Only the front screen can time out. Keep content mounted through refresh and failure. */
-export function ScreenState({ name, feed, loading, empty, children, seeded, failed, returning, onRetry, onWebsite }: Props) {
+export function ScreenState({ name, feed, loading, empty, children, seeded, replay, failed, returning, onRetry, onWebsite }: Props) {
   const context = useScreenContext();
   const page = usePageStatus();
   const active = useScreenActive();
@@ -64,9 +65,9 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, fail
   const published = forced ? null : feed.updatedAt;
   useEffect(() => {
     if (measuring() && active && !revealed && phase !== "signed-out" && phase !== "loading" && phase !== "error") {
-      visible(name, feed, phase === "seeded" || (phase === "refresh-failed" && !!seeded && !feed.items.length && !feed.value));
+      visible(name, feed, phase === "seeded" || (phase === "refresh-failed" && !!seeded && !feed.items.length && !feed.value), false, replay);
     }
-  }, [active, revealed, phase, name, feed, seeded]);
+  }, [active, revealed, phase, name, feed, seeded, replay]);
   const waiting = phase === "loading" || phase === "seeded" || (phase === "refreshing" && page.status === "loading");
   useEffect(() => {
     setStalled(false);
