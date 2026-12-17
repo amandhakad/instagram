@@ -2,6 +2,7 @@
  * The pager's data (decision-0021): its rows, kept in order for the session whatever the page
  * publishes next, and its writes, shown at once and confirmed by Instagram's page.
  */
+import { epoch, scoped } from "../data/account.ts";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GridItem, PostView } from "../model.ts";
 import { FEEDS, profileKey } from "../shared/feeds.ts";
@@ -95,6 +96,7 @@ export function useReelRows(params: PagerParams) {
 /** `unknown`: clicked, but Instagram's answer did not come; it shows as asked and is not taken. */
 type Phase = "pending" | "done" | "unknown" | "failed";
 const writes = new Map<string, { on: boolean; phase: Phase }>();
+scoped(() => { kept.clear(); writes.clear(); });
 const writeListeners = new Set<() => void>();
 const putWrite = (key: string, entry: { on: boolean; phase: Phase }) => {
   writes.set(key, entry);
@@ -120,10 +122,11 @@ export function shownWrite(action: WriteAction, target: string, value: boolean):
 export function writeReel(input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
   const { action, target, on } = input;
   const key = writeKey(action, target);
+  const turn = epoch;
   putWrite(key, { on, phase: "pending" });
   void writeOnReel(input).catch(() => "unknown" as const)
     .then(outcome => {
-      if (writes.get(key)?.on !== on) return;
+      if (turn !== epoch || writes.get(key)?.on !== on) return;
       if (outcome === "failed" || outcome === "dry-run") {
         putWrite(key, { on, phase: "failed" });
         say(outcome === "dry-run" ? "Dry run: nothing was changed." : `Couldn't ${VERBS[action][on ? 0 : 1]}. Try again.`);

@@ -7,8 +7,7 @@
  * Lists accumulate per feed and key, the DOM's first page and the tapped pages in one state: where
  * a page goes is decided by its content (`./lists.ts`), never by the clock. Each is capped.
  *
- * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
- * profile answer gives that id; the page's DOM names it only until an answer does.
+ * The DOM proves the account. A matching profile or story answer can add the numeric id.
  */
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
@@ -26,7 +25,7 @@ import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
   nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
-import { answer, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
+import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietVideos } from "./quiet.ts";
@@ -48,12 +47,8 @@ const LISTS_MAX = 120;
 /** Query parameters that mark a request for a list's next page. */
 const CURSORS = ["max_id", "after", "next_max_id", "page", "min_id"];
 
-/** The applet's own username, for "own" flags: from a profile answer for `meId`, else the page. */
 let me: string | null = null;
-/** The applet's own user id, from the site's `ds_user_id` cookie. */
 let meId: string | null = null;
-/** Whether `me` came from an answer, which the DOM then does not overrule. */
-let meFromAnswer = false;
 /** The username of each user id seen, so a followers answer finds its profile. */
 const users = new Map<string, string>();
 /** The shortcode of each media id seen, so a comments answer finds its post. */
@@ -194,7 +189,7 @@ export function startPage(page: PageRuntime) {
     remember(profileAnswers, header.user.toLowerCase(), json);
     if (profileAnswers.size > 20) profileAnswers.delete(profileAnswers.keys().next().value!);
     set(FEEDS.profile, profileKey(header.user), header);
-    if (meId !== null && header.id === meId && me !== header.user) identify(header.user, true);
+    if (header.id && header.user.toLowerCase() === me) noteId(header.id);
     // `web_profile_info` carries the first page of the profile's posts.
     const media = profileMedia(json);
     if (media.items.length) grid(media.items, gridKey({ user: header.user, section: "posts" }), false, media.more === false ? true : undefined);
@@ -344,7 +339,7 @@ export function startPage(page: PageRuntime) {
 
   let storiesAnswer: unknown = null;
   function stories(json: unknown) {
-    const rings = storiesOf(json, me, meId);
+    const rings = storiesOf(json, me, meId, noteId);
     if (!rings.length) return;
     storiesAnswer = json;
     merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
@@ -377,10 +372,10 @@ export function startPage(page: PageRuntime) {
    * Sets the applet's own username and marks it again wherever it was published before it was
    * known: the profiles and the stories tray from their answers, and the people rows' buttons.
    */
-  function identify(user: string | null, fromAnswer: boolean) {
-    if (user === me) { meFromAnswer ||= fromAnswer; return; }
+  function identify(user: string | null) {
+    if (user === me) return;
+    if (me !== null) switchAccount();
     me = user;
-    meFromAnswer = fromAnswer;
     for (const json of [...profileAnswers.values()]) profile(json);
     if (storiesAnswer !== null) stories(storiesAnswer);
     for (const [id, state] of lists) {
@@ -391,10 +386,11 @@ export function startPage(page: PageRuntime) {
     }
   }
   /** Another account (or none): nothing kept for the one before is shown as this one's. */
-  function switchAccount(id: string | null) {
-    meId = id;
-    me = null;
-    meFromAnswer = false;
+  function switchAccount() {
+    meId = null;
+    resetExpected();
+    users.clear();
+    codes.clear();
     lists.clear();
     tapped.clear();
     profileAnswers.clear();
@@ -402,6 +398,12 @@ export function startPage(page: PageRuntime) {
     storiesAnswer = null;
     badges = NO_BADGES;
     handle(FEEDS.badges).set(badges);
+  }
+
+  function noteId(id: string) {
+    if (meId !== null) return;
+    meId = id;
+    wakeDom();
   }
 
   page.net.tap(PATTERNS, response => {
@@ -469,24 +471,15 @@ export function startPage(page: PageRuntime) {
     navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
   };
   const fromDom = (doc: Document) => {
-    const cookieId = userIdOf(doc);
-    if (cookieId !== meId) {
-      // Signed in after being signed out keeps the public lists; one account after another does not.
-      if (meId !== null) switchAccount(cookieId);
-      else {
-        meId = cookieId;
-        for (const json of [...profileAnswers.values()]) profile(json);
-      }
-    }
     const account = accountOf(doc);
     if (account !== null) {
-      const value: SessionValue = account === false ? false : { user: account.user, avatar: account.avatar };
+      identify(account === false ? null : account.user.toLowerCase());
+      const value: SessionValue = account === false ? false : { ...account, id: meId ?? undefined };
       const text = JSON.stringify(value);
       if (text !== session) {
         session = text;
         handle(FEEDS.session).set(value);
       }
-      if (!meFromAnswer) identify(account === false ? null : account.user, false);
     }
     // The numbers on the page's own Direct and Notifications badges, signed in only, read again
     // only when the navigation bar changed (or could not be found to watch).
@@ -638,11 +631,3 @@ export function startPage(page: PageRuntime) {
 
 /** The number of records a list feed keeps, by feed, for its declaration. */
 export const MAX = { home: POSTS_MAX, rows: ROWS_MAX, mutations: MUTATIONS_MAX };
-
-/** The signed-in user's id from the site's `ds_user_id` cookie, or null. */
-export function userIdOf(doc: Document): string | null {
-  let cookie = "";
-  try { cookie = doc.cookie ?? ""; } catch { return null; }
-  const found = /(?:^|;\s*)ds_user_id=(\d{1,30})(?:;|$)/.exec(cookie);
-  return found ? found[1]! : null;
-}

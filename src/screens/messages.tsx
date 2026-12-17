@@ -6,7 +6,7 @@ import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
 import { Avatar, Icon, InlineError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
-import { useData, useFeed, useList } from "../ui/data";
+import { useData, useDraft, useFeed, useList } from "../ui/data";
 import { useRefresh, useScreenPage } from "../screen";
 
 /**
@@ -73,7 +73,7 @@ export function ThreadScreen() {
       </ScreenState>
       <div ref={end} />
     </PageScroller>
-    {here && key(FEEDS.thread) && <Composer thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
+    {here && key(FEEDS.thread) && <Composer key={key(FEEDS.thread)} thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
       matches={text => rows.filter(message => message.mine && message.text === text).length} />}
   </div>;
 }
@@ -88,7 +88,8 @@ const flat = (value: string) => value.replace(/\s+/g, " ").trim();
  */
 function Composer({ thread, context, disabled, matches }: { thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
   const { actions } = useData();
-  const [text, setText] = useState("");
+  const draft = useDraft("thread." + thread);
+  const text = draft.text;
   const [failed, setFailed] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<{ text: string; count: number } | null>(null);
   const [retryable, setRetryable] = useState(false);
@@ -98,7 +99,7 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
     if (!arrived) return;
     setUnsure(null);
     setFailed(null);
-    setText("");
+    draft.clear(text);
   }, [arrived]);
   const submit = () => {
     const value = text.trim();
@@ -109,7 +110,7 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
     setSending(true);
     void actions.send({ thread, text: value, context }).then(result => {
       setSending(false);
-      if (result.outcome === "ok") setText("");
+      if (result.outcome === "ok") draft.clear(text);
       else if (result.outcome === "dry-run") setFailed("Dry run: the message box was found and nothing was sent.");
       else if (result.outcome === "unknown") {
         setUnsure({ text: flat(value), count });
@@ -121,7 +122,7 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
     });
   };
   const edit = (value: string) => {
-    setText(value);
+    draft.edit(value);
     if (unsure || failed) {
       setRetryable(false);
       setUnsure(null);
@@ -130,9 +131,10 @@ function Composer({ thread, context, disabled, matches }: { thread: string; cont
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-row">
-      <input aria-label="Message" placeholder="Message…" value={text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={sending} />
+      <input aria-label="Message" placeholder="Message…" value={text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={sending || draft.loading} />
       <button type="submit" className="link primary-text" disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
+    {draft.failed && <InlineError>Draft storage unavailable.</InlineError>}
     {failed && <InlineError>{failed} {retryable &&
       <button type="submit" className="link" disabled={disabled || sending}>Retry</button>}</InlineError>}
   </form>;

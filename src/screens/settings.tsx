@@ -1,3 +1,4 @@
+import { epoch } from "../data/account.ts";
 import { useId, useState } from "react";
 import { HackletError } from "hacklet/sdk";
 import { ScrollMemory, useHacklet, useStore } from "hacklet/sdk/react";
@@ -30,7 +31,7 @@ function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: s
 export function SettingsScreen() {
   const hacklet = useHacklet();
   const store = useData().settings;
-  const { settings, loaded } = useStore(store);
+  const { settings, loaded, failed } = useStore(store);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const can = hacklet.limits.userActions === true;
@@ -45,8 +46,10 @@ export function SettingsScreen() {
     setError(null);
     setAsking(true);
     // Called in the tap itself: Hacklet refuses it later (USER_ACTION_REQUIRED).
+    const turn = epoch;
     hacklet.notifications.enable()
       .then(enabled => {
+        if (epoch !== turn) return;
         save({ notify: enabled });
         if (!enabled) setError("Android didn't allow notifications. Allow them in Applet info.");
       }, failure => setError(failure instanceof HackletError && failure.code === "USER_ACTION_REQUIRED"
@@ -60,6 +63,7 @@ export function SettingsScreen() {
       <h2 className="settings-head">Notifications</h2>
       <Switch label="Notifications" on={settings.notify} disabled={!loaded || asking || (!can && !settings.notify)}
         sub={can ? undefined : "Not available on this phone."} onChange={turn} />
+      {failed && <InlineError>Couldn’t load settings. Reopen Instagram to try again.</InlineError>}
       {error && <InlineError>{error}</InlineError>}
       <p className="settings-note muted">They come while Instagram is open on this phone, in front or in the background, from what its pages load anyway. Nothing is notified for the screen you are looking at.</p>
       {settings.notify && <>

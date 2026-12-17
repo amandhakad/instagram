@@ -27,7 +27,7 @@ const onInstagram = <T>(read: (doc: Document) => T) => (doc: Document): T | null
  */
 const SIGN_IN = new Set(["https://accounts.spotify.com", "https://accounts.google.com", "https://accounts.youtube.com", "https://consent.youtube.com"]);
 const signIn = (doc: Document | undefined) => SIGN_IN.has(doc?.location?.origin ?? "");
-const scoped = new Set(["act", "comment", "sendMessage"]);
+const scoped = new Set(["act", "comment", "sendMessage", "comments.like"]);
 function sameAccount(doc: Document, args: unknown) {
   const owner = (args as { account?: unknown } | null)?.account;
   const live = accountEvidence(doc);

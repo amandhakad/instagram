@@ -381,13 +381,15 @@ export function collectMedia(json: unknown, max = 300): Json[] {
 // ---- Stories ----------------------------------------------------------------------------------
 
 /** The story tray (`reels_tray`), in Instagram's order. */
-export function storiesOf(json: unknown, me: string | null, meId: string | null = null): StoryRing[] {
+export function storiesOf(json: unknown, me: string | null, meId: string | null = null, identify?: (id: string) => void): StoryRing[] {
   const tray = arrayAt(json, "tray").length ? arrayAt(json, "tray") : arrayAt(objectAt(graphqlRoots(json), "xdt_api__v1__feed__reels_tray"), "tray");
   const rings: StoryRing[] = [];
   for (const reel of tray) {
     const owner = objectAt(reel, "user") ?? objectAt(reel, "owner");
     const user = stringAt(owner, "username");
     if (!validUser(user)) continue;
+    const ownerId = idAt(owner, "pk", "id");
+    if (ownerId && user.toLowerCase() === me?.toLowerCase()) identify?.(ownerId);
     const latest = numberAt(reel, "latest_reel_media") ?? 0;
     const seenAt = numberAt(reel, "seen") ?? 0;
     const seen = boolAt(reel, "seen") || (latest > 0 && seenAt >= latest);
@@ -395,7 +397,7 @@ export function storiesOf(json: unknown, me: string | null, meId: string | null 
       user,
       avatar: imageUrl(stringAt(owner, "profile_pic_url")),
       seen,
-      own: (meId !== null && idAt(owner, "pk", "id") === meId) || (me !== null && user.toLowerCase() === me.toLowerCase()),
+      own: (meId !== null && ownerId === meId) || (me !== null && user.toLowerCase() === me.toLowerCase()),
       label: `Story by ${user}, ${seen ? "seen" : "not seen"}`,
     });
   }

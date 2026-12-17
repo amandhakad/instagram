@@ -215,3 +215,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0034: Match the loading grid and keep controls legible
 
 2026-12-18, native parity verification. The V8 loader applied the same three-column layout to both wrapper and body. V11 showed filled outlines hiding their internal strokes and a transparent image exposing the ring gradient. Apply each layout once and keep an opaque avatar placeholder until decode. Use the same account's known picture when a row omits it.
+
+## decision-0035: Keep Instagram data with the verified account
+
+2026-12-18, native parity verification. Step 6 supersedes the shared keys in decision-0015. A profile link or the Direct inbox heading proves the username. Only a matching profile or story answer can supply its numeric id. Use the lower-case route name for account documents because an id can arrive late. Revision checks and a read after copying protect the first migration. Keep the old documents untouched. Music and Reels preferences remain device-wide. On a switch, retire Instagram pages and pending work before a fresh Home can appear.

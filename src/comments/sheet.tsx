@@ -14,10 +14,11 @@ import { useHacklet, useRouterActions } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
+import { epoch, scoped, owner } from "../data/account.ts";
 import { startWrite, measuring } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
-import { useData, useFeed } from "../ui/data.ts";
+import { useData, useDraft, useFeed } from "../ui/data.ts";
 import "./comments.css";
 
 export interface CommentsSheetProps {
@@ -67,12 +68,14 @@ const textOf = (comment: CommentView) => flat(comment.parts.map(part => part.tex
 interface Pending {
   id: string;
   text: string;
+  typed: string;
   phase: "posting" | "posted" | "failed" | "unsure";
 }
 
 // Comment likes, by comment id, for the session: shown at once, kept once the page took them.
 type LikePhase = "pending" | "done" | "unsure";
 const likes = new Map<string, { on: boolean; phase: LikePhase }>();
+scoped(() => likes.clear());
 const likeListeners = new Set<() => void>();
 const putLike = (id: string, entry: { on: boolean; phase: LikePhase } | null) => {
   if (entry) likes.set(id, entry);
@@ -111,8 +114,11 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const [place, setPlace] = useState<"going" | "here" | "failed">(prepare ? "going" : "here");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [text, setText] = useState("");
+  const draft = useDraft("post." + code);
+  const [submitted, setSubmitted] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const prefix = replyTo ? "@" + replyTo + " " : "";
+  const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -148,47 +154,51 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     });
   }, [shownTexts]);
 
-  const post = useCallback((value: string, id = `p${Date.now()}`) => {
-    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, phase: "posting" }]);
+  const post = useCallback((value: string, typed: string, id = `p${Date.now()}`) => {
+    const turn = epoch;
+    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, typed, phase: "posting" }]);
     const run = async () => {
-      if (prepare && !await prepare()) return "failed" as const;
+      if (!owner || (prepare && !await prepare()) || turn !== epoch) return "failed" as const;
       return actions.comment({ code, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
     };
     void run().then(outcome => {
+      if (turn !== epoch) return;
       const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
       setPending(rows => rows.map(row => (row.id === id ? { ...row, phase } : row)));
+      if (phase === "posted") draft.clear(typed);
       if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
       if (measuring() && outcome === "dry-run") hacklet.debug("comments.dry", {});
       // Instagram lists a new comment once the comments load again.
       if (phase === "posted" || phase === "unsure") router.reload(context);
     });
-  }, [actions, code, context, mediaId, known, prepare, hacklet, router, onPosted]);
+  }, [actions, code, context, mediaId, known, prepare, hacklet, router, onPosted, draft]);
 
   const submit = () => {
     const value = text.trim();
-    if (!value) return;
-    setText("");
+    if (!value || !draft.text.trim() || submitted === draft.text) return;
+    setSubmitted(draft.text);
     setReplyTo(null);
-    post(value);
+    post(value, draft.text);
   };
 
   const reply = useCallback((user: string) => {
     setReplyTo(user);
-    setText(current => (current.startsWith(`@${user} `) ? current : `@${user} ${current.replace(/^@\S+\s/, "")}`));
     input.current?.focus();
   }, []);
 
   const like = useCallback((comment: CommentView, on: boolean) => {
+    const turn = epoch;
     const clock = startWrite("comment.like", context);
     putLike(comment.id, { on, phase: "pending" });
     // Confirmed by Instagram's answer. Without one, a heart the page turned keeps showing as
     // asked but unconfirmed; a refusal, or no click, rolls back. Never clicked twice.
     const run = async (): Promise<"done" | "unsure" | "failed"> => {
-      if (prepare && !await prepare()) return "failed";
+      if (!owner || (prepare && !await prepare()) || turn !== epoch) return "failed";
       let result;
       try {
-        result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on }, { deadlineMs: 10_000 });
+        result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on, account: owner }, { deadlineMs: 10_000 });
       } catch { return "failed"; }
+      if (turn !== epoch) return "unsure";
       const value = result.value as { satisfied?: boolean; ok?: boolean } | undefined;
       if (value?.satisfied) return "done";
       if (value?.ok === false) return "failed";
@@ -201,7 +211,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     };
     void run().then(outcome => {
       clock?.finish(outcome);
-      if (likes.get(comment.id)?.on !== on) return;
+      if (turn !== epoch || likes.get(comment.id)?.on !== on) return;
       if (measuring() && outcome === "unsure") hacklet.debug("comments.like", { outcome });
       putLike(comment.id, outcome === "failed" ? null : { on, phase: outcome });
     });
@@ -212,13 +222,19 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
     {replyTo && <div className="cm-replying">
       <span>Replying to @{replyTo}</span>
-      <button type="button" aria-label="Cancel reply" onClick={() => { setReplyTo(null); setText(current => current.replace(/^@\S+\s/, "")); }}><Icon name="close" /></button>
+      <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" /></button>
     </div>}
+    {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
       <input ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo}…` : "Add a comment…"} value={text} maxLength={2200}
-        enterKeyHint="send" onChange={event => setText(event.target.value)}
+        disabled={draft.loading} enterKeyHint="send" onChange={event => {
+          const next = event.target.value;
+          setSubmitted(null);
+          if (!next.startsWith(prefix)) { setReplyTo(null); return; }
+          draft.edit(next.slice(prefix.length));
+        }}
         onFocus={() => { setFocused(true); setExpanded(true); }} onBlur={() => setFocused(false)} />
-      <button type="submit" className="cm-post" disabled={!text.trim()}>Post</button>
+      <button type="submit" className="cm-post" disabled={!draft.text.trim() || submitted === draft.text}>Post</button>
     </div>
   </form>;
 
@@ -231,7 +247,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
         empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
         {comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
       </ScreenState>}
-      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.id)} onDrop={() => setPending(rows => rows.filter(item => item.id !== row.id))} />)}
+      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.typed, row.id)} onDrop={() => { draft.clear(row.typed); setPending(rows => rows.filter(item => item.id !== row.id)); }} />)}
     </div>
   </BottomSheet>;
 }

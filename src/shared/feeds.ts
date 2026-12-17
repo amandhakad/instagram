@@ -134,7 +134,7 @@ export function hash(text: string): string {
 }
 
 /** The session feed's value: the account Instagram shows, false signed out. */
-export type SessionValue = { user: string; avatar: string | null } | false;
+export type SessionValue = { user: string; avatar: string | null; id?: string } | false;
 
 /** One answer of Instagram to a write, as the `mutations` feed and `act` keep it. */
 export interface Mutation {

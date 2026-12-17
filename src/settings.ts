@@ -1,7 +1,5 @@
-/**
- * The applet's settings: one document `app` in the `settings` collection of applet storage, held
- * in a store without a UI framework, so the notifications and the Settings screen read the same.
- */
+/** Notifications and Settings share one store for the verified account. */
+import { indexAccount, ordered } from "./data/account.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { putDocument } from "./alerts/put.ts";
 import type { Store } from "hacklet/sdk/data";
@@ -27,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
 });
 
 const COLLECTION = "settings";
-const KEY = "app";
 
 /** The stored values over the defaults, field by field, so an older or damaged document never breaks a screen. */
 export function settingsOf(stored: unknown): Settings {
@@ -39,9 +36,10 @@ export function settingsOf(stored: unknown): Settings {
   return out;
 }
 
-export interface SettingsState { settings: Settings; loaded: boolean }
+export interface SettingsState { settings: Settings; loaded: boolean; key?: string; count?: number; failed?: boolean }
 
 export interface SettingsStore extends Store<SettingsState> {
+  select(user: string | null, id?: string): void;
   /** Shows the change at once and stores the whole document. */
   save(change: Partial<Settings>): Promise<void>;
 }
@@ -53,23 +51,42 @@ export function createSettings(hacklet: Pick<Hacklet, "storage" | "debug">): Set
     state = next;
     for (const listener of listeners) listener();
   };
-  /** Changes made before the stored document was read, applied over it. */
-  let early: Partial<Settings> = {};
-  hacklet.storage.get(COLLECTION, KEY)
-    .then(({ document }) => document?.value, () => undefined)
-    .then(value => set({ settings: { ...settingsOf(value), ...early }, loaded: true }));
-
-  let queue: Promise<void> = Promise.resolve();
+  let generation = 0;
   return {
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     getSnapshot: () => state,
-    save(change) {
-      if (!state.loaded) early = { ...early, ...change };
-      set({ ...state, settings: { ...state.settings, ...change } });
-      const value = state.settings;
-      queue = queue.then(() => putDocument(hacklet.storage, COLLECTION, KEY, value))
-        .then(() => undefined, () => { hacklet.debug("settings.save", { ok: false }); });
-      return queue;
+    select(user, id) {
+      const turn = ++generation;
+      set({ settings: DEFAULT_SETTINGS, loaded: false });
+      if (!user) return;
+      void ordered(async () => {
+        if (turn !== generation) return;
+        const { key, count, copied, renamed } = await indexAccount(hacklet.storage, user, id);
+        const { document } = await hacklet.storage.get(COLLECTION, key);
+        if (turn !== generation) return;
+        hacklet.debug("account", { event: "indexed", count, copied, renamed });
+        set({ settings: settingsOf(document?.value), loaded: true, key, count });
+      }).catch(() => {
+        if (turn !== generation) return;
+        hacklet.debug("account", { event: "storage-failed" });
+        set({ settings: DEFAULT_SETTINGS, loaded: false, failed: true });
+      });
+    },
+    async save(change) {
+      const { key, settings } = state;
+      if (!key) return;
+      const next = { ...settings, ...change };
+      set({ ...state, settings: next });
+      await ordered(async () => {
+        try {
+          await putDocument(hacklet.storage, COLLECTION, key, { v: 1, ...next }, false);
+        } catch (error) {
+          hacklet.debug("settings.save", { ok: false });
+          const { document } = await hacklet.storage.get(COLLECTION, key);
+          if (state.settings === next) set({ ...state, settings: settingsOf(document?.value) });
+          throw error;
+        }
+      });
     },
   };
 }

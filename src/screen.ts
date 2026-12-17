@@ -82,6 +82,6 @@ export function useForgetOnSignOut(signedIn: boolean | undefined) {
     const now = signedIn ? "no" : "yes";
     if (last === now) return;
     try { localStorage.setItem(SIGNED_OUT_KEY, now); } catch { /* storage unavailable */ }
-    if (!signedIn) hacklet.forgetCached().catch(console.error);
+    if (!signedIn) for (const id of ["primary", "explore", "direct"]) void hacklet.forgetCached(id).catch(() => {});
   }, [hacklet, signedIn]);
 }

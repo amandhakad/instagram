@@ -1,3 +1,4 @@
+import { scoped } from "./account.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { FeedSnapshot } from "hacklet/sdk/data";
@@ -28,6 +29,11 @@ let visit: Visit | undefined;
 const first = new Set<string>();
 const updated = new Map<string, number>();
 const refreshes = new Map<string, { generation: number; seen: number; loading: boolean; finish(outcome: string): void }>();
+
+scoped(() => {
+  updated.clear();
+  for (const pending of refreshes.values()) pending.finish("retired");
+});
 
 function report(v: Visit) {
   if (v.logged || v.shown === undefined || v.data === undefined) return;

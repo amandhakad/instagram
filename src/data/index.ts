@@ -1,3 +1,4 @@
+import { epoch, identify, owner, scoped } from "./account.ts";
 import { elapsed, measuring, metric } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
@@ -5,6 +6,7 @@ import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
+import { createDrafts } from "./drafts.ts";
 import { createSettings, type SettingsStore } from "../settings.ts";
 
 export type { FeedSnapshot } from "hacklet/sdk/data";
@@ -98,6 +100,7 @@ export interface AppData {
   actions: Actions;
   /** The applet's settings, kept in applet storage. */
   settings: SettingsStore;
+  drafts: ReturnType<typeof createDrafts>;
   /**
    * Bumped when Instagram shows another account (or none) than before: every store closed and
    * every context's kept pages forgotten, so no screen shows the last account's data.
@@ -113,13 +116,15 @@ const FULL_STORE: FeedStore<never, never> = {
   get watch(): never { throw new Error("No watch: too many screens are open"); },
 };
 
-export function createAppData(hacklet: Hacklet): AppData {
+export function createAppData(hacklet: Hacklet, resetHome: () => boolean): AppData {
   const scheduler = createScheduler();
   // Each store holds one of its context's watches; past `watchesMax` Hacklet refuses new ones.
   const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
   const settings = createSettings(hacklet);
+  const drafts = createDrafts(hacklet);
+  const detachDrafts = settings.subscribe(() => drafts.select(settings.getSnapshot().key));
   const learning = new Map<string, () => void>();
 
   // Posts, tiles and profiles the stores deliver fill the table of known ones.
@@ -156,39 +161,48 @@ export function createAppData(hacklet: Hacklet): AppData {
   };
 
   const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { scheduler });
-  const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
-  let account = nameOf(session.getSnapshot().value);
-  if (measuring() && account !== null) metric("account", { event: "known", ms: elapsed(), count: account ? 1 : 0 });
-  let epoch = 0;
+  let account: string | false | null = null;
+  let id: string | undefined;
   const actions = createActions(hacklet, () => {
     const current = session.getSnapshot();
-    return current.status === "ready" && typeof account === "string" ? account : null;
+    return current.status === "ready" && current.value && current.value.user.toLowerCase() === owner ? owner : null;
   });
   const epochListeners = new Set<() => void>();
-  const unwatchSession = session.subscribe(() => {
-    const snapshot = session.getSnapshot();
-    const now = nameOf(snapshot.value);
-    if (snapshot.status !== "ready" || now === null || now === account) return;
-    const changed = account !== null;
-    if (measuring()) metric("account", { event: changed ? "changed" : "known", ms: elapsed(), count: now ? 1 : 0 });
-    account = now;
-    if (!changed) return;
+  const unregister = scoped(() => {
+    settings.select(null);
     shutAll();
     known.clear();
     actions.clear();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
+    hacklet.save({ router: null });
     const paths = { primary: "/", explore: "/explore/", direct: "/direct/inbox/" };
     for (const id of CONTEXTS) {
       const context = hacklet.context(id);
       const started = context.state.generation > 0 || context.state.loading;
       context.forget({ keepInputs: false, retireSource: true });
+      if (started && id === "primary" && resetHome()) continue;
       if (started) void context.navigate("https://www.instagram.com" + paths[id], { mode: "replace" })
         .catch(() => { /* Keep the old document retired until the next navigation. */ });
     }
-    epoch += 1;
+    hacklet.entities.clear();
     for (const listener of epochListeners) listener();
   });
+  const sync = () => {
+    const { status, value } = session.getSnapshot();
+    if (status !== "ready" || value === null) return;
+    const next = value && value.user.toLowerCase();
+    const numeric = value ? value.id : undefined;
+    if (account === next && (!numeric || id === numeric)) return;
+    const same = account === next;
+    account = next;
+    id = numeric;
+    const changed = identify(next);
+    if (!same && measuring()) metric("account", { event: changed ? "changed" : "known", ms: elapsed(), count: next ? 1 : 0 });
+    if (next) settings.select(next, numeric);
+  };
+  const unwatchSession = session.subscribe(sync);
+  sync();
 
   return {
     feed<R, V>(name: string, key: string | undefined, context: string) {
@@ -215,6 +229,7 @@ export function createAppData(hacklet: Hacklet): AppData {
     known,
     actions,
     settings,
+    drafts,
     epoch: {
       subscribe(listener) { epochListeners.add(listener); return () => { epochListeners.delete(listener); }; },
       getSnapshot: () => epoch,
@@ -222,6 +237,9 @@ export function createAppData(hacklet: Hacklet): AppData {
     close() {
       clearInterval(sampler);
       unwatchSession();
+      unregister();
+      settings.select(null);
+      detachDrafts();
       shutAll();
       session.close();
     },

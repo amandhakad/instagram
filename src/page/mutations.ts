@@ -113,7 +113,7 @@ export function noteSend(ok: boolean, at = Date.now()): void {
 /** The first message answer since the send started, or null. */
 export const sendResult = (): { ok: boolean } | null => sends.find(send => send.at >= sendSince) ?? null;
 
-/** For the tests: forgets every waiting write. */
+/** Forget every waiting write when the account changes. */
 export function resetExpected() {
   expected = [];
   roots = [];

@@ -3,7 +3,7 @@ import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
 import { createRouter } from "hacklet/sdk/router";
 import { createAlerts, prefsOf } from "./alerts/watch";
-import { createAppData } from "./data/index";
+import { CONTEXTS, createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
 import { OVERLAY_SCREENS, ROUTES, signInUrl } from "./routes";
@@ -34,7 +34,11 @@ async function start() {
     decide,
   });
   const stopMetrics = installMetrics(hacklet, router, script, connected);
-  const data = createAppData(hacklet);
+  const data = createAppData(hacklet, () => {
+    if (!CONTEXTS.some(id => id === router.state.active)) return false;
+    router.navigate({ context: "primary", url: ORIGIN + "/", mode: "replace", sameDocument: false, skipGuard: true });
+    return true;
+  });
   installMusic(hacklet, router);
   bindReels(hacklet, router, data);
   const stopNavigation = installNavigation(hacklet, router, data);
@@ -44,21 +48,26 @@ async function start() {
   router.onDone(id => {
     // The native Reels pager (decision-0021) or a return to it owns the step back.
     if (id !== "primary" || !inViewer(router.status(id).url) || router.state.overlay.length > 0 || resuming()) return;
+    const epoch = data.epoch.getSnapshot();
     setTimeout(() => {
-      if (inViewer(router.status(id).url) && router.state.overlay.length === 0 && !resuming()) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
+      if (epoch === data.epoch.getSnapshot() && inViewer(router.status(id).url) && router.state.overlay.length === 0 && !resuming()) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
     }, SETTLE_MS);
   });
   // Notifications follow the settings: on, off and the kinds, from the stored document on.
   const alerts = createAlerts({ hacklet, router, session: data.session });
   const configure = () => {
-    const { settings, loaded } = data.settings.getSnapshot();
-    if (loaded) alerts.configure(prefsOf(settings));
+    const { settings, key, count } = data.settings.getSnapshot();
+    if (key) alerts.configure(prefsOf(settings), key, count ?? 1);
+    else alerts.close();
   };
+  const flushDrafts = () => { if (document.visibilityState === "hidden") data.drafts.flush(); };
+  document.addEventListener("visibilitychange", flushDrafts);
   const unwatchSettings = data.settings.subscribe(configure);
   configure();
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
   const unmount = renderReact(container, { hacklet, router, data });
   hacklet.onRetired(() => {
+    document.removeEventListener("visibilitychange", flushDrafts);
     stopNavigation();
     stopMetrics();
     unmount();

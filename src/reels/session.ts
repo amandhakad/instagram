@@ -7,6 +7,7 @@
  * it. Reels' pages (`/reels/`, `/reel/<code>/`, `/reels/audio/<id>/`) are hosts: in front with no
  * overlay, a host opens its overlay, or steps back when the person just closed one.
  */
+import { epoch as accountEpoch, scoped } from "../data/account.ts";
 import { measuring, startWrite, type WriteClock } from "../data/metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { AppData } from "../data/index.ts";
@@ -214,8 +215,22 @@ function waitFor(context: string, test: (status: RouteStatus) => boolean, ms: nu
 
 /** One move of a hidden page at a time: a like and the next reels never pull it two ways. */
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(run: () => Promise<T>): Promise<T> {
-  const next = queue.then(run, run);
+scoped(() => {
+  places.clear();
+  taken.clear();
+  commentsAdded.clear();
+  audios.clear();
+  opened = leaving = resume = notice = null;
+  queue = Promise.resolve();
+});
+
+function serial<T>(run: () => Promise<T>, cancelled: T): Promise<T> {
+  const turn = accountEpoch;
+  const next = queue.then(async () => {
+    if (turn !== accountEpoch) return cancelled;
+    const result = await run();
+    return turn === accountEpoch ? result : cancelled;
+  });
   queue = next.catch(() => undefined);
   return next;
 }
@@ -249,7 +264,7 @@ export function alignPlayer(context: string, code: string, advance: number) {
     const result = await hacklet.context(context).invoke<{ status: string }>("reels.go",
       { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
     if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance });
-  }).catch(() => undefined);
+  }, undefined).catch(() => undefined);
   return () => { cancelled = true; };
 }
 
@@ -296,18 +311,18 @@ export function writeOnReel(input: WriteInput & { code: string }): Promise<Outco
     if (!current() || live.status !== "ready" || !live.value || live.value.user !== owner.user) return "failed";
     queued = true;
     return data.actions.write({ ...input, clock, reel: here ? code : undefined });
-  }).finally(() => { if (!queued) clock?.finish("failed"); });
+  }, "failed").finally(() => { if (!queued) clock?.finish("failed"); });
 }
 
 /** Open the individual permalink for website actions and media recovery. */
 export function ensureReel(context: string, code: string): Promise<boolean> {
-  return serial(() => go(context, `${ORIGIN}/reel/${code}/`, path => individualReel(path, code)));
+  return serial(() => go(context, `${ORIGIN}/reel/${code}/`, path => individualReel(path, code)), false);
 }
 
 /** The page shows post `code`'s comments, where Instagram lists them and takes a comment or a like. */
 export function ensureComments(context: string, code: string): Promise<boolean> {
   const here = new RegExp(`^/(?:[A-Za-z0-9._]{1,30}/)?p/${code}/comments/?$`);
-  return serial(() => go(context, `${ORIGIN}/p/${code}/comments/`, path => here.test(path)));
+  return serial(() => go(context, `${ORIGIN}/p/${code}/comments/`, path => here.test(path)), false);
 }
 
 /** The page whose reels a source pages through. */
@@ -323,21 +338,22 @@ export function sourcePage(params: Pick<PagerParams, "source" | "key">): { url: 
  * it away (a page loaded again starts with reels of its own), else scrolls it to the end.
  */
 export function moreReels(params: PagerParams): Promise<boolean> {
+  const turn = accountEpoch;
   return serial(async () => {
     const { hacklet, router } = binding();
     const page = sourcePage(params);
     const was = page.here(pathOf(router.status(params.context).url));
-    if (!await go(params.context, page.url, page.here)) return false;
+    if (!await go(params.context, page.url, page.here) || turn !== accountEpoch) return false;
     if (!was) return true;
     const result = await hacklet.context(params.context).command("reels.more", {}, { deadlineMs: 10_000 });
     return result.outcome === "done";
-  });
+  }, false);
 }
 
 /** Takes the page to an audio's page, for its reels. */
 export function ensureAudio(context: string, id: string): Promise<boolean> {
   const page = sourcePage({ source: "audio", key: id });
-  return serial(() => go(context, page.url, page.here));
+  return serial(() => go(context, page.url, page.here), false);
 }
 
 /** Runs a page command once the context's page shows reel `code`. */
