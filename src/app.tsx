@@ -15,7 +15,7 @@ import { FollowsScreen } from "./screens/follows";
 import { HomeScreen } from "./screens/home";
 import { MediaScreen } from "./screens/media";
 import { InboxScreen, ThreadScreen } from "./screens/messages";
-import { PostScreen } from "./screens/post";
+import { FeedPostScreen, PostScreen } from "./screens/post";
 import { ProfileScreen } from "./screens/profile";
 import { SettingsScreen } from "./screens/settings";
 import { StoryScreen } from "./stories/viewer";
@@ -25,7 +25,7 @@ import { AudioHost, AudioScreen, clearLeaving, ReelHost, ReelsHost, ReelsScreen 
 // Music contexts show only as websites (sign-in), never as screens.
 const SCREENS: Record<string, ComponentType> = guardMusic({
   home: HomeScreen, activity: ActivityScreen, explore: ExploreScreen, search: SearchScreen, keyword: KeywordScreen,
-  post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
+  "feed-post": FeedPostScreen, post: PostScreen, comments: CommentsScreen, profile: ProfileScreen, follows: FollowsScreen, inbox: InboxScreen, thread: ThreadScreen, media: MediaScreen,
   story: StoryScreen, settings: SettingsScreen,
   reels: ReelsScreen, audio: AudioScreen, "reels-host": ReelsHost, "reel-host": ReelHost, "audio-host": AudioHost,
 });

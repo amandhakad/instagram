@@ -111,9 +111,9 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
       if (visit !== v) return;
       v.shown = Math.max(0, Date.now() - v.start);
       // These routes can draw their initial controls without waiting for a feed.
-      if (v.data === undefined && ["search", "media", "settings"].includes(v.screen)) {
+      if (v.data === undefined && ["search", "media", "feed-post", "settings"].includes(v.screen)) {
         v.data = v.shown;
-        v.seeded = v.screen === "media";
+        v.seeded = v.screen === "media" || v.screen === "feed-post";
       }
       report(v);
     }));

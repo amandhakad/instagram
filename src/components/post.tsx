@@ -80,8 +80,8 @@ function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void 
  * control plays a video in place, the media opens the full-screen viewer, and the rest of the
  * card opens the post; links and controls in it keep their own action.
  */
-export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, seed = false }: {
-  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
+export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, fromFeed = false, seed = false }: {
+  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
   const { navigate, viewWebsite } = useRouterActions();
@@ -99,14 +99,18 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   const firstDot = Math.max(0, Math.min(index - 4, count - 10));
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
-  const website = () => focus ? viewWebsite() : openWebsite(post.url, true);
+  const website = () => focus && !fromFeed ? viewWebsite() : openWebsite(post.url, true);
   const viewer = () => {
     if (!focus && post.kind === "reel") return open(post.url);
     if (!shown) return website();
     if (shown.kind === "video" && !shown.video) return website();
     navigate({ screen: "media", params: { code: post.code, slide: String(index) } });
   };
-  const openPost = () => { if (!focus && !seed) open(post.url); };
+  const openPost = () => {
+    if (focus || seed) return;
+    if (post.kind === "reel") open(post.url);
+    else navigate({ screen: "feed-post", params: { code: post.code } });
+  };
   // A double tap likes and never unlikes, as on Instagram.
   const likeOnce = () => { if (!like.shown) like.toggle(); };
   const bounce = useBounce(like.shown);
@@ -171,6 +175,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
 
     {post.caption.length > 0 && <div className="caption">
       <RichText parts={post.caption} className={focus ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
+      {post.excerpt && fromFeed && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
       {post.excerpt && !focus && <span className="muted">more</span>}
     </div>}
     {post.allComments && <button type="button" className="link muted" {...tap(() => open(comments))}>{post.allComments.text}</button>}

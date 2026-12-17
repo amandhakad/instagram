@@ -378,3 +378,5 @@ V4. Home sends each slide image once and keeps the latest appended rows within i
 V9. Tapping Home from Messages or Search selects the primary context only on Home. Otherwise it replaces the current primary route with Home. Check `app.tab` and the next screen on the phone.
 
 V2 and V3. Feed reels open the pager, and pictures and ordinary videos open the media viewer. A single Back should show the previous scroll position. Check for one `app.open` destination and no blank frame during the return.
+
+V7. A plain photo caption opens `feed-post` over Home. Back returns to the same row. Links retain their own routes. Excerpts offer a separate full-post action. Website actions target the individual post. Verify `app.open` without an intervening website reveal.
