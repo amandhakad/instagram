@@ -227,3 +227,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0037: Read a changed list once
 
 2026-12-18, native parity step 8. The idle audit found broad mutation traffic and two parsers for clips. Keep the website's own media requests intact because cancellation caused repeated fetches. Observe the relevant page regions and their attachment points. Check for missing or replaced roots on a slow timer without rereading healthy lists. Share parsed answers and reuse the feed byte counter for Reels. Pause progress work with playback.
+
+## decision-0038: Refresh Home after five minutes away from fresh data
+
+2026-12-18, native parity step 9. A resume reload interrupted a like in the phone audit. Supersede decision 0009. Only refresh a visible Home older than five minutes, with no pending write. Join pulls and re-taps on the same route. Offer new rows below the header while reading. A return can replace a kept list after ten minutes. Use the viewer's own playback evidence for the local watched ring and keep that state in memory for this account.

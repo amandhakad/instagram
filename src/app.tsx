@@ -1,7 +1,7 @@
 import { WriteFeedback } from "./components/write-feedback";
-import { refresh, tab as measureTab } from "./data/metrics.ts";
+import { tab as measureTab } from "./data/metrics.ts";
 import { useEffect, useRef, type ComponentType } from "react";
-import { ScreenStack, useHacklet, useHold, useRouter, useRouterActions, useStore } from "hacklet/sdk/react";
+import { ScreenStack, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
 import { ORIGIN } from "./model";
 import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";
@@ -62,12 +62,9 @@ export function App() {
 }
 
 function AccountShell() {
-  const { reload } = useRouterActions();
   const data = useData();
-  // Back from the background, the feed may be old. `useAppResume` would also reload on Done, which
-  // cancels Done's own step back, so only the app's resume reloads.
   const hacklet = useHacklet();
-  useEffect(() => hacklet.onResume(() => { refresh("primary", "resume"); reload("primary"); }), [hacklet, reload]);
+  useEffect(() => hacklet.onResume(() => { void data.refresh.run("primary", "resume"); }), [hacklet, data]);
   // A write runs on Instagram's page behind the applet: its context keeps running until it is done.
   const running = useStore(data.actions.running);
   useHold(running.has(CONTEXTS[0]), { context: CONTEXTS[0], level: "running" });
@@ -86,11 +83,16 @@ function AccountShell() {
 }
 
 /** Scrolls the front screen to its top, as a tab tapped again does. */
-const scrollFrontToTop = () => document.querySelector(".nv-stack > .stage:not([inert]) .screen")?.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+const scrollFrontToTop = () => {
+  const list = document.querySelector(".nv-stack > .stage:not([inert]) .screen");
+  if (!list || list.scrollTop <= 8) return false;
+  list.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  return true;
+};
 
 /** The tab bar. Tabs use the same cancellable activation as rows. */
 function Tabs() {
-  const { active, state, select, navigate, status, reload } = useRouter();
+  const { active, state, select, navigate, status } = useRouter();
   const data = useData();
   // A session belongs only to the live account shell.
   const session = useStore(data.session).value;
@@ -130,9 +132,7 @@ function Tabs() {
     } else if (tab === "home") {
       // Home again on Home: back to the top and a fresh feed, merged in place (decision-0018).
       if (active === "primary" && selectHome && !top) {
-        scrollFrontToTop();
-        refresh("primary", "tab");
-        reload("primary");
+        if (!scrollFrontToTop()) void data.refresh.run("primary", "tab");
       } else if (selectHome) select("primary");
       else navigate({ url: `${ORIGIN}/`, context: "primary", mode: "replace" });
     } else if (!own) select("primary");

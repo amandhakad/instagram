@@ -1,3 +1,4 @@
+import { useData } from "../ui/data";
 import { elapsed, measuring, metric, visible } from "../data/metrics.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRevealed, useRouterActions, useScreenActive } from "hacklet/sdk/react";
@@ -23,6 +24,7 @@ interface Props {
   loading: ReactNode;
   empty: ReactNode;
   children: ReactNode;
+  returning?: boolean;
   seeded?: boolean;
   failed?: boolean;
   onRetry?: () => void;
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** Only the front screen can time out. Keep content mounted through refresh and failure. */
-export function ScreenState({ name, feed, loading, empty, children, seeded, failed, onRetry, onWebsite }: Props) {
+export function ScreenState({ name, feed, loading, empty, children, seeded, failed, returning, onRetry, onWebsite }: Props) {
   const context = useScreenContext();
   const page = usePageStatus();
   const active = useScreenActive();
@@ -49,7 +51,15 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, fail
     window.addEventListener(FORCE, read);
     return () => window.removeEventListener(FORCE, read);
   }, [active, revealed, name]);
-  const actual = stateOf(feed, page, seeded, failed);
+  const { refresh } = useData();
+  useEffect(() => {
+    if (active && !revealed && feed.status === "ready" && !feed.error && !page.stale &&
+        (name !== "grid" || page.routeId !== "profile") && (name !== "comments" || page.routeId === "comments")) {
+      refresh.seen(page.url, feed.updatedAt);
+    }
+  }, [active, revealed, name, feed.status, feed.updatedAt, feed.error, page.url, page.routeId, page.stale, refresh]);
+  const observed = stateOf(feed, page, seeded, failed);
+  const actual = returning && observed === "refresh-failed" ? "refreshing" : observed;
   const phase = actual === "signed-out" || !forced ? actual : forced === "error" ? "error" : "loading";
   const published = forced ? null : feed.updatedAt;
   useEffect(() => {

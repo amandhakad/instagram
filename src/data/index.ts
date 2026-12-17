@@ -5,6 +5,7 @@ import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
+import { createRefreshes } from "./refresh.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
 import { createDrafts } from "./drafts.ts";
@@ -99,6 +100,7 @@ export interface AppData {
   known: Known;
   /** Likes, saves, follows and comments. */
   actions: Actions;
+  refresh: ReturnType<typeof createRefreshes>;
   /** The applet's settings, kept in applet storage. */
   settings: SettingsStore;
   drafts: ReturnType<typeof createDrafts>;
@@ -165,11 +167,13 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
   let account: string | false | null = null;
   let id: string | undefined;
   const actions = createActions(hacklet, router, session);
+  const refresh = createRefreshes(router, actions);
   const epochListeners = new Set<() => void>();
   const unregister = scoped(() => {
     settings.select(null);
     shutAll();
     known.clear();
+    refresh.clear();
     actions.clear();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
@@ -225,7 +229,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     },
     session,
     known,
-    actions,
+    actions, refresh,
     settings,
     drafts,
     epoch: {
@@ -233,6 +237,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       getSnapshot: () => epoch,
     },
     close() {
+      refresh.clear();
       actions.clear();
       clearInterval(sampler);
       unwatchSession();

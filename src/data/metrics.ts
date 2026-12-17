@@ -1,4 +1,3 @@
-import { scoped } from "./account.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { FeedSnapshot } from "hacklet/sdk/data";
@@ -27,14 +26,6 @@ interface Visit {
 }
 let visit: Visit | undefined;
 const first = new Set<string>();
-const updated = new Map<string, number>();
-const refreshes = new Map<string, { generation: number; seen: number; loading: boolean; finish(outcome: string): void }>();
-
-scoped(() => {
-  updated.clear();
-  for (const pending of refreshes.values()) pending.finish("retired");
-});
-
 function report(v: Visit) {
   if (v.logged || v.shown === undefined || v.data === undefined) return;
   v.logged = true;
@@ -53,8 +44,6 @@ export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxi
   }
   if (auxiliary || (feed === "grid" && visit.screen === "profile") ||
       (feed === "comments" && visit.screen !== "comments")) return;
-  if (snapshot.updatedAt !== null) updated.set(router.state.active, snapshot.updatedAt);
-  else updated.delete(router.state.active);
   if (visit.data !== undefined) return;
   visit.data = Math.max(0, Date.now() - visit.start);
   visit.seeded = source === "seed";
@@ -71,24 +60,6 @@ export function tab(to: TabId, how: "back" | "push" | "replace" | "select") {
   }));
 }
 
-export function refresh(context: string | undefined, reason: "pull" | "tab" | "resume") {
-  if (!router) return;
-  const ctx = context ?? router.state.active;
-  refreshes.get(ctx)?.finish("superseded");
-  const scope = router.status(ctx).routeId ?? ctx;
-  const at = updated.get(ctx);
-  const age_s = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null;
-  const start = performance.now();
-  const timer = setTimeout(() => finish("stalled"), 12_000);
-  function finish(outcome: string) {
-    clearTimeout(timer);
-    refreshes.delete(ctx);
-    metric("refresh", { scope, reason, age_s, ms: elapsed(start), outcome });
-  }
-  const { generation, seen } = router.state.contexts[ctx];
-  refreshes.set(ctx, { generation, seen, loading: false, finish });
-}
-
 export function installMetrics(hacklet: Hacklet, routes: Router, script: number, connected: number) {
   if (!hacklet.limits.debugLog) return () => {};
   client = hacklet;
@@ -97,14 +68,6 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
   boot("connected", connected);
   let seq = -1;
   const observe = () => {
-    for (const [ctx, pending] of refreshes) {
-      const status = routes.status(ctx);
-      const { generation, seen } = routes.state.contexts[ctx];
-      if (status.status === "loading" || status.stale) pending.loading = true;
-      if (!pending.loading && generation === pending.generation && seen === pending.seen) continue;
-      if (status.status === "error" || status.status === "auth") pending.finish(status.status);
-      else if (status.status === "ready" && !status.stale) pending.finish("ready");
-    }
     if (seq === routes.transition.seq) return;
     seq = routes.transition.seq;
     const screen = routes.screen();
@@ -128,8 +91,6 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
   observe();
   return () => {
     off();
-    for (const pending of refreshes.values()) pending.finish("retired");
-    updated.clear();
     first.clear();
     visit = router = client = undefined;
   };

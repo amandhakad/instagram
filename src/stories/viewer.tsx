@@ -1,3 +1,4 @@
+import { watched } from "../data/watched.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
@@ -117,6 +118,7 @@ export function StoryScreen() {
   const leave = useCallback((then?: () => void) => {
     if (left.current) return;
     left.current = true;
+    watched.leaving();
     const context = hacklet.context(STORY_CONTEXT);
     const steps = Number.isFinite(from) ? context.state.index - from : 0;
     if (isStoryUrl(context.state.url) && steps > 0) void context.back(steps).catch(() => {});
@@ -408,7 +410,14 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
   const fill = useRef<HTMLElement | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [readyId, setReadyId] = useState<string | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
   const ready = item !== null && readyId === item.id;
+  const last = reel?.items.at(-1)?.id;
+  useEffect(() => {
+    if (!reel || !last || !active) return;
+    watched.latest(reel.key, last);
+    if (ready && !paused && failedId !== last && item?.id === last) watched.mark(reel.key, last);
+  }, [active, reel?.key, item?.id, last, ready, paused, failedId]);
   const setReady = () => { if (item) setReadyId(item.id); };
   const [buffering, setBuffering] = useState(false);
   const [muted, setMuted] = useState(!sound);
@@ -494,7 +503,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
         : item?.src
           ? <img key={item.id} className={ready ? "sv-media in" : "sv-media"} src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer"
             style={{ objectFit: fit }} ref={element => { if (element?.complete && element.naturalWidth > 0 && !ready) setReady(); }}
-            onLoad={setReady} onError={setReady} />
+            onLoad={setReady} onError={() => { if (item) { setFailedId(item.id); setReadyId(item.id); } }} />
           : null}
       {active && nextItem?.kind === "video" && nextItem.video && <video className="sv-preload" src={nextItem.video} preload="auto" muted playsInline aria-hidden="true" />}
       {active && (!item || !ready || buffering) && <div className="sv-wait">{item ? <RingSpinner light /> : <>

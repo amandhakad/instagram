@@ -412,3 +412,9 @@ With detailed logging and instagram.dryRun set to 1, set instagram.forceUnknown 
 ### Hidden page work, step 8
 
 One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. A five second check detects replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Hidden Reels videos pause without a recent website touch. The applet's Reels progress follows decoded frames or time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.
+
+### Refresh and story return, step 9
+
+A pull, a re-tap at the top or a stale resume shares one operation for the route. A scrolled Home re-tap scrolls to the top first. Resume only refreshes a signed-in, visible Home older than five minutes, with no write underway. The applet can replace the previous list after ten minutes away. New posts wait below the header when scrolled. A story's final loaded item greys its ring locally until a newer item is known. The previous Home copy gets two seconds to rebind after the viewer closes. A persistent refresh failure still offers Retry.
+
+Check app.resume for skipped refreshes and app.refresh for the route, reason, age of the last ready copy in seconds and final outcome. Compare ten seconds away with six minutes and confirm one refresh for overlapping pulls.
