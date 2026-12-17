@@ -163,3 +163,7 @@ Use the SDK's ordered watch stream. A slow UI must not skip intermediate depende
 ## 2026-12-14 · Foreground work
 
 Keep the carousel position stable across recycled cards and limit offscreen media work.
+
+## decision-0022: Compare like builds
+
+2026-12-18, native parity plan step 0. Use section 7.1 of the plan as the historical baseline for all journeys. Record the compressor alongside fresh local sizes because the raw bytes match and gzip results differ. Keep phone evidence separate from static checks.

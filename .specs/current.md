@@ -99,6 +99,8 @@ None. Write actions during verification are allowed (decision-0005).
 
 ## Plan
 
+The [native parity plan](plan-native-parity.md) tracks the current Android journeys, changes and measurement protocol.
+
 Phases 0–9 are done on branch `feat/instagram-applet` of the applets repository; the dark story viewer and Reels feed of phases 5 and 6 became website pages (decision-0006). Remaining work is the **Not built** column above. Version 0.1.0 is published for the first pull request; raise the patch version and run `hacklet applet publish` again before each later pull request that changes the applet.
 
 ## Contexts
@@ -259,6 +261,25 @@ While they are on, `src/alerts/watch.ts` opens its own stores of `badges` in eac
 Decision-0021. `src/reels/session.ts` keeps the session without React: each pager's place, the writes Instagram took, playback (mute, speed, captions), notices, the hosts' step back after a pager closes, the overlay to open again after the website, and one-at-a-time moves of the hidden page (`ensureReel`, `ensureComments`, `ensureAudio`, `moreReels`). `src/reels/data.ts` keeps each pager's rows append-only (a link's or a tile's reel first) and runs writes. `src/reels/pager.tsx` is the `reels` overlay: slots i-1 to i+2 keyed by code, videos for i-1 to i+1, the header (hidden while paging forward), the rail (like, comments, share, save, more, audio disc), the author, Follow, caption and `SongRow`, the progress bar and the double-tap heart. `src/reels/sheets.tsx` holds the options and Share sheets, `src/reels/audio.tsx` the `audio` overlay, `src/reels/hosts.tsx` the hosts. `src/comments/sheet.tsx` is the comments sheet on the music `BottomSheet` (which gained `expand`, `footer`, `onClosed` and `className`), used by the pager and by the `comments` screen.
 
 ## Verification
+
+### Native parity baseline, 2026-12-18
+
+The earlier phone audit measured the following on applet 0.4.0. These numbers predate the changes.
+
+| Measure | Baseline |
+| --- | --- |
+| Cold start, 7 runs, from `applet.open` | skeleton median 1085 ms (1028–1214); first post median 3215 ms (2741–4349); stories 3267 ms (2793–4472). Official app: 1.68–1.86 s to a complete Home |
+| Screen shown / data | Home return 45–128 ms; Following 134 ms blank, data 3.1–3.7 s; Post 38–74 ms, data about 3.0 s; Comments 105 ms, 2–3 s; Story 81 ms, about 2.3 s, next account 2.4–3 s; Reels 47–92 ms, 1.0 s; Explore 33–109 ms, results 0.5–1 s, keyword grid 2.5–3 s; own profile 46–85 ms, up to 3.8 s; other profile 49–56 ms, header 1.0–2.1 s, grid 1.3–2.2 s; follower lists 65–71 ms, 1.75 s; Inbox 46–86 ms, up to 6.5 s first visit; Chat 28–45 ms, 2.1 s; Notifications 159 ms, 1.7 s; website pages visible after 1.0–1.4 s |
+| Scroll frames p50/p90/p95/p99 ms, janky, longest | Home 19/30/36/53, 71.8 %; Home (2) 19/29/32/48, 66.3 %, 83 ms; Reels 21/32/38/65, 83.9 %, 76 ms; Reels (2) 29/40/48/77, 88.0 %, 271 ms; Explore 16/34/101/250, 44.1 %, 434 ms; profile grid 24/69/97/133, 82.0 %, 284 ms |
+| Page frames over 50 ms | Home 3 of 134; Explore 16 of 49; profile grid 24 of 97 |
+| Writes | feed like 842 ms, unlike 946; save 611, unsave 751; reel like first tap 4–7 s and failed 2 of 2; second tap 921–971; reel save 625; comment like 8.02 s, unsure, no message; comment post 1786 ms then reload; chat send refused 2 of 2 in 142–162 ms |
+| Load more | posts: median 1643 ms over 42 calls, worst 4180, last timed out at 10.9 s; reels: 1.7 s, 6.9 s, then 10 s timeouts |
+| List ends | Home near 60 posts (183 KB); Reels about 30; comments about 15 of 274; followers about 24; notifications 2 rows |
+| Memory | cold Home: app 344 MB PSS, website process 210 MB RSS, others 105 and 58 MB; after about 10 min: app 420 MB PSS, website 381 MB RSS, others 133 and 59 MB, about 1.07 GB RSS in total |
+| Processor, share of one core | idle Home 33 + 43 + 44 ≈ 120 %; reel playing ≈ 282 %; idle keyword grid 30/175/42; hung process 100–113 % |
+| Bundle | UI 498,506 bytes (161,173 gzip); CSS 53,419 (11,170); page 192,019 (64,088) |
+
+Step 0 passed typecheck, 73 tests, applet check and build with the existing five-context warning. The local build matched the raw byte counts above. Node gzip measured 161,488 bytes for UI JavaScript, 11,150 for CSS and 64,254 for the page. No new phone measurements.
 
 Review fixes, 2026-12-11 (`.specs/review-reels-music.md`): `typecheck`, `test` (73, none added or changed), `hacklet applet check` (only the five-contexts warning, kept per decision-0017) and `hacklet applet build` pass after each group; installed on an Android phone, portrait.
 
