@@ -13,7 +13,7 @@
  * hold codes, ids, counts and states, never page text.
  */
 import type { CommandSteps } from "hacklet/sdk/page";
-import { postRef, validCode, validUser } from "../model.ts";
+import { ORIGIN, postRef, userOf, validCode, validUser } from "../model.ts";
 import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
 import { expect, resultOf, takeRoots } from "./mutations.ts";
 import { feedOrderOf } from "./lists.ts";
@@ -77,10 +77,14 @@ function iconButtons(scope: Element, label: string): Element[] {
 export function postControl(article: Element, action: "like" | "save"): { element: Element | null; state: ActReport["state"]; count: number } {
   const bar = article.querySelector("section");
   if (!bar) return { element: null, state: "unknown", count: 0 };
+  return iconControl(bar, action);
+}
+
+function iconControl(bar: Element, action: "like" | "save") {
   const off = iconButtons(bar, ICONS[action].off);
   const on = iconButtons(bar, ICONS[action].on);
   const all = [...off, ...on];
-  const state = on.length && !off.length ? "on" : off.length && !on.length ? "off" : "unknown";
+  const state: ActReport["state"] = on.length && !off.length ? "on" : off.length && !on.length ? "off" : "unknown";
   return { element: all.length === 1 ? all[0] : null, state, count: all.length };
 }
 
@@ -122,7 +126,41 @@ function clearMark(doc: Document, mark?: string) {
   for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
 }
 
-interface ActArgs { write?: unknown; action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
+// The tab can mount several players at once. A URL or the first visible video alone
+// cannot identify the control. Stop at the smallest single-player action group.
+function reelGroups(doc: Document, code: string) {
+  const groups = new Set<Element>();
+  for (const video of doc.querySelectorAll("main video, article video")) {
+    for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
+      if (node.querySelectorAll("video").length !== 1) break;
+      if (!node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]')) continue;
+      const codes = new Set<string>();
+      for (const link of node.querySelectorAll("a[href]")) {
+        let url: URL;
+        try { url = new URL(link.getAttribute("href")!, ORIGIN); } catch { continue; }
+        const ref = url.origin === ORIGIN && postRef(url.pathname);
+        if (ref) codes.add(ref.code);
+      }
+      if (codes.size === 0) continue;
+      if (codes.size === 1 && codes.has(code)) groups.add(node);
+      break;
+    }
+  }
+  return [...groups];
+}
+
+function reelFollows(group: Element, user: string) {
+  return [...group.querySelectorAll(BUTTONS)].filter(button => {
+    if (button.querySelector(BUTTONS) || followState(button) === "unknown") return false;
+    for (let row = button.parentElement; row && group.contains(row); row = row.parentElement) {
+      const owners = new Set([...row.querySelectorAll("a[href]")].map(link => userOf(link.getAttribute("href"))?.toLowerCase()).filter(Boolean));
+      if (owners.size) return owners.size === 1 && owners.has(user.toLowerCase());
+    }
+    return false;
+  });
+}
+
+interface ActArgs { reel?: unknown; write?: unknown; action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
 
 const report = (base: Partial<ActReport> & Pick<ActReport, "status" | "dryRun" | "path">): ActReport => ({
   action: null, target: null, on: null, proven: 0, controls: 0, state: "unknown", wouldClick: [], ...base,
@@ -144,8 +182,17 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
   let state: ActReport["state"] = "unknown";
   let proven = 0;
   let controls = 0;
+  let groups: Element[] | undefined;
+  if (args.reel !== undefined) {
+    if (!validCode(args.reel) || (action !== "follow" && target !== args.reel)) {
+      return { report: report({ ...base, status: "bad-args" }), control: null };
+    }
+    groups = reelGroups(doc, args.reel);
+    if (!groups.length) groups = [...doc.querySelectorAll("article")].filter(article => permalinkOf(article)?.code === args.reel);
+    if (groups.length !== 1) return { report: report({ ...base, status: groups.length ? "ambiguous" : "not-found", proven: groups.length }), control: null };
+  }
   if (action === "follow") {
-    const found = followControls(doc, target);
+    const found = groups ? reelFollows(groups[0], target) : followControls(doc, target);
     proven = found.length ? 1 : 0;
     controls = found.length;
     element = found.length === 1 ? found[0] : null;
@@ -153,11 +200,11 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
     if (!found.length) return { report: report({ ...base, status: "not-found", reason: "no follow button for this account here" }), control: null };
     if (found.length > 1) return { report: report({ ...base, status: "ambiguous", proven, controls, reason: "several follow buttons for this account" }), control: null };
   } else {
-    const articles = articlesOf(doc, target);
+    const articles = groups ?? articlesOf(doc, target);
     proven = articles.length;
     if (!articles.length) return { report: report({ ...base, status: "not-found", reason: "no article here proves it is this post" }), control: null };
     if (articles.length > 1) return { report: report({ ...base, status: "ambiguous", proven, reason: "several articles prove they are this post" }), control: null };
-    const found = postControl(articles[0], action);
+    const found = groups && !(groups[0].matches("article") && groups[0].querySelector("section")) ? iconControl(groups[0], action) : postControl(articles[0], action);
     element = found.element;
     state = found.state;
     controls = found.count;
@@ -197,7 +244,8 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
     };
   }
   const settled = (now: Document) => {
-    const done = resultOf(token) !== null;
+    const answer = resultOf(token);
+    const done = answer !== null && (!args.reel || !answer.ok || locate(now, args).report.status === "satisfied");
     if (done) clearMark(now, token);
     // Unfollowing asks to confirm in a dialog; withdrawing a request often does not. Either ends
     // this click, and `confirmUnfollow` clicks the dialog's button when there is one.

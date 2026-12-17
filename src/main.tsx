@@ -31,7 +31,7 @@ async function start() {
   });
   const data = createAppData(hacklet);
   installMusic(hacklet, router);
-  bindReels(hacklet, router);
+  bindReels(hacklet, router, data);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
   // again (the entry before a reel is /reels/, which opens a reel), go Home instead. Navigating
   // at once would race the step back, so the check waits for it.

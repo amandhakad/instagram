@@ -47,7 +47,6 @@ export function ReelsScreen() {
   const active = useScreenActive();
   const hacklet = useHacklet();
   const { navigate, back } = useRouterActions();
-  const { actions } = useData();
   const music = useMusic();
   const { rows, complete } = useReelRows(params);
 
@@ -135,8 +134,8 @@ export function ReelsScreen() {
     setHearts(list => [...list.slice(-3), { id, x, y, tilt: Math.round(Math.random() * 40 - 20) }]);
     setTimeout(() => setHearts(list => list.filter(heart => heart.id !== id)), 900);
     // A double tap only likes, never unlikes, as in the app.
-    if (!shownWrite("like", shown.code, shown.liked)) writeReel(actions, { action: "like", target: shown.code, id: shown.id, on: true, code: shown.code, context: params.context });
-  }, [actions, params.context]);
+    if (!shownWrite("like", shown.code, shown.liked)) writeReel({ action: "like", target: shown.code, id: shown.id, on: true, code: shown.code, context: params.context });
+  }, [params.context]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || sheet || (event.pointerType === "mouse" && event.button !== 0)) return;

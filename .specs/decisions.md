@@ -171,3 +171,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0023: Verify Direct sends against the inbox heading
 
 2026-12-18, native parity plan step 1. A chat can lack the profile link used on Home. The existing chat reader separates the inbox navigation heading from the recipient. Accept one valid heading there only on Direct pages without bottom navigation. Keep the live account guard. Retry requires a new tap after a definite failure. An uncertain send still needs review.
+
+## decision-0024: Prove a reel before moving the hidden page
+
+2026-12-18, native parity plan step 2. The audit saw the first like navigate and fail. Try one alignment using the reel permalink and its own controls. A missing target can use the individual page. Keep the existing write journal and optimistic state. The pressed control alone cannot confirm a server write. Live markup still needs verification.

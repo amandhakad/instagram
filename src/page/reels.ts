@@ -12,6 +12,7 @@
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { ORIGIN, validCode } from "../model.ts";
+import { locate } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { PATTERNS, collectMedia, compact, embeddedAnswer, endpointOf, graphqlRoots, mediaOfNode, nodesOf, parseBody, postOf } from "./normalize.ts";
 import { commentKey, commentRow } from "../adapter/read.ts";
@@ -233,7 +234,25 @@ export function moreReels(doc: Document) {
 const GO = /^\/(reel\/[A-Za-z0-9_-]{5,60}\/|p\/[A-Za-z0-9_-]{5,60}\/comments\/|reels\/|reels\/audio\/\d{1,30}\/|[A-Za-z0-9._]{1,30}\/reels\/)$/;
 
 /** `reels.go({ url })`: takes the page to a reel, its comments, the tab, an audio page or a profile's reels. */
-export function goReels(doc: Document, args: { url?: unknown }) {
+export function goReels(doc: Document, args: { url?: unknown; reel?: unknown }) {
+  if (args?.reel !== undefined) {
+    const { control, report } = locate(doc, args);
+    if (!control) return { status: report.status };
+    const visible = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;
+    };
+    if (visible(control)) return { status: "aligned" };
+    return {
+      steps: [{ op: "scroll", target: { css: cssPath(control), strict: true }, to: "intoView" }],
+      guard: (element: Element | null) => element === control && locate(doc, args).control === control,
+      until: () => {
+        const next = locate(doc, args).control;
+        return !!next && visible(next);
+      },
+      deadlineMs: 900,
+    };
+  }
   let url: URL;
   try { url = new URL(String(args?.url ?? ""), ORIGIN); } catch { return { ok: false, reason: "bad url" }; }
   if (url.origin !== ORIGIN || !GO.test(url.pathname)) return { ok: false, reason: "not a reels page" };

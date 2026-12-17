@@ -162,7 +162,7 @@ Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulato
 | Search | `/explore/search/` | `input[placeholder=Search]`; results sit in a `nav` inside `main`: account rows `a[href="/<user>/"]` with avatar, username, Verified and a subtitle, and hashtag rows `a[href^="/explore/tags/"]` with the tag and "N posts". Hashtags: `/explore/search/keyword/?q=%23tag` (an `h1` and a post grid); `/explore/tags/<tag>/` redirects there. The box empties on Back |
 | Notifications | `/notifications/` | Rows `div[data-pressable-container]` with text, `abbr[aria-label]` time, optional profile link and "Follow Back" button; period headings ("Today"); "Suggested for you" list |
 | Inbox | `/direct/inbox/` | No `main`; `h1` "Messages"; Notes tray; Messages and Requests tabs; `/direct/new/` |
-| Reels | `/reels/` | Redirects to `/reels/<code>/`; players play `blob:` video (decision-0006) |
+| Reels | `/reels/` | Redirects to `/reels/<code>/`; players play `blob:` video. Provisional write hooks use a single video group with a matching reel permalink and Like or Unlike icon, or a matching article. Follow needs an author link by the button. Verify on the phone. |
 | Stories | `/stories/<user>/` | "View as <user>?" interstitial, then the player (decision-0006) |
 | Favorites, Following feeds | `/?variant=…` | An empty feed shows an `h3` heading and no `article` |
 | Create | `/` | The top bar's "+" is `a[href="#"]` with an icon labelled "Home"; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
@@ -203,7 +203,7 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
 | `loadMore` | Scrolls just past the last item (to the end only when it cannot measure, or already stands there) until a new last item shows |
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
-| `reels.go` | `{ url }`: takes the page to a Reels page, a reel or a post's comments, only those |
+| `reels.go` | With a reel and action, locate the control and scroll it into view once. With a URL, take the page to a Reels page, a reel or a post's comments, only those |
 | `reels.more` | Scrolls the Reels page's own list for its next reels |
 | `comments.like` | `{ code, id, on }`: clicks the heart of the comment Instagram lists on the post's comments page |
 | `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box, only in the chat whose id the URL and header prove, through the data layer's writes, with `dryRun` |
@@ -344,3 +344,5 @@ Explore and profile grids request a window of rows. Carousel neighbours use lazy
 ## Native parity verification
 
 Step 1, Direct. A refused send keeps the draft and shows a reason and Retry below the box. An uncertain send keeps the existing check-first behavior. The four local checks passed with 73 tests. Synthetic headings rejected ambiguity and a different account. Still to verify on the phone are the inbox heading, the refusal UI, dry run and actual delivery in a designated chat.
+
+Step 2, Reels. Like, Save and Follow first try the current player. If it cannot be located or aligned, use the individual page with a 15 second readiness budget. Hold paging through the write. The four checks passed with 73 tests. Synthetic checks covered adjacent reels, changed targets and ambiguous controls. Verify first tap, timing and mutation confirmation on the phone. Follow remains dry run only.

@@ -32,6 +32,8 @@ export interface Shown {
 }
 
 export interface WriteInput {
+  /** Restrict the control to this reel, including an author follow. */
+  reel?: string;
   action: WriteAction;
   /** A post's shortcode, or a username for a follow. */
   target: string;
@@ -173,7 +175,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         if (value.status === "satisfied") return "satisfied";
         if (value.status === "would-click") return value.dryRun ? "dry-run" : "failed";
         // A post the site took off its page: scroll it back, then try once more.
-        if (value.status === "not-found" && again && command === "act" && typeof args.code === "string" && await revealed(context, args.code)) {
+        if (!args.reel && value.status === "not-found" && again && command === "act" && typeof args.code === "string" && await revealed(context, args.code)) {
           return invoke(command, context, args, deadlineMs, false);
         }
         // not-found, ambiguous, no-control, busy, bad-args: the page proved no single target and nothing was clicked.
@@ -272,7 +274,7 @@ export function createActions(hacklet: Hacklet, owner: () => string | null): Act
         ? { action: "follow", user: job.target, on: job.on, id: job.id ?? undefined }
         : { action: job.action, code: job.target, on: job.on, id: job.id ?? undefined };
       const job: WriteInput = { ...input };
-      return enqueue(key, job.context, () => invoke("act", job.context, args(job), ACT_DEADLINE_MS), job).then(outcome => {
+      return enqueue(key, job.context, () => invoke("act", job.context, { ...args(job), reel: job.reel }, ACT_DEADLINE_MS), job).then(outcome => {
         const now = overlay.get(key);
         if (epoch === startedIn && now && now.on === job.on && !queue.some(entry => entry.key === key)) {
           // A dry run changed nothing: the record's state shows again, with a notice.

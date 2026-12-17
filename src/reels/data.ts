@@ -6,9 +6,9 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GridItem, PostView } from "../model.ts";
 import { FEEDS, profileKey } from "../shared/feeds.ts";
 import { REELS_FEEDS, type ReelView } from "../shared/reels.ts";
-import type { Actions, WriteAction } from "../data/actions.ts";
+import type { WriteAction } from "../data/actions.ts";
 import { useData, useFeed } from "../ui/data.ts";
-import { ensureReel, placeKey, placeOf, say, setTaken, takenOf, type PagerParams } from "./session.ts";
+import { writeOnReel, placeKey, placeOf, say, setTaken, takenOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
@@ -112,17 +112,16 @@ export function shownWrite(action: WriteAction, target: string, value: boolean):
 }
 
 /**
- * A like, save or follow from the pager. It shows at once; the page goes to the reel (where
- * Instagram's own control proves it), the data layer's write clicks it, and a failure rolls back
+ * A like, save or follow from the pager. It shows at once; the page locates the reel and
+ * moves only when needed, the data layer's write clicks it, and a failure rolls back
  * with a notice. A write Instagram confirmed stays for the session, over the feed's older copy;
  * one whose answer did not come shows as asked with a quiet notice and is never taken.
  */
-export function writeReel(actions: Actions, input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
-  const { action, target, on, code, context } = input;
+export function writeReel(input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
+  const { action, target, on } = input;
   const key = writeKey(action, target);
   putWrite(key, { on, phase: "pending" });
-  void ensureReel(context, code)
-    .then(ok => (ok ? actions.write({ action, target, id: input.id ?? null, on, context }) : "failed" as const))
+  void writeOnReel(input).catch(() => "unknown" as const)
     .then(outcome => {
       if (writes.get(key)?.on !== on) return;
       if (outcome === "failed" || outcome === "dry-run") {
@@ -141,12 +140,11 @@ export function writeReel(actions: Actions, input: { action: WriteAction; target
 
 /** A write's state for a control: what it shows, the copy's value, and `set`. */
 export function useReelWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, code: string, context: string) {
-  const { actions } = useData();
   const key = writeKey(action, target);
   const read = useCallback(() => writes.get(key), [key]);
   const entry = useSyncExternalStore(subscribeWrites, read, read);
   const shown = entry && entry.phase !== "failed" ? entry.on : takenOf(action, target) ?? value;
-  const set = useCallback((on: boolean) => writeReel(actions, { action, target, id, on, code, context }), [actions, action, target, id, code, context]);
+  const set = useCallback((on: boolean) => writeReel({ action, target, id, on, code, context }), [action, target, id, code, context]);
   return { shown, busy: entry?.phase === "pending", set };
 }
 
