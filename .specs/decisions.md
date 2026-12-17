@@ -263,3 +263,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0046: Separate initial image loads from retries
 
 2026-12-18, native parity phone follow-up. The previous avatar retry remounted immediately, and both attempts logged retry zero. V11 therefore cannot establish a first-attempt failure rate or a network cause. Keep the silhouette visible, stagger one retry per mounted source, use an alternate profile URL when available and distinguish referrer policy and possible expiry in the debug log. Do not change signed query parameters.
+
+## decision-0047: Position New posts relative to the Home header
+
+2026-12-18, native parity phone follow-up. W6 and W7 showed a generated switch name and a pill crossing the wordmark. Give each native checkbox its visible name, use padding inside the centered Settings column and anchor the pill below the sticky header at its actual height. Keep the existing Back and notification permission behavior.

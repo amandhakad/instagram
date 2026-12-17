@@ -457,3 +457,7 @@ Decision 0045. Match exact alternate files or a unique poster plus the tab code.
 ### Distinguish failed images from retries
 
 Decision 0046. Fading images get one delayed retry. Avatars show a silhouette through loading and use the applet origin on retry. Feed and comment rows can use another known picture for the same profile. For app.media kind image, separate avatar, retry, policy, alternate, loading and expiry. Expiry is a hint from the URL, not a server response. Verify the first twelve avatars after launch and Back.
+
+### Keep Home and Settings controls legible
+
+Decision 0047. New posts appears eight pixels below the sticky Home header. Settings headings and notes align with their rows. Each switch carries the visible label as its accessible name. Verify Notifications with a screen reader and the pill at large text sizes. Back still returns from Settings to Profile.

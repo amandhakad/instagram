@@ -251,8 +251,9 @@ svg.selected { stroke-width: 2.4; }
 .viewer-error { position: absolute; left: 12px; right: 72px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 2; margin: 0; padding: 8px 12px; border-radius: 8px; background: rgb(0 0 0 / .6); }
 
 /* Settings (decision-0015) */
-.settings-head { margin: 16px var(--edge) 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.settings-note { margin: 4px var(--edge) 8px; font-size: 13px; }
+.settings-head, .settings-note { padding-inline: var(--edge); }
+.settings-head { margin-block: 16px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.settings-note { margin-block: 4px 8px; font-size: 13px; }
 .switch-row { min-height: 52px; cursor: pointer; }
 .switch { appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 13px; background: var(--border); transition: background .15s; cursor: pointer; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s; }

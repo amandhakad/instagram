@@ -1,5 +1,5 @@
 import { epoch } from "../data/account.ts";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { HackletError } from "hacklet/sdk";
 import { ScrollMemory, useHacklet, useStore } from "hacklet/sdk/react";
 import { InlineError, TopBar } from "../components/ui";
@@ -16,10 +16,9 @@ const KINDS: { key: KindKey; label: string }[] = [
 ];
 
 function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
-  const id = useId();
-  return <label className="row switch-row" htmlFor={id}>
+  return <label className="row switch-row">
     <span className="row-text"><span>{label}</span>{sub && <span className="muted">{sub}</span>}</span>
-    <input id={id} type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />
+    <input aria-label={label} type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />
   </label>;
 }
 

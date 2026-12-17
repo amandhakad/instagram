@@ -100,7 +100,6 @@ export function HomeScreen() {
     ? <Notice title="No favorites yet"><p>Add accounts to your favorites on Instagram to see their posts here.</p></Notice>
     : <Notice title="No posts yet"><p>Posts from accounts you follow show up here.</p></Notice>;
   const body = <ScreenState name="home" returning={grace} feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
-    {stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
     <div className={reveal}>
       <WindowStart key={scope} keys={stable.keys} sizes={sizes} context={context} />
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={POST_HEIGHT} renderItem={render} />
@@ -136,6 +135,7 @@ export function HomeScreen() {
       <button type="button" className="icon-button" aria-label="Notifications" {...tap(() => navigate({ url: `${ORIGIN}/notifications/`, context: "primary" }))}>
         <Icon name="heart" />
       </button>
+      {!signedOut && stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
     </header>
     {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : !variant && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
     {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
