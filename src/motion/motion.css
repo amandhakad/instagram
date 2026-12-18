@@ -22,7 +22,7 @@
 .sk::after {
   content: ""; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, var(--shimmer) 50%, transparent);
-  animation: sk-sweep 1.4s var(--ease-out) infinite;
+  animation: sk-sweep 1.4s var(--ease-out) 3;
 }
 @keyframes sk-sweep { to { transform: translateX(100%); } }
 .sk.circle { border-radius: 50%; }
@@ -34,19 +34,19 @@
 .sk.square { aspect-ratio: 1; border-radius: 0; }
 
 /* A skeleton waits 250 ms before it shows, so a fast load never flashes one. */
-.skel { animation: skel-in var(--dur) 250ms var(--ease-out) both; }
+.skel { width: 100%; min-width: 0; flex: none; animation: skel-in var(--dur) 250ms var(--ease-out) both; }
 @keyframes skel-in { from { opacity: 0; } }
 .skel-post { padding-bottom: 12px; }
 .skel-post .head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .skel-post .head .lines { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .skel-post .actions { display: flex; gap: 14px; padding: 12px 14px 8px; }
 .skel-post .text { display: flex; flex-direction: column; gap: 8px; padding: 2px var(--edge); }
-.skel-rows { padding: 4px 0; }
-.skel-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px var(--edge); }
+.skel > .skel-rows { padding: 4px 0; }
+.skel-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 8px var(--edge); }
 .skel-row .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.skel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-.skel-grid .sk { aspect-ratio: 3 / 4; border-radius: 0; }
-.skel-profile { padding: 8px var(--edge) 12px; }
+.skel > .skel-grid { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.skel-grid .sk { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 0; }
+.skel > .skel-profile { padding: 8px var(--edge) 12px; }
 .skel-profile .top { display: flex; align-items: center; gap: 20px; }
 .skel-profile .stats { flex: 1; display: flex; justify-content: space-around; }
 .skel-profile .stat { display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -55,7 +55,7 @@
 .skel-profile .buttons .sk { flex: 1; }
 .skel-tray { display: flex; gap: 12px; overflow: hidden; padding: 8px var(--edge) 12px; border-bottom: 1px solid var(--border); }
 .skel-tray .story { pointer-events: none; }
-.skel-thread { display: flex; flex-direction: column; gap: 10px; padding: 12px var(--edge); }
+.skel > .skel-thread { display: flex; flex-direction: column; gap: 10px; padding: 12px var(--edge); }
 .skel-thread .sk { height: 36px; border-radius: 18px; }
 .skel-thread .sk.mine { align-self: flex-end; }
 
@@ -69,17 +69,15 @@ img.fade.in { opacity: 1; }
 
 /* ---- The top progress hairline of a slow load: shows after 250 ms, stays at least 500 ms. */
 .hairline { position: sticky; top: 0; z-index: 4; height: 2px; margin-bottom: -2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease-out); }
-.hairline.on { opacity: 1; }
-.hairline::before { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--blue), transparent); transform: translateX(-100%); animation: hairline 1.1s var(--ease-in) infinite; }
-@keyframes hairline { to { transform: translateX(250%); } }
+.hairline.on { opacity: 1; background: var(--blue); }
 
 /* ---- A thin ring spinner, as Instagram's: a grey arc that spins. */
-.ring-spinner { display: inline-block; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--muted) 28%, transparent); border-top-color: var(--muted); animation: spin .75s linear infinite; }
+.ring-spinner { display: inline-block; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--muted) 28%, transparent); border-top-color: var(--muted); animation: spin .75s linear 3; }
 .ring-spinner.small { width: 20px; height: 20px; border-width: 2px; }
 .ring-spinner.light { border-color: rgb(255 255 255 / .28); border-top-color: #fff; }
 .inline-spinner { display: flex; justify-content: center; padding: 16px; }
 
-/* ---- Avatars: a picture the CDN refuses draws Instagram's grey silhouette, not a letter. */
+/* ---- Avatars without a name use a silhouette. */
 .avatar.blank { display: inline-flex; align-items: flex-end; justify-content: center; overflow: hidden; background: color-mix(in srgb, var(--muted) 30%, var(--bg)); color: color-mix(in srgb, var(--muted) 12%, var(--bg)); }
 .avatar.blank svg { width: 78%; height: 78%; stroke: none; fill: currentColor; }
 
@@ -93,6 +91,11 @@ img.fade.in { opacity: 1; }
 }
 
 /* ---- New posts held above a feed read further down: a pill that brings them in. */
-.new-posts { position: sticky; top: 8px; z-index: 3; display: flex; justify-content: center; height: 0; overflow: visible; pointer-events: none; }
-.new-posts button { pointer-events: auto; height: 34px; padding: 0 16px; border: 0; border-radius: 17px; background: var(--blue); color: #fff; font-weight: 600; box-shadow: 0 2px 10px rgb(0 0 0 / .2); animation: new-posts var(--dur) var(--ease-spring) both; }
-@keyframes new-posts { from { opacity: 0; transform: translateY(-12px) scale(.9); } }
+.new-posts { position: absolute; top: calc(100% + 8px); inset-inline: 0; display: flex; justify-content: center; height: 0; overflow: visible; pointer-events: none; }
+.new-posts button { pointer-events: auto; min-height: 48px; padding: 0 16px; border: 0; border-radius: 17px; background: var(--blue); color: #fff; font-weight: 600; box-shadow: 0 2px 10px rgb(0 0 0 / .2); animation: new-posts var(--dur) var(--ease-spring) both; }
+@keyframes new-posts { from { opacity: 0; transform: scale(.9); } }
+
+/* Kept screens can retain a loading state until Back. */
+[inert] *, [inert] *::before, [inert] *::after { animation-play-state: paused !important; }
+
+.feed-modes { transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }

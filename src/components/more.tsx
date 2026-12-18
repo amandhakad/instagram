@@ -1,55 +1,152 @@
-import { useEffect, useRef } from "react";
-import { useLoadMore, useScreenActive } from "hacklet/sdk/react";
+import { useData } from "../ui/data";
+import { metric, paging } from "../data/metrics.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
-/**
- * How far below the view the next page is asked for, so it is there before the person reaches it:
- * about one viewport. A wider margin reached the end of the first, short page at start.
- */
-const AHEAD = "600px 0px";
-
-/**
- * Loads the next page of a list as the person nears its end: the page module scrolls Instagram's
- * page past its last item, and Instagram's answer extends the feed. One call at a time, only while
- * the screen is in front, and only once the person scrolled the screen (or the list is too short
- * to scroll): a start never asks for more on its own. A failure offers Try again, and the end of
- * the list says so.
- */
-export function LoadMore({ context, grid = false, after, complete = false, what = "posts" }: {
-  context: string; grid?: boolean; after: string | null; complete?: boolean; what?: string;
+/** On Home a new tail can also rearm the observer without another swipe. */
+export function LoadMore({ context, keys, list, grid = false, after, complete = false, onRequest }: {
+  onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
-  const more = useLoadMore("loadMore", { context, args: { grid }, after, deadlineMs: 12_000 });
+  const scroll = useBoundedCommand<{ grid: boolean; list?: string }, { layout?: boolean; reason?: string }>("loadMore", context);
+  const position = useBoundedCommand<undefined, { measured: boolean; drifted?: boolean; offsetDelta?: number; bottomDelta?: number }>("home.position", context);
+  const [loading, setLoading] = useState(false);
   const front = useScreenActive();
+  const { actions } = useData();
+  const writing = useStore(actions.running).has(context);
   const sentinel = useRef<HTMLDivElement>(null);
-  const { load, state } = more;
+  const progressed = useRef(true);
+  useEffect(() => {
+    const root = sentinel.current?.closest(".screen, .music-body");
+    const allow = () => { progressed.current = true; };
+    const events = ["pointerdown", "wheel", "keydown"];
+    for (const event of events) root?.addEventListener(event, allow, { passive: true });
+    return () => { for (const event of events) root?.removeEventListener(event, allow); };
+  }, []);
+  const [stuck, setStuck] = useState<string | null>(null);
+  const blocked = after !== null && after === stuck && !complete;
+  const current = useRef({ front, after, complete, keys });
+  current.current = { front, after, complete, keys };
+  const running = useRef<{ check(): void; retire(): void } | null>(null);
+
+  // A page scroll and a foreground delivery run on different clocks. Release the
+  // page queue after the scroll, and count new keys even at the window limit.
+  const ask = useCallback(() => {
+    if (!after || running.current || actions.running.getSnapshot().has(context)) return;
+    onRequest?.();
+    progressed.current = false;
+    setStuck(null);
+    setLoading(true);
+    const before = new Set(current.current.keys);
+    const report = paging(list ?? (grid ? "grid" : "home"), before.size);
+    const job = { check: () => finish(false), retire: () => finish(true) };
+    running.current = job;
+    let timer: ReturnType<typeof setTimeout>;
+    let failure = "stalled";
+    const home = !grid && !list;
+    const deadline = setTimeout(() => finish(false, true), home ? 20_000 : 10_000);
+    function finish(retire: boolean, expired = false) {
+      if (running.current !== job) return;
+      const now = current.current;
+      const tail = now.keys.at(-1);
+      const added = tail && !before.has(tail) ? now.keys.filter(key => !before.has(key)).length : 0;
+      const outcome = retire || !now.front || !now.after ? "retired"
+        : added ? "ready" : now.complete ? "end" : expired ? failure : null;
+      if (!outcome) return;
+      clearTimeout(deadline);
+      clearTimeout(timer);
+      running.current = null;
+      report?.(outcome, now.keys.length, added);
+      if (!retire) {
+        if (home && outcome === "ready") progressed.current = true;
+        if (expired && outcome === failure) setStuck(after);
+        setLoading(false);
+      }
+    }
+    const measure = (attempt: number) => {
+      void actions.move(context, async () => {
+        job.check();
+        if (running.current !== job) return;
+        if (actions.running.getSnapshot().has(context)) {
+          // A queued write runs first. Rejoin behind it while this page is still wanted.
+          timer = setTimeout(() => measure(attempt), 500);
+          return;
+        }
+        let drifted = false;
+        if (home && attempt >= 3) {
+          const result = await position(undefined, { deadlineMs: 500 });
+          metric("home.position", { outcome: result.outcome, ...result.value });
+          job.check();
+          if (running.current !== job) return;
+          drifted = result.value?.drifted === true;
+          if (attempt > 3 && !drifted) return;
+        }
+        const result = await scroll({ grid, list }, { deadlineMs: 1200 });
+        if (running.current !== job) return;
+        if (home) metric("home.step", { attempt, outcome: result.outcome, reason: result.value?.reason, code: result.code });
+        if (home && attempt < 3) {
+          timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
+        } else if (drifted && attempt < 7 && result.outcome === "done" && result.value?.layout !== false) {
+          timer = setTimeout(() => measure(attempt + 1), 2000);
+        } else if (!home && result.value?.layout === false && attempt < 2) {
+          timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
+        } else if (result.outcome === "failed" || result.value?.layout === false) {
+          failure = "failed";
+          finish(false, true);
+        }
+      }, undefined);
+    };
+    measure(0);
+  }, [after, actions, context, grid, list, position, scroll, onRequest]);
+
+  useEffect(() => () => running.current?.retire(), []);
+  useEffect(() => {
+    running.current?.check();
+    if (front && stuck && after && after !== stuck && !grid && !list) {
+      progressed.current = true;
+      metric("home.recovered", { total: keys.length });
+    }
+    if (!front || after !== stuck) setStuck(null);
+  }, [keys, front, complete, after, stuck, grid, list]);
+
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !front || complete || after === null || state !== "idle") return;
-    // The margin counts only against the screen's own scroller: the viewport does not scroll.
-    const root = element.closest(".screen");
+    if (!element || !front || writing || blocked || complete || after === null || loading) return;
+    const root = element.closest(".screen, .music-body");
     const scroller = root ?? document.scrollingElement;
+    if (!scroller) return;
+    const scrollable = scroller.scrollHeight > scroller.clientHeight + 1;
     let near = false;
     let asked = false;
     const go = () => {
-      if (asked || !near || !scroller) return;
-      const scrolled = scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight + 1;
-      if (!scrolled) return;
+      if (asked || !near || actions.running.getSnapshot().has(context)) return;
+      if (scrollable && (scroller.scrollTop <= 0 || !progressed.current)) return;
       asked = true;
-      load();
+      ask();
     };
-    const observer = new IntersectionObserver(entries => { near = entries.some(entry => entry.isIntersecting); go(); }, { root, rootMargin: AHEAD });
+    const lead = grid && context === "explore" ? 4000 : (grid || list ? 3 : 7) * scroller.clientHeight;
+    const observer = new IntersectionObserver(entries => {
+      near = entries.some(entry => entry.isIntersecting);
+      go();
+    }, { root, rootMargin: "0px 0px " + lead + "px" });
     observer.observe(element);
-    // The first scroll of the person's: the sentinel may already have been near, and stays so.
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
-    return () => { observer.disconnect(); target.removeEventListener("scroll", go); };
-  }, [after, complete, front, load, state]);
+    target.addEventListener("pointerup", go, { passive: true });
+    return () => {
+      observer.disconnect();
+      target.removeEventListener("scroll", go);
+      target.removeEventListener("pointerup", go);
+    };
+  }, [actions, writing, after, blocked, complete, front, ask, loading, context, grid]);
+
+  const noun = list === "threads" ? "chats" : list ?? "posts";
   return <div ref={sentinel} className="more" aria-live="polite">
-    {state === "loading" && <span className="spinner" role="status" aria-label={`Loading more ${what}`} />}
-    {(state === "done" || complete) && <p className="muted">No more {what} right now.</p>}
-    {state === "failed" && <>
-      <InlineError>Couldn't load more {what}.</InlineError>
-      <button type="button" className="secondary" onClick={load}>Try again</button>
+    {loading && <span className="spinner" role="status" aria-label={"Loading more " + noun} />}
+    {complete && <p className="muted">Instagram returned no more {noun}.</p>}
+    {blocked && !loading && <>
+      <InlineError>{list ? "No more " + noun + " loaded." : "Couldn't load more posts."}</InlineError>
+      <button type="button" className="secondary" disabled={writing || !after} onClick={ask}>Try again</button>
     </>}
   </div>;
 }

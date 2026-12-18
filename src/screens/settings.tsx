@@ -1,6 +1,7 @@
-import { useId, useState } from "react";
+import { epoch } from "../data/account.ts";
+import { useState } from "react";
 import { HackletError } from "hacklet/sdk";
-import { ScrollMemory, useHacklet, useStore } from "hacklet/sdk/react";
+import { ScrollMemory, useRouterActions, useHacklet, useStore } from "hacklet/sdk/react";
 import { InlineError, TopBar } from "../components/ui";
 import { useData } from "../ui/data";
 import type { Settings } from "../settings";
@@ -15,10 +16,9 @@ const KINDS: { key: KindKey; label: string }[] = [
 ];
 
 function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
-  const id = useId();
-  return <label className="row switch-row" htmlFor={id}>
+  return <label className="row switch-row">
     <span className="row-text"><span>{label}</span>{sub && <span className="muted">{sub}</span>}</span>
-    <input id={id} type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />
+    <input aria-label={label} type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />
   </label>;
 }
 
@@ -29,8 +29,9 @@ function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: s
  */
 export function SettingsScreen() {
   const hacklet = useHacklet();
+  const { navigate } = useRouterActions();
   const store = useData().settings;
-  const { settings, loaded } = useStore(store);
+  const { settings, loaded, failed, accounts } = useStore(store);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const can = hacklet.limits.userActions === true;
@@ -45,8 +46,10 @@ export function SettingsScreen() {
     setError(null);
     setAsking(true);
     // Called in the tap itself: Hacklet refuses it later (USER_ACTION_REQUIRED).
+    const turn = epoch;
     hacklet.notifications.enable()
       .then(enabled => {
+        if (epoch !== turn) return;
         save({ notify: enabled });
         if (!enabled) setError("Android didn't allow notifications. Allow them in Applet info.");
       }, failure => setError(failure instanceof HackletError && failure.code === "USER_ACTION_REQUIRED"
@@ -57,9 +60,14 @@ export function SettingsScreen() {
   return <>
     <TopBar title="Settings" />
     <ScrollMemory className="screen settings">
+      <h2 className="settings-head">Instagram accounts</h2>
+      <button type="button" className="row" onClick={() => navigate({ screen: "accounts" })}>
+        <span className="row-text">{accounts?.join(", ") || "Switch or add account"}</span>
+      </button>
       <h2 className="settings-head">Notifications</h2>
       <Switch label="Notifications" on={settings.notify} disabled={!loaded || asking || (!can && !settings.notify)}
         sub={can ? undefined : "Not available on this phone."} onChange={turn} />
+      {failed && <InlineError>Couldn’t load settings. Reopen Instagram to try again.</InlineError>}
       {error && <InlineError>{error}</InlineError>}
       <p className="settings-note muted">They come while Instagram is open on this phone, in front or in the background, from what its pages load anyway. Nothing is notified for the screen you are looking at.</p>
       {settings.notify && <>

@@ -1,9 +1,12 @@
+import { pageTitle } from "../shared/title.ts";
+export { pageTitle } from "../shared/title.ts";
+import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
-  ownProfile, permalinkOf, personKey, personRow, postKey, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
-  readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKey,
+  connections, connectionsRoot, directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
+  readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
 
 /**
@@ -57,11 +60,16 @@ export function profileReady(doc: Document) {
 }
 
 /** Followers and following, once a row or the empty text shows. */
-export const followsReady = (doc: Document) =>
-  check(doc) && (doc.querySelector(`main ${AVATAR}`) !== null || /No (followers|users)|isn't following anyone/i.test(doc.querySelector("main")?.textContent ?? ""));
+export function followsReady(doc: Document) {
+  const root = connectionsRoot(doc);
+  return check(doc) && !!root && (connections(root, 1).rows.length > 0 || /No (followers|users)|isn't following anyone/i.test(root.textContent ?? ""));
+}
 
 /** Explore, once the grid shows. */
-export const exploreReady = (doc: Document) => check(doc) && doc.querySelector(`main :is(${GRID})`) !== null;
+export const EXPLORE_TILES = 'a[href^="/p/"], a[href^="/reel/"]';
+export const exploreReady = (doc: Document) => check(doc) && /^\/explore\/?$/.test(path(doc)) &&
+  !doc.querySelector('main header a[href$="/followers/"], main a[href$="/tagged/"]') &&
+  !!doc.querySelector(`main :is(${EXPLORE_TILES})`);
 
 /** Search, once the search box shows. */
 export const searchReady = (doc: Document) => check(doc) && doc.querySelector('input[placeholder="Search"]') !== null;
@@ -76,11 +84,14 @@ export const activityReady = (doc: Document) =>
     || doc.querySelector("h4") !== null);
 
 /** The inbox, once it shows a chat or Instagram's empty text. */
-export const inboxReady = (doc: Document) =>
-  check(doc) && (doc.querySelector(THREAD) !== null || /Chats will appear here|No messages/i.test(doc.body?.textContent ?? ""));
+export function inboxReady(doc: Document) {
+  if (!check(doc) || !/^\/direct\/(inbox|requests)\/?$/.test(path(doc))) return false;
+  const list = directList(doc, path(doc).includes("/requests"));
+  return list.empty || list.rows.length > 0;
+}
 
 /** A chat, once its message box shows. */
-export const threadReady = (doc: Document) => check(doc) && doc.querySelector(BOX) !== null && doc.querySelector("h2") !== null;
+export const threadReady = (doc: Document) => check(doc) && !!doc.querySelector("h2") && !!doc.querySelector(BOX + ", " + MESSAGE);
 
 /** The account evidence, as the router wants it: the username, `false` signed out, `null` unknown. */
 export function accountEvidence(doc: Document): string | false | null {
@@ -91,26 +102,14 @@ export function accountEvidence(doc: Document): string | false | null {
 // ---- Value readers ----------------------------------------------------------------------------
 
 /** The page title (`h1`), such as a hashtag on a keyword page. */
-export const title = value(doc => clean(doc.querySelector("main h1")?.textContent, 80) || null, { root: "main" });
+export const title = value(doc => clean(pageTitle(doc.querySelector("main h1")?.textContent ?? ""), 80) || null, { root: "main" });
 
 /** The search box's text, so the screen can show what the website searched for. */
-export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: "body", fields: true });
+export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: 'input[placeholder="Search"]', fields: true });
 
 // ---- Commands ---------------------------------------------------------------------------------
 
-/** The key of the last item a list shows. */
-const lastOf = (doc: Document, selector: string) => {
-  const items = doc.querySelectorAll(selector);
-  const last = items[items.length - 1];
-  return last ? `${items.length}:${last.getAttribute("href") ?? postKey(last)}` : null;
-};
-
-/**
- * Where `loadMore` scrolls: just past the last item, so it leaves the view, as does every item
- * above it, and Instagram's loader below it comes in. Never the document's very end, where
- * Instagram keeps autoplaying a video for nobody. Null (the end) when the page has no layout to
- * measure or already stands past its last item.
- */
+/** A grid can stop at its last tile. Home has virtual spacers after mounted articles. */
 export function stepTo(doc: Document, selector: string): number | null {
   const items = doc.querySelectorAll(selector);
   const last = items[items.length - 1];
@@ -126,15 +125,72 @@ export function stepTo(doc: Document, selector: string): number | null {
   return Math.max(0, Math.min(below, end));
 }
 
-/**
- * Scrolls the page past its last item, which makes Instagram load the next posts. A new last item
- * is the evidence; a page whose last item stays put has nothing more right now.
- */
-export function loadMore(doc: Document, args?: Record<string, unknown>): CommandResult {
-  const selector = args?.grid ? `main :is(${GRID})` : "main article";
-  const before = lastOf(doc, selector);
-  const y = stepTo(doc, selector);
-  return { steps: [{ op: "scroll", to: y === null ? "end" : { y } }], until: now => lastOf(now, selector) !== before, deadlineMs: 10_000 };
+const homeSteps = new WeakMap<Document, { href: string; y: number }>();
+
+/** Compare both offsets with the last target, and the current viewport with the live bottom. */
+export function homePosition(doc: Document) {
+  const previous = homeSteps.get(doc);
+  const view = doc.defaultView;
+  if (!previous || previous.href !== doc.location.href || path(doc) !== "/" || !view || !doc.scrollingElement) return { measured: false };
+  const bottom = Math.max(0, doc.scrollingElement.scrollHeight - (doc.scrollingElement.clientHeight || view.innerHeight));
+  const offsetDelta = Math.round(view.scrollY - previous.y);
+  return { measured: true, offsetDelta, bottomDelta: bottom - previous.y, drifted: bottom - view.scrollY > 2 || offsetDelta < -2 };
+}
+
+/** A late delivery can replace every mounted article after a paging step. */
+export function pastHomeStep(doc: Document) {
+  const step = homeSteps.get(doc);
+  return !!step && step.href === doc.location.href && step.y > 0 && (doc.defaultView?.scrollY ?? 0) >= step.y - 2;
+}
+
+/** A missing layout permits a later measurement. Only the feed proves growth. */
+export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false; reason?: string } {
+  if (args?.list) {
+    const route = path(doc);
+    const list = args.list;
+    const matches = list === "comments" ? /\/comments\/?$/.test(route)
+      : list === "people" ? /\/(followers|following)\/?$/.test(route)
+      : list === "threads" && /^\/direct\/inbox\/?$/.test(route);
+    if (!matches) return { layout: false };
+    if (list === "threads") {
+      const last = directList(doc, false).rows.at(-1);
+      const box = last && inboxScroller(doc, last);
+      if (box && box !== doc.scrollingElement) {
+        return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: box.scrollHeight } }] };
+      }
+    }
+    if (list === "comments") {
+      let box = [...doc.querySelectorAll("main time")].at(-1)?.parentElement;
+      while (box && box !== doc.body) {
+        if (box.scrollHeight > box.clientHeight && /auto|scroll/.test(doc.defaultView?.getComputedStyle(box).overflowY ?? "")) {
+          return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: box.scrollHeight } }] };
+        }
+        box = box.parentElement;
+      }
+    }
+    const page = doc.scrollingElement;
+    return page ? { steps: [{ op: "scroll", to: { y: page.scrollHeight } }] } : { layout: false };
+  }
+  if (!args?.grid) {
+    if (path(doc) !== "/") return { layout: false, reason: "route" };
+    const blocked = () => doc.querySelector('[role="dialog"],[role="alertdialog"]') !== null;
+    if (blocked()) return { layout: false, reason: "dialog" };
+    const view = doc.defaultView;
+    const page = doc.scrollingElement;
+    if (!page || !view?.innerHeight) return { layout: false, reason: "viewport" };
+    if (!doc.querySelector("main article")) return { layout: false, reason: "articles" };
+    // Virtual spacers can grow after the last article mounts. Measure again
+    // on each quiet boundary, without ever stepping away from the spinner.
+    // Let the browser clamp the scroll to its limit. Remember the reachable offset.
+    const height = page.scrollHeight;
+    const y = Math.max(0, height - (page.clientHeight || view.innerHeight));
+    const href = doc.location.href;
+    homeSteps.set(doc, { href, y });
+    return { steps: [{ op: "scroll", to: { y: height } }], guard: () => doc.location.href === href && !blocked() };
+  }
+  const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
+  if (y === null) return { layout: false };
+  return { steps: [{ op: "scroll", to: { y } }] };
 }
 
 /** Opens a story from the tray on the page behind, which counts the view; the native viewer shows it (decision-0020). */
@@ -153,43 +209,79 @@ export function message(doc: Document): CommandResult {
   return { steps: [{ op: "click", target: { css: "main header :is([role=button], button)", text: "Message", exact: true } }], navigates: true };
 }
 
-const CREATE = 'a[href="#"]:has(svg)';
-const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"])';
-/** The desktop layout's Create opens a small menu with a "Post" entry, or the "Create new post" dialog. */
-const DESKTOP_CREATE = ':is([role="dialog"], [role="menu"]):has(svg[aria-label="Post"], svg[aria-label="New post"])';
-const createShown = (doc: Document) =>
-  doc.querySelector(CREATE_MENU) !== null || doc.querySelector(DESKTOP_CREATE) !== null
-  || [...doc.querySelectorAll('[role="dialog"] h1, [role="dialog"] [role="heading"]')].some(heading => clean(heading.textContent, 40) === "Create new post");
-/** The desktop side bar's other `#` links, by their icons' labels. */
-const OTHER_LINKS = ["Notifications", "Settings", "Search", "More", "Threads", "Also from Meta"].map(label => `svg[aria-label="${label}"]`).join(", ");
+const CREATE = ':is(header, nav, [role=navigation]) :is(button, [role=button], a):has(svg[aria-label="Create"])';
+const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"]):has(svg[aria-label="Story"])';
+const POST_FILE = 'form input[type=file][accept="image/jpeg"]:not([multiple])';
 
-/**
- * Opens the Post and Story menu of the "+" in Home's top bar. Instagram links it to `#` and labels
- * its icon "Home", so the locator is the one `#` link with an icon. A wide window (landscape) gets
- * the desktop layout, whose side bar also links Notifications and Settings (and at times Search)
- * to `#`, each with its labelled icon: Create is the one `#` link left, and when more than one is
- * left nothing is clicked. The link is scrolled into view first, and the desktop Create surface (its
- * menu or the "Create new post" dialog) counts as open as well as the mobile menu. Home shows the
- * website either way, so a Create that can't be driven still leaves the person on the real page.
- */
 export function openCreate(doc: Document): CommandResult {
-  if (createShown(doc)) return { satisfied: true };
-  const links = [...doc.querySelectorAll(CREATE)];
-  const left = links.filter(link => !link.querySelector(OTHER_LINKS));
-  const nth = left.length === 1 ? links.indexOf(left[0]!) : -1;
-  if (nth < 0) throw new Error("This page has no single create button");
-  // The desktop side bar can put Create below the fold on a short landscape screen.
+  if (doc.querySelector(CREATE_MENU)) return { satisfied: true };
+  if (path(doc) !== "/" || doc.querySelectorAll(CREATE).length !== 1) throw new Error("No unique Create control");
   return {
-    steps: [{ op: "scroll", target: { css: CREATE, nth }, to: "intoView" }, { op: "click", target: { css: CREATE, nth } }],
-    until: createShown,
-    deadlineMs: 5000,
+    steps: [{ op: "click", target: { css: CREATE, strict: true } }],
+    until: now => !!now.querySelector(CREATE_MENU),
+    deadlineMs: 4000,
   };
+}
+
+/** The mobile editor can replace the menu with a routed photo preview. */
+export function photoEditor(doc: Document) {
+  if (doc.location.origin !== ORIGIN) return false;
+  if (/^\/create\/style\/?$/.test(path(doc)) &&
+      [...doc.querySelectorAll('h1,h2,header,[role="heading"],span')].some(node =>
+        /^new photo post$/i.test(clean(node.textContent, 60)))) return true;
+  return !doc.querySelector(CREATE_MENU) && [...doc.querySelectorAll('[role="dialog"], main')].some(editor =>
+    !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
+    [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next"));
+}
+
+// One selection belongs to one document, account and picked file.
+const selections = new WeakMap<Document, { account: string; file: string; input: Element }>();
+
+export function choosePost(doc: Document, args?: Record<string, unknown>) {
+  selections.delete(doc);
+  const account = accountEvidence(doc);
+  const file = args?.file;
+  const menus = doc.querySelectorAll(CREATE_MENU);
+  const menu = menus[0];
+  const options = menu?.querySelectorAll('svg[aria-label="Post"]');
+  const post = options?.length === 1 ? options[0].closest('button,[role="button"],a,[role="menuitem"]') : null;
+  const files = doc.querySelectorAll(POST_FILE);
+  if (path(doc) !== "/" || typeof account !== "string" || account.toLowerCase() !== args?.account ||
+      typeof file !== "string" || menus.length !== 1 || !post || !menu.contains(post) ||
+      post.querySelector('svg[aria-label="Story"]') || files.length !== 1) return { status: "unavailable" };
+  if (args?.dryRun) return { status: "located" };
+  return {
+    steps: [{ op: "click", gesture: "tap", target: { css: cssPath(post), strict: true } }],
+    guard: element => path(doc) === "/" && accountEvidence(doc) === account && element === post &&
+      menu.isConnected && menu.contains(post) && post.contains(options[0]) && doc.querySelectorAll(CREATE_MENU).length === 1,
+    until: now => {
+      if (now !== doc || !files[0].isConnected || doc.querySelectorAll(POST_FILE).length !== 1) return false;
+      selections.set(doc, { account, file, input: files[0] });
+      return true;
+    },
+    deadlineMs: 1500,
+  } satisfies CommandSteps;
+}
+
+export function attachPost(doc: Document, args?: Record<string, unknown>) {
+  const choice = selections.get(doc);
+  selections.delete(doc);
+  if (!choice || choice.file !== args?.file || choice.account.toLowerCase() !== args.account || args.dryRun)
+    return { status: "unavailable" };
+  return {
+    steps: [{ op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [choice.file], via: "input" }],
+    guard: element => path(doc) === "/" && accountEvidence(doc) === choice.account &&
+      element === choice.input && doc.querySelectorAll(POST_FILE).length === 1,
+    // The editor may still be mounting when the file events finish.
+    // The caller checks create.editor independently of event dispatch.
+  } satisfies CommandSteps;
 }
 
 /** Types a search into the website's search box; the results follow the box. */
 export function search(doc: Document, args?: Record<string, unknown>): CommandResult {
   const text = typeof args?.q === "string" ? args.q.slice(0, 100) : "";
-  const box = 'input[placeholder="Search"]';
+  if (args?.people && !/\/(followers|following)\/?$/.test(path(doc))) throw new Error("Not on a connections list");
+  const box = args?.people ? 'input[aria-label="Search input"]' : 'input[placeholder="Search"]';
   if (!doc.querySelector(box)) throw new Error("This page has no search box");
   return { steps: [{ op: "fill", target: { css: box }, value: text }], until: now => now.querySelector<HTMLInputElement>(box)?.value === text };
 }
@@ -199,14 +291,19 @@ const BOX = 'div[role="textbox"][contenteditable="true"]';
 /** Opens a chat from the inbox by its row key (`threadKey`). */
 export function openThread(doc: Document, args?: Record<string, unknown>): CommandResult {
   const key = typeof args?.key === "string" ? args.key : "";
-  const rows = [...doc.querySelectorAll(THREAD)];
-  const index = rows.findIndex(row => threadKey(row) === key);
+  const requests = path(doc).includes("/requests");
+  const rows = directList(doc, requests).rows;
+  const keys = threadKeys(rows);
+  const index = rows.findIndex(row => keys.get(row) === key);
   if (!key || index < 0) throw new Error("This chat isn't in the inbox");
-  return { steps: [{ op: "click", target: { css: THREAD, nth: index } }], navigates: true };
+  return { steps: [{ op: "click", target: { css: cssPath(rows[index]), strict: true } }],
+    guard: element => element === rows[index] && threadKeys(directList(doc, requests).rows).get(element!) === key,
+    navigates: true };
 }
 
 /** What `sendMessage` reports instead of sending: a dry run, or a refusal. Ids and counts, never text. */
 export interface SendReport {
+  accountMatch?: boolean;
   dryRun: boolean;
   status: "would-send" | "not-found" | "no-control" | "busy" | "bad-args";
   thread: string | null;
@@ -240,9 +337,14 @@ export function sendMessage(doc: Document, args?: Record<string, unknown>): Comm
   const box = boxes[0]!;
   const held = clean(box.textContent, 2000);
   if (held && held !== clean(text, 2000)) return report("busy", 1, "the message box holds other text");
-  if (dryRun) return report("would-send", 1);
+  if (dryRun) {
+    const live = accountEvidence(doc);
+    return { ...report("would-send", 1), accountMatch: typeof live === "string" && live.toLowerCase() === args?.account };
+  }
   const count = doc.querySelectorAll(MESSAGE).length;
   return {
+    guard: element => threadOf(path(doc) ?? "") === thread && box.isConnected &&
+      doc.querySelectorAll(BOX).length === 1 && element === box,
     steps: [
       { op: "click", target: { css: BOX } },
       ...(held ? [] : [{ op: "type" as const, target: { css: BOX }, text }]),

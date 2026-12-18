@@ -1,15 +1,25 @@
+import type { Router } from "hacklet/sdk/router";
+import { epoch, identify, scoped } from "./account.ts";
+import { deliveredHome, elapsed, measuring, metric } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
 import { FEEDS, watchId, type SearchValue, type SessionValue } from "../shared/feeds.ts";
+import { createRefreshes } from "./refresh.ts";
 import { createActions, type Actions } from "./actions.ts";
 import { createKnown, type Known } from "./known.ts";
+import { createDrafts } from "./drafts.ts";
 import { createSettings, type SettingsStore } from "../settings.ts";
 
 export type { FeedSnapshot } from "hacklet/sdk/data";
 
 /** The website contexts: Home and profiles, Search and Explore, and Messages. */
 export const CONTEXTS = ["primary", "explore", "direct"] as const;
+
+/** Only the page's public projection can reach these twenty slots. */
+export function replayable(context: string, name: string, key?: string) {
+  return context === "primary" && name === FEEDS.preview && key !== undefined && /^(?:[0-9]|1[0-9])$/.test(key);
+}
 
 /** Eligibility alone is insufficient. All watches stay in memory until ownership is verified. */
 export function persisted(context: string, name: string, key: string | undefined, publicUser: (user: string) => boolean): boolean {
@@ -27,7 +37,7 @@ export function persisted(context: string, name: string, key: string | undefined
  * notifications are on, up to two of `src/alerts/watch.ts` (the badges in each context, with the
  * activity rows in Home's or the inbox rows in Messages').
  */
-const FIXED_WATCHES = 7;
+const FIXED_WATCHES = 8;
 
 /** What a screen reads while it has no page key yet. */
 export const NO_FEED: FeedSnapshot<never, never> = Object.freeze({
@@ -48,12 +58,30 @@ export interface HeldStore<R = unknown, V = unknown> extends FeedStore<R, V> {
 }
 
 /** `store` counting its outside subscribers; the data layer's own subscription goes to `store`. */
-export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
+export function held<R, V>(store: FeedStore<R, V>, keepList = false): HeldStore<R, V> {
   let holders = 0;
+  let last: FeedSnapshot<R, V> | undefined;
+  let stale: FeedSnapshot<R, V> | undefined;
+  const read = () => {
+    const next = store.getSnapshot();
+    const recovering = next.status === "loading" || next.status === "stale" ||
+      (keepList && (next.status === "error" || !next.complete));
+    if (last && recovering && !next.items.length && next.value === null && !next.window?.keys.length) {
+      // A reset can deliver an empty partial list before the first new rows.
+      // Preserve any refresh error alongside the last usable picture.
+      if (!stale || stale.error !== next.error) stale = { ...last, status: "stale", error: next.error };
+      return stale;
+    }
+    if (next !== last) {
+      last = next.items.length || next.value !== null || next.window?.keys.length ? next : undefined;
+      stale = undefined;
+    }
+    return next;
+  };
   return {
     get watch() { return store.watch; },
     get holders() { return holders; },
-    getSnapshot: () => store.getSnapshot(),
+    getSnapshot: read,
     subscribe(listener) {
       holders += 1;
       const off = store.subscribe(listener);
@@ -65,7 +93,7 @@ export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
         off();
       };
     },
-    close: () => store.close(),
+    close() { last = stale = undefined; store.close(); },
   };
 }
 
@@ -95,8 +123,10 @@ export interface AppData {
   known: Known;
   /** Likes, saves, follows and comments. */
   actions: Actions;
+  refresh: ReturnType<typeof createRefreshes>;
   /** The applet's settings, kept in applet storage. */
   settings: SettingsStore;
+  drafts: ReturnType<typeof createDrafts>;
   /**
    * Bumped when Instagram shows another account (or none) than before: every store closed and
    * every context's kept pages forgotten, so no screen shows the last account's data.
@@ -112,19 +142,29 @@ const FULL_STORE: FeedStore<never, never> = {
   get watch(): never { throw new Error("No watch: too many screens are open"); },
 };
 
-export function createAppData(hacklet: Hacklet): AppData {
+export function createAppData(hacklet: Hacklet, router: Router, resetHome: () => boolean): AppData {
   const scheduler = createScheduler();
   // Each store holds one of its context's watches; past `watchesMax` Hacklet refuses new ones.
-  const openMax = Math.max(1, hacklet.limits.watchesMax - FIXED_WATCHES);
+  const openMax = Math.max(1, Math.min(26, hacklet.limits.watchesMax) - FIXED_WATCHES);
   const open = new Map<string, Map<string, HeldStore<any, any>>>();
   const known = createKnown();
   const settings = createSettings(hacklet);
+  const drafts = createDrafts(hacklet);
+  const detachDrafts = settings.subscribe(() => drafts.select(settings.getSnapshot().key));
+  let firstHome = true;
   const learning = new Map<string, () => void>();
 
   // Posts, tiles and profiles the stores deliver fill the table of known ones.
   const learn = (id: string, name: string, store: FeedStore<any, any>) => {
     const snapshot = () => store.getSnapshot();
-    const read = name === FEEDS.home ? () => known.learnPosts(snapshot().items as PostView[])
+    const read = name === FEEDS.home ? () => {
+      const items = snapshot().items;
+      known.learnPosts(items as PostView[]);
+      if (firstHome && items.length && measuring()) {
+        firstHome = false;
+        deliveredHome(!!items[0].embedded);
+      }
+    }
       : name === FEEDS.post ? () => { const post = snapshot().value as PostView | null; if (post) known.learnPosts([post]); }
       : name === FEEDS.grid ? () => known.learnTiles(snapshot().items as GridItem[])
       : name === FEEDS.profile ? () => {
@@ -139,6 +179,12 @@ export function createAppData(hacklet: Hacklet): AppData {
     read();
     learning.set(id, store.subscribe(read));
   };
+  const sample = () => {
+    if (!measuring()) return;
+    let stores = 0;
+    for (const context of open.values()) stores += context.size;
+    metric("stores", { open: stores, watches: stores + 1, maps: { ...known.sizes(), learning: learning.size } });
+  };
   const shut = (id: string, store: HeldStore<any, any>) => {
     learning.get(id)?.();
     learning.delete(id);
@@ -150,37 +196,48 @@ export function createAppData(hacklet: Hacklet): AppData {
   };
 
   const session = feedStore<never, SessionValue>(hacklet.context("primary"), FEEDS.session, { scheduler });
-  const nameOf = (value: SessionValue | null) => (value === null ? null : value === false ? false : value.user.toLowerCase());
-  let account = nameOf(session.getSnapshot().value);
-  let epoch = 0;
-  const actions = createActions(hacklet, () => {
-    const current = session.getSnapshot();
-    return current.status === "ready" && typeof account === "string" ? account : null;
-  });
+  let account: string | false | null = null;
+  let id: string | undefined;
+  const actions = createActions(hacklet, router, session);
+  const refresh = createRefreshes(router, actions);
   const epochListeners = new Set<() => void>();
-  const unwatchSession = session.subscribe(() => {
-    const snapshot = session.getSnapshot();
-    const now = nameOf(snapshot.value);
-    if (snapshot.status !== "ready" || now === null || now === account) return;
-    const changed = account !== null;
-    account = now;
-    if (!changed) return;
+  const unregister = scoped(() => {
+    settings.select(null);
     shutAll();
     known.clear();
-    actions.clear();
+    refresh.clear();
+    actions.changeOwner();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
+    hacklet.save({ router: null, app: null });
     const paths = { primary: "/", explore: "/explore/", direct: "/direct/inbox/" };
     for (const id of CONTEXTS) {
       const context = hacklet.context(id);
       const started = context.state.generation > 0 || context.state.loading;
+      void hacklet.forgetCached(id).catch(() => metric("account", { event: "cache-clear-failed" }));
       context.forget({ keepInputs: false, retireSource: true });
+      if (started && id === "primary" && resetHome()) continue;
       if (started) void context.navigate("https://www.instagram.com" + paths[id], { mode: "replace" })
         .catch(() => { /* Keep the old document retired until the next navigation. */ });
     }
-    epoch += 1;
+    hacklet.entities.clear();
     for (const listener of epochListeners) listener();
   });
+  const sync = () => {
+    const { status, value } = session.getSnapshot();
+    if (status !== "ready" || value === null) return;
+    const next = value && value.user.toLowerCase();
+    const numeric = value ? value.id : undefined;
+    if (account === next && (!numeric || id === numeric)) return;
+    const same = account === next;
+    account = next;
+    id = numeric;
+    const changed = identify(next);
+    if (!same && measuring()) metric("account", { event: changed ? "changed" : "known", ms: elapsed(), count: next ? 1 : 0 });
+    if (next) settings.select(next, numeric);
+  };
+  const unwatchSession = session.subscribe(sync);
+  sync();
 
   return {
     feed<R, V>(name: string, key: string | undefined, context: string) {
@@ -188,11 +245,15 @@ export function createAppData(hacklet: Hacklet): AppData {
       if (!stores) open.set(context, stores = new Map());
       const id = watchId(name, key, context);
       let store = stores.get(id);
+      const created = !store;
       if (store) stores.delete(id);
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, windowed: name === FEEDS.grid }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, {
+          key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid && key !== "explore",
+        }), name === FEEDS.home || name === FEEDS.grid || name === FEEDS.threads || name === "requests" ||
+          name === FEEDS.comments || name === FEEDS.messages || name === FEEDS.people || name === FEEDS.profile);
         learn(id, name, store);
       }
       stores.set(id, store);
@@ -201,18 +262,26 @@ export function createAppData(hacklet: Hacklet): AppData {
         stores.delete(oldest);
         shut(oldest, closing);
       }
+      if (created) sample();
       return store as FeedStore<R, V>;
     },
     session,
     known,
-    actions,
+    actions, refresh,
     settings,
+    drafts,
     epoch: {
       subscribe(listener) { epochListeners.add(listener); return () => { epochListeners.delete(listener); }; },
       getSnapshot: () => epoch,
     },
     close() {
+      refresh.clear();
+      actions.stopChecks();
+      actions.clear();
       unwatchSession();
+      unregister();
+      settings.select(null);
+      detachDrafts();
       shutAll();
       session.close();
     },

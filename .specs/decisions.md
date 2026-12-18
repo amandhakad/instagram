@@ -163,3 +163,455 @@ Use the SDK's ordered watch stream. A slow UI must not skip intermediate depende
 ## 2026-12-14 · Foreground work
 
 Keep the carousel position stable across recycled cards and limit offscreen media work.
+
+## decision-0022: Compare like builds
+
+2026-12-18, native parity plan step 0. Use section 7.1 of the plan as the historical baseline for all journeys. Record the compressor alongside fresh local sizes because the raw bytes match and gzip results differ. Keep phone evidence separate from static checks.
+
+## decision-0023: Verify Direct sends against the inbox heading
+
+2026-12-18, native parity plan step 1. A chat can lack the profile link used on Home. The existing chat reader separates the inbox navigation heading from the recipient. Accept one valid heading there only on Direct pages without bottom navigation. Keep the live account guard. Retry requires a new tap after a definite failure. An uncertain send still needs review.
+
+## decision-0024: Prove a reel before moving the hidden page
+
+2026-12-18, native parity plan step 2. The audit saw the first like navigate and fail. Try one alignment using the reel permalink and its own controls. A missing target can use the individual page. Keep the existing write journal and optimistic state. The pressed control alone cannot confirm a server write. Live markup still needs verification.
+
+## decision-0025: Let the router leave a website route once
+
+2026-12-18, native parity plan step 3. The installed coordinator keeps a user pin on Back when the underlying route also requires the website. Direct and Edit profile need no pin. Use the router's Done event after its own history step. A feed post opened explicitly as a website needs the pin cleared and one return to the feed. Check the active host again before leaving or reopening a viewer.
+
+## decision-0026: Give missing feeds a deadline
+
+2026-12-18, native parity plan step 4. A route can bind before its feed publishes. Time the required feed as well as the route. Only a complete, ready list can say it is empty. A refresh failure leaves the existing rows in place. Retry reloads once. A second stall explains that reopening may be necessary because the applet cannot restart a website process.
+
+## decision-0027: Measure only with the detailed log enabled
+
+2026-12-18, native parity plan step 5. Plan section 7.4 calls for comparable timings. Use the SDK log flag and monotonic durations. Measure the first visible copy separately from a fresh answer. Count the applet's own feed watches because the SDK exposes no total for the host. Only the foreground can simulate a missing feed. Retry clears that simulation without changing the website or writing to the feed.
+
+## decision-0028: Align the player as the pager settles
+
+2026-12-18, native parity verification. V5 recorded a median of 6135 ms with navigation and 1351 ms when aligned. A tab URL can include a code without an article. Match the player by its own permalink or an exact video source from the clips answer, reject conflicting evidence and reserve the singular reel route for fallback. Keep the guarded click and mutation confirmation of decision 0024. A pager already serializes its writes, so it needs no extra toggle delay.
+
+## decision-0029: Measure pagination by the displayed tail
+
+2026-12-18, native parity verification. V4 showed 64 calls with zero growth. The website can change its last article while the feed discards the next page at its byte limit. Keep the newest end of an append within the wire budget. Preserve older rows in the screen and stop automatic attempts when the tail stays put. The phone evidence does not identify the size or shape of the lost answer.
+
+## decision-0030: Select Home only when its route is active
+
+2026-12-18, native parity verification. V9 followed a kept tab selection with a Reels host. The last Home or Profile label is a navigation hint. Only the actual primary route can establish that selecting the shared context will show Home. Replace an unrelated entry until the tab history work in step 11.
+
+## decision-0031: Give each media tap one destination
+
+2026-12-18, native parity verification. V2 reproduced for both pictures and videos. The article handled the click while the carousel still had a pending single tap. Isolate the media gesture from the article. V3 exposed the black host while the pager closed. Show the known poster behind the pager during the return.
+
+## decision-0032: Open feed photo details from the current post
+
+2026-12-18, native parity verification. V7 showed a website Post page after tapping plain text. The old handler navigated the website even for a post the feed already supplied. The capture does not distinguish a redirect from a pin. Use a local detail screen with the existing card and verified feed actions. Keep explicit website controls and links separate.
+
+## decision-0033: Fill the applet window for reel fullscreen
+
+2026-12-18, native parity verification. V1 showed the rejection message from requestFullscreen. The applet can hide its tabs, header and action rail without a browser grant. Keep the video mounted and respect system orientation. Back or Exit fullscreen restores the controls before leaving the pager. This replaces the best effort orientation lock in decision 0021.
+
+## decision-0034: Match the loading grid and keep controls legible
+
+2026-12-18, native parity verification. The V8 loader applied the same three-column layout to both wrapper and body. V11 showed filled outlines hiding their internal strokes and a transparent image exposing the ring gradient. Apply each layout once and keep an opaque avatar placeholder until decode. Use the same account's known picture when a row omits it.
+
+## decision-0035: Keep Instagram data with the verified account
+
+2026-12-18, native parity verification. Step 6 supersedes the shared keys in decision-0015. A profile link or the Direct inbox heading proves the username. Only a matching profile or story answer can supply its numeric id. Use the lower-case route name for account documents because an id can arrive late. Revision checks and a read after copying protect the first migration. Keep the old documents untouched. Music and Reels preferences remain device-wide. On a switch, retire Instagram pages and pending work before a fresh Home can appear.
+
+## decision-0036: Keep one outcome per account and write target
+
+2026-12-18, native parity step 7. The phone audit measured six seconds to like a reel after navigation and eight seconds for an uncertain comment like. Try the exact mounted player first. Only a refusal before any effect can lead to alignment or a different page. Give each context its own queue and hold it through confirmation. An uncertain tap keeps its mark and opens a check list instead of the old review banner. Back closes the sheet. Checking requires a visit to the matching website item and a separate acknowledgment. Never answer an unrecognized website question. This replaces the separate reaction maps in decision 0021.
+
+## decision-0037: Read a changed list once
+
+2026-12-18, native parity step 8. The idle audit found broad mutation traffic and two parsers for clips. Keep the website's own media requests intact because cancellation caused repeated fetches. Observe the relevant page regions and their attachment points. Check for missing or replaced roots on a slow timer without rereading healthy lists. Share parsed answers and reuse the feed byte counter for Reels. Pause progress work with playback.
+
+## decision-0038: Refresh Home after five minutes away from fresh data
+
+2026-12-18, native parity step 9. A resume reload interrupted a like in the phone audit. Supersede decision 0009. Only refresh a visible Home older than five minutes, with no pending write. Join pulls and re-taps on the same route. Offer new rows below the header while reading. A return can replace a kept list after ten minutes. Use the viewer's own playback evidence for the local watched ring and keep that state in memory for this account.
+
+## decision-0039: Replay only a public preview
+
+2026-12-18, native parity step 10. Hacklet 0.0.3 builds one script and restores its router through saved state. Defer screen initialization and optional work. Keep every live feed in memory. Only a separate preview can persist. Require explicit public account evidence, exclude relationships and restrict thumbnails to public media by that owner. Never use a preview to enable a write. Use twenty fixed keys because the SDK has no per-key disk eviction. Collisions cost a cache hit. Check the complete profile name before display and replace a revoked preview with an empty marker. This narrows the earlier blanket prohibition on replay.
+
+## decision-0040: Return to the original Home entry
+
+2026-12-18, native parity step 11. Replacing a profile with a new Home lost the kept screen. Record Home and the selected peer root by history index. Return with Back, replace peers at the same depth and push a peer only from Home. After a long history or restored deep link, replace the current entry if the destination is unknown. The request highlight lasts until the destination appears or the request expires. Android Back from a tab root takes the same route.
+
+## decision-0041: Preserve the last 150 rows across bounded deliveries
+
+2026-12-18, native parity step 12. The phone stopped near sixty media-heavy posts. Media URLs and carousel slides can fill the byte allowance before 150 posts. Keep overlapping batches in a foreground window of 150, trim the oldest rows when following the tail and compensate for their measured height. Keep slides and audio intact. Load a single second page at idle on Home, then use a three-screen margin. A waiting load yields to a write on the same page.
+
+## decision-0042: Count new reels after a single scroll
+
+2026-12-18, native parity step 13. The phone audit saw a ten second timeout near reel thirty. Scroll past the mounted players once and release the page queue for writes. Wait separately for new codes in the pager or an explicit end in the clips answer. A repeated answer cannot prove either. Let the person retry a stall and keep the current reel available. Keep comments on the dedicated page until a device can confirm an in-place control and its target.
+
+## decision-0043: Keep a durable pointer to each unfinished write
+
+2026-12-18, native parity phone follow-up. W1 showed superseded receipts after a restart on Hacklet 0.0.3. Use a fresh journal field for every Instagram decision. Before granting it, look up the previous field for this account and target, including the original stable key on upgrade. Save the new field with a revision check before dispatch. Keep decision 0036 and require review of unresolved or unacknowledged receipts. Never replay the effect.
+
+## decision-0044: Finish paging when the visible list grows
+
+2026-12-18, native parity phone follow-up. W3 and W5 showed a grid failure on open and stalls during successful deliveries. A profile header can precede tile layout. The website's last element can change before the foreground receives rows. Replace the 400 ms grace in decision 0041 with one bounded command and a separate delivery deadline. Use the SDK's bounded command directly so the page queue covers only the scroll. A missing layout can be measured again before scrolling.
+
+## decision-0045: Match alternate reel renditions and restore the tab
+
+2026-12-18, native parity phone follow-up. V5 and W4 recorded not-found before every slow navigation. The clips answer can offer several files. Extend decision 0028 to exact alternate video URLs, or an exact unique video poster paired with the same reel code on the tab route. Refuse conflicting evidence. After a fallback, return the hidden tab to its own history entry only while its pager still owns the page. Keep the individual page for unresolved writes.
+
+## decision-0046: Separate initial image loads from retries
+
+2026-12-18, native parity phone follow-up. The previous avatar retry remounted immediately, and both attempts logged retry zero. V11 therefore cannot establish a first-attempt failure rate or a network cause. Keep the silhouette visible, stagger one retry per mounted source, use an alternate profile URL when available and distinguish referrer policy and possible expiry in the debug log. Do not change signed query parameters.
+
+## decision-0047: Position New posts relative to the Home header
+
+2026-12-18, native parity phone follow-up. W6 and W7 showed a generated switch name and a pill crossing the wordmark. Give each native checkbox its visible name, use padding inside the centered Settings column and anchor the pill below the sticky header at its actual height. Keep the existing Back and notification permission behavior.
+
+## decision-0048: Reserve playback work for the settled reel
+
+2026-12-18, native parity phone follow-up. V10 measured slow swipes. Decision 0037 still scheduled progress on each decoded frame. Use media time updates, a cached viewport height and one drag transform per display frame. Keep the previous poster, request next metadata after the current video buffers and open comment watches only for a requested sheet. The next video can take longer to start. Measure both frame time and playback delay.
+
+## decision-0049: Stop invisible foreground work
+
+2026-12-18, native parity phone follow-up. The idle Home trace attributed about 38% of one core to an invisible hairline. Use a static progress line and finite loading motion. Keep music artwork and titles still. Replace the periodic store sampler with a report on store creation. This revises decisions 0017 and 0019.
+
+## decision-0050: Keep the paging sentinel in layout
+
+2026-12-18, native parity phone follow-up. The hidden loading SVG cost about 19% of one core. Stop only its paint and animation so the progressbar can still intersect the viewport. Hacklet forbids blocking site scripts. Replace the periodic root scan in decision 0037 with child list observations on ancestor nodes and bounded startup checks.
+
+## decision-0051: Reserve decoding for the visible reel
+
+2026-12-18, native parity phone follow-up. The phone attributed about 57% of one core to a rotating disc. Keep the rail still and remove SVG filters. Use posters on both sides instead of requesting adjacent video metadata as in decision 0048. Release old players and pause website media on cover, including a player started by the last website tap.
+
+## decision-0052: Keep paged results across streamed answers
+
+2026-12-18, native parity phone follow-up. X2 showed more website articles without a matching delivery. Multiple lines of one GraphQL answer can repeat a connection. Preserve edges from each line. Aim the Home scroll at the observed loading indicator after the last article. For X9 distinguish an unchanged bottom without a spinner from an explicit end flag. A person can still request another check.
+
+## decision-0053: Match the active blob player and wait for actionable buttons
+
+2026-12-18, native parity phone follow-up. X4 persisted before decision 0045. The website uses blob video URLs that cannot match clips file URLs. Accept additional evidence only when the tab code, clips author, unique visible player group, Share label and author link agree. Reject conflicts. X3 did not record why the page refused the tap. Give a moving control time to settle and report the reason.
+
+## decision-0054: Show a comment heart only for a real action
+
+2026-12-18, native parity phone follow-up. W2 exposed a caption without a website heart. Preserve the caption and omit its actions. A real heart needs one button in a matching comment row. Keep feedback immediate and give slow website responses a longer confirmation window. A timeout still requires review.
+
+## decision-0055: Return from checking a write to its source
+
+2026-12-18, native parity phone follow-up. X5 and X6 came from a generic verb and a direct website navigation that bypassed the return handler. Show a known thumbnail and author or the target path. Save the original context and overlay stack for a review. Avoid pushing the same URL over a comments page.
+
+## decision-0056: Finish tab returns after a pending navigation
+
+2026-12-18, native parity phone follow-up. X7 logged a missed Home return at the tab deadline. On this SDK Back can cancel a pending peer replacement without moving through history. Check the resulting route before attempting the actual return. Open a requested Reels host through its existing resolver in the same turn. Measure mounted screens separately from kept data.
+
+## decision-0057: Keep Explore tile sources ready for a fling
+
+2026-12-18, native parity phone follow-up. X8 showed blank tiles after scrolling. A windowed feed needs a second delivery after a jump. Keep up to 150 Explore records in memory. The virtual list still limits mounted images and native lazy loading limits decoding. Start the next slow page earlier after scrolling.
+
+## decision-0058: Read the first Home answer as soon as parsing ends
+
+2026-12-18, native parity phone follow-up. Six of ten launches used an embedded Home answer. Four waited for the network. A parsed document can be ready before deferred scripts finish. Try the same structured data at interactive, ignore empty timeline placeholders and retain the normal document and network paths. No private feed goes to disk.
+
+## decision-0059: Build separate connection, renderer and viewer modules
+
+2026-12-18, native parity phone follow-up. The entry build inlines dynamic imports. The installed kit also supports a project command and relative module files. Use the compiler already shipped by the SDK. Connect and open the Home watch independently of the React renderer. Keep readiness tied to the rendered shell. Count every static dependency of both stages when judging the interactive budget.
+
+## decision-0060: Return playback to the revealed website
+
+2026-12-18, native parity phone follow-up. A review of decision 0051 found that the play listener always treated the website as covered. Track the actual revealed context across navigation. Honor a reveal that arrives before document parsing finishes. Leave Instagram in control of its viewer while revealed and silence the previous context on cover.
+
+## decision-0061: Page each list through its own scroller
+
+2026-12-18, native parity step 14. The phone showed a separate comments scroller and document scrolling for connections and Direct. Keep the response cursor and use the document for the caption and notification groups. Only a unique matching Reply control can start a thread. Identify a mention explicitly when it is the only option.
+
+## decision-0062: Keep link sharing on the original tap
+
+2026-12-18, native parity step 15. Android sharing requires a fresh tap. Use the same menu for posts and reels, retain the pager controls and leave recipient selection and account or content changes to the website. Keep the sheet host out of the first Home render.
+
+## decision-0063: Keep requests read only
+
+2026-12-18, native parity step 16. The phone showed an empty requests inbox and button rows without links. Prefer a thread link when present. Never enable sending in a request thread. Keep New message on Instagram because the recipient field, result and confirmation controls have no verified structure.
+
+## decision-0064: Return profile edits to the same profile
+
+2026-12-18, native parity step 17. Keep edit and safety forms on Instagram. Resync on return and use only highlight links and archive destinations that the current page supplies. Shared profile links come from the route name.
+
+## decision-0065: Hand the selected photo to the website editor
+
+2026-12-18, native parity step 18. The inspected Home menu exposed only Post and Story. A single JPEG was the only proven Post input. Stop at attachment because no capture showed crop, filter, caption, Share or success. Leave publishing to the user and never repeat an uncertain attachment.
+
+## decision-0066: Switch through Instagram's own account dialog
+
+2026-12-18, native parity step 19. The applet has one Instagram session. Use its primary page for every switch and treat the index as a list of prior accounts only. A unique account row in a recognized switch dialog can request a change. Only the session feed can establish success. Keep sign-in entirely on Instagram.
+
+## decision-0067: Start the viewer on the first tap
+
+2026-12-18, native parity step 21. Keep the first tap's position and time for the viewer to recognize a second tap. The feed hands over the current slide and video time, and only a visible player can claim playback. Let the media itself handle swipe dismissal.
+
+## decision-0068: Advance stories only after playback
+
+2026-12-18, native parity step 22. Video time updates and the ended event determine playback progress. A failed picture cannot count as watched. Restore hearts from an exact story and its visible control. Prepare only media that Instagram already supplied, since visiting the next story can count a view.
+
+## decision-0069: Match measured dimensions without changing the shell
+
+2026-12-18, native parity step 23. Use the Android map for dimensions, including the inset beneath the tabs. Keep semantic account and promotion labels tied to website evidence. Use the stack's directional motion and reduced motion handling. The manifest offers a single shell accent and no per-screen status bar color.
+
+## decision-0070: Distinguish blocked drafts from uncertain sends
+
+2026-12-18, native parity review. A pending review or an earlier receipt stops the next text before dispatch. Keep the draft and direct the person to the previous change. Refine decision 0036 for Direct when the open thread shows a new outgoing match after the original tail. Only that send's review can clear. Older history and a different draft cannot confirm it. Never replay the send. The story inspection located the reply field but did not locate a confirmation. Accept a Sent notice only in a status, alert or live region or in the dialog that owns the reply field.
+
+## decision-0071: Keep existing account documents on conflict
+
+2026-12-18, native parity review. Refine decision 0035 for account name reuse. A different verified numeric id cannot inherit another account's settings, notification marks or drafts. Keep the original documents and use a separate key for the verified id. Remember that choice in the index. When a rename encounters an existing destination, keep both documents and skip that copy. Record only a conflict code. A missing destination still needs a revision check before copying.
+
+## decision-0072: Pause the applet for account checks
+
+2026-12-18, native parity follow-up. The developer requested a manual handoff. A website-only route can send Done back to the same check. Keep the applet paused until that context reports an owner outside the check. Only the person can open and operate the website. Cancel waiting work and limit automatic page requests to avoid needless traffic. The cause of the account check is unknown.
+
+## decision-0073: Bound Home targeting before a single click
+
+2026-12-18, native parity follow-up. The developer requested a short failure path. The old reveal loop could spend eight deadlines looking for a virtualized article. Jump by measured article spacing and keep the exact permalink guard. A scroll grants no permission to click. Retain the receipt if any effect is uncertain.
+
+## decision-0074: Match comment hearts to a server comment
+
+2026-12-18, native parity follow-up. The phone saw delivered likes without confirmation. Accept a matching comment mutation from GraphQL or the website endpoint. Do not infer server success from a heart changing. Keep separate receipts for separate comments even when their parent and action label match.
+
+## decision-0075: Read live controls on website return
+
+2026-12-18, native parity follow-up. Completed applet overlays can outlive a manual website edit. Use only uniquely proven controls in the same account and document. A live reading updates display, never a pending decision or an uncertain receipt.
+
+## decision-0076: Queue independent reel fields and coalesce repeated taps
+
+2026-12-18, native parity follow-up. A refusal for a pending key requires the same action and target. The report lacks the action pairs. Preserve distinct keys for likes and saves. Let a later tap replace an unsent reel choice. After dispatch only a confirmed outcome can release a different explicit choice.
+
+## decision-0077: Restart an exhausted Reels source only on request
+
+2026-12-18, native parity follow-up. The website can stop at a physical bottom with no end flag. Treat missing layout and a mismatched route as structured results. On explicit retry replace a clip permalink with the tab root once. Keep the foreground pager and its existing position.
+
+## decision-0078: Require fresh scroll input after trimming
+
+2026-12-18, native parity follow-up. The list already slides at 150. Compensating scroll changes can keep a sentinel visible indefinitely. Require fresh interaction after a trim, preserve incomplete grid rows until the next delivery and avoid recycling retired keys as new results.
+
+## decision-0079: Retry a different profile picture
+
+2026-12-18, native parity follow-up. The failing URLs had future expiry hints and changing policy rarely helped. The known-profile fallback was frequently the same URL supplied by the post. Use a distinct owner picture or another variant delivered by Instagram. Keep all URLs in memory and log only structural failure clues.
+
+## decision-0080: Keep screen data in memory and save only a position
+
+2026-12-18, native parity follow-up. The host can discard a context before it closes the applet. Keep usable snapshots within their account-bound stores through loading. The router already saves the route. Pair its restored entry with a scroll offset and cancel restoration on touch. Never save feed records or item identifiers.
+
+## decision-0081: Keep story reveal separate from Back
+
+2026-12-18, native parity follow-up. The SDK invokes the leave guard before opening a website from an overlay. Treating it as Back first left the story. Handle Android Back directly while the viewer is frontmost and preserve the current item for website return.
+
+## decision-0082: Pause covered Reel animations
+
+2026-12-18, native parity follow-up. Prior profiling isolated running marquee animations on the covered site. Spinner rules alone miss them. Pause CSS animation and omit filters only on covered Reel pages. Remove the rules on reveal and render neighbors as posters without action controls.
+
+## decision-0083: Read chat in visual order and inset comment actions
+
+2026-12-18, native parity follow-up. The inspected chat uses a reversed flex scroller. Read visual positions in one pass rather than assuming source order, and keep document order if layout is unavailable. The applet owns the comment footer and can reserve room for the shell badge.
+
+## decision-0084: Start Home rendering alongside the connection
+
+2026-12-18, native parity follow-up. The supplied evidence separates seeded and network launches but omits individual chunk and delivery timestamps. Defer playlist setup until viewers load and overlap the renderer request with SDK connection. Read an embedded timeline as its script arrives and preserve the later document path for missing data. Report the interval after Home delivery.
+
+## decision-0085: Stop list work at an explicit end or an idle screen
+
+2026-12-18, native parity review. Refine decisions 0078 and 0080. Keep Instagram's end flag when the list drops older rows. Require interaction for each audio grid page and a changed query for connection searches. Allow three seconds for a saved offset to fit before accepting the closest position. Keep Reels navigation available at startup and load the pager's page commands with the viewer to stay within the Home budget.
+
+## decision-0086: Leave the verification page under the person's control
+
+2026-12-18, native parity review. Refine decision 0072. A login link on a challenge does not prove sign-out. Ignore headings in post articles and watch direct body children for late dialogs even when no list root exists. When verification clears on a website route, leave history alone. A same-account return mounts only the current screen. Preserve the separate reset for a change of owner.
+
+## decision-0087: Keep website returns and notifications with their owners
+
+2026-12-18, native parity review. Refine decisions 0075 and 0076. A covered document may update a post field only for the active view and its own context. Evict only completed fields at the shared limit. Protect uncertain receipts even if the overlay was cleared on account change. After a definite failure, an explicit Reel retry uses the latest tap and its targeting callback. Recreate the notification detector when the account key changes even if all switches match.
+
+## decision-0088: Follow the measured Home tail through delayed deliveries
+
+2026-12-18, native parity follow-up. The developer reported a stalled list with more than one loader. A loader may belong to an earlier article. Use a single measured scroll per command and remeasure once if the tail stays put. Allow the mounted articles to continue the same Home window after virtualisation removes its overlap. Keep the retry attached to the old tail and retain the existing limits on idle work.
+
+## decision-0089: Give the Reels scroller time to mount and cross its loading boundary
+
+2026-12-18, native parity follow-up. The phone reached a quiet last player with no confirmed end. Move the website one viewport at a time. Allow one return through the last viewport per paging request. Keep the context queue available between measurements, stop on delivery or departure and reserve a new tab document for Check again.
+
+## decision-0090: Resolve comment hearts against the published comment
+
+2026-12-18, native parity follow-up. A server comment may have no numeric link in its rendered row. Match a missing link only when the same author, creation time and full comment uniquely agree in the current post and document. Refuse conflicting identifiers and duplicate rows. Preserve decision 0074 for confirmation. Keep failure feedback inside the open dialog.
+
+## decision-0091: Keep the active Home position separate from launch restoration
+
+2026-12-18, native parity follow-up. The developer reported a mounted Home returning at the top with the mode row still hidden. Keep the offset in the mounted screen per feed variant and restore it before painting. Preserve usable lists during a context reset until content or a confirmed empty result arrives. Respect the existing account reset and keep website content off disk. Measure the first applet frame after resume separately from site data.
+
+## decision-0092: Prefer a working image family and wait for idle scrolling
+
+2026-12-18, native parity follow-up. Every observed Facebook CDN avatar failed, including distinct variants. The image event cannot identify a network or policy error. Prefer Instagram sources for the same author and try anonymous CORS once after a failed Facebook image when no Instagram source is available. Keep signed URLs intact and never copy session credentials. Defer retries until scrolling pauses.
+
+## decision-0093: Choose one settled feed video before allocating a player
+
+2026-12-18, native parity follow-up. The developer requested lower scrolling and decoding cost. The prior observer paused players but every mounted video still had a source. Observe posters together, pause the outgoing player at the visibility threshold, and allocate a single player after scrolling settles. Preserve the selected slide and playback position. Keep website loading controls and its media requests intact.
+
+## decision-0094: Bind unfollow confirmation to the original click
+
+2026-12-18, native parity phone follow-up. A reel or a profile can open the website's confirmation. Accept only a new, unique confirmation for the proven trigger in the same document. Reject conflicting identities. Keep a lost response uncertain. On a website check, read the matching profile before leaving and reconcile only that field when the person acknowledges the review. Never replay the write.
+
+## decision-0095: Match controls inside the active reel
+
+2026-12-18, native parity phone follow-up. Keep decision 0053's author and reel evidence. Instagram can mount the action rail beside the player and leave margins around the video. Use the visible single-player group, tolerate markup differences in accessible labels, and reject conflicting links. Allow a matching poster and author to identify the player on the uncoded tab. Keep navigation as the fallback for an absent player.
+
+## decision-0096: Use the same Direct evidence for readiness and rows
+
+2026-12-18, native parity phone follow-up. A navigation header can mount before the socket delivers a list. Continue bounded startup checks until Direct has rows or an explicit empty message. Measure the actual inbox scroller for the end of a short list. An open attempt owns an error only while its list remains visible.
+
+## decision-0097: Keep profile sections and share titles distinct
+
+2026-12-18, native parity phone follow-up. Instagram can append suggested accounts to a connections list. Stop at the heading even when it has no heading role. The Android share sheet receives only a URL today, so give it a plain title derived from the validated profile route. Decode entity references as text in the page heading reader.
+
+## decision-0098: Retain the photo through the website editor
+
+2026-12-18, native parity phone follow-up. The website menu can remain open after a successful file input event. Choose Post within the verified menu before delivering the file once. Require the editor to appear before reporting success. Carry the photo handle and caption across this website visit in memory only. Release on discard or account change. Never advance to Share.
+
+## decision-0099: Start story video muted and verify the website viewer
+
+2026-12-18, native parity phone follow-up. Each new item starts muted. Use playback time for video progress and expose a failed start. A story URL can still show the Home feed. Before a heart tap, require the matching item and a story control outside feed articles. Allow one document load before dispatch. Retire preparation when the viewer or account changes.
+
+## decision-0100: Return Explore to its own page
+
+2026-12-18, native parity phone follow-up. Keep tile and author pushes in the Explore context. If Android Back has no entry under a detail, restore Explore. Selecting Search on an unrelated page restores its start address. Reject profile grids left mounted during an address change. Use explicit Explore responses or the unprefixed grid links visible there.
+
+## decision-0101: Keep covered controls out of the focus order
+
+2026-12-18, native parity phone follow-up. The screen stack clips sheets above a separate tab bar. Draw shared sheets at the document level. Only the front sheet accepts input until Back restores focus. Hide the tabs under viewers and give unresolved writes their own row. Keep captions at their existing line height while expanding links. Expose text names for icon controls to the WebView.
+
+## decision-0102: Restore a position when the feed grows
+
+2026-12-18, native parity phone follow-up. The refresh indicator has a fixed size. Follow the scroll body's height instead, preserve an offset through startup, and stop on input or a bounded timeout. Save after scrolling settles even without a scrollend event. Keep decision 0080's pixel offset and account reset. Do not persist posts or change host lifetime.
+
+## decision-0103: Finish the website return even when timing differs
+
+2026-12-18, native parity phone follow-up. Done can run while the editor still owns the website address. Restore the Create overlay without issuing a second Back. A quick acknowledgment can also beat the profile read. Wait for that bounded read and ignore a stale result. Hide relationship actions until the session distinguishes another person. These refine decisions 0094 and 0098.
+
+## decision-0104: Keep late lists and retry a quiet tail once
+
+2026-12-18, native parity phone follow-up. A slow document and a quiet list need different handling. Restart the wait on binding and readiness changes. Keep delivered rows ahead of route timeouts. Accept an explicit Direct empty state and distinguish a connection list from the profile header left during navigation. After one quiet page, repeat the read with backoff. Only a still active Reels tab may restart its source. This extends decisions 0088, 0089, 0096 and 0097.
+
+## decision-0105: Read the reviewed control before leaving the website
+
+2026-12-18, native parity phone follow-up. A resync can replay the old feed. For Like and Save, read the exact control in the reviewed document with current account evidence. Keep uncertain submissions locked until acknowledged. A Reels tab tap must use its own player or report a refusal. Only explicit Unfollow may need the profile. Extend decisions 0090, 0094, 0095 and 0099. Keep feedback inside the active viewer or dialog.
+
+## decision-0106: Use the Post picker on both editor paths
+
+2026-12-18, native parity phone follow-up. Finish in Instagram previously opened an empty menu. Route it through the same guarded attachment as Next. Recognize the website photo editor after navigation and keep the handle locked on a lost reply. Done restores the draft. Decision 0098 still reserves publishing for Instagram.
+
+## decision-0107: Return to the viewer or profile that opened a detail
+
+2026-12-18, native parity phone follow-up. A history pop to a reel host was treated as leaving the viewer. Reopen the host unless the viewer explicitly closed. Back from a profile section replaces that section with Posts. Keep a single account-scoped Home window while a tray story covers it. Hold a different first page behind New posts until the person accepts it or refreshes. This extends decisions 0091 and 0100 and restores the requested Back button on the own profile.
+
+## decision-0108: Use a readable fallback for blocked pictures and profile previews
+
+2026-12-18, native parity phone follow-up. The phone blocked every Facebook CDN avatar. The page cannot request the image again or export its session. Prefer a matching Instagram picture and draw initials without sending a blocked request. Share the profile name and link together as text so Android has a title without fetching link metadata. Supersedes the anonymous avatar retry in decision 0092 and the URL-only profile share in decision 0097.
+
+## decision-0109: Limit inline playback to active reading
+
+2026-12-18, native parity phone follow-up. The phone kept decoding Home video at rest. This refines decision 0093. Begin on posters, allow the most visible card to play after input and stop after eight seconds without input or when covered. Keep full viewers under their existing controls. Prefer a validated 720 pixel short edge for playback where available, keep Instagram's first usable fallback and avoid React updates on every decoded grid image.
+
+## decision-0110: Preload the renderer and separate optional screens and write execution
+
+2026-12-18, native parity phone follow-up. The interactive graph already excluded the viewer entry, but that one import loaded every destination together. Split Create, stories and account switching away from the common destinations. Warm these groups on separate idle turns. Keep the write queue, account and uncertainty guards and optimistic feedback synchronous. Load execution at idle or on demand inside the existing queue. Hint only the renderer and its static dependencies at startup. Personalized Home rows remain in memory under the same account.
+
+## decision-0111: Accept visible username links in connection lists
+
+2026-12-18, native parity phone follow-up. A profile picture can be decorative or lack its English alternate text. Use a visible, exact username link before the suggestions heading as a read-only fallback. Prefer a recognized person row. Exclude headers and navigation, deduplicate accounts, and keep self-only partial answers out of the list. This strengthens the fallback of decision 0104.
+
+## decision-0112: Recheck the Reels source before replacing it
+
+2026-12-18, native parity phone follow-up. A quiet tail can mean an open dialog or a page still loading. Decision 0104 now permits a restart only after a read in the same queue confirms the tab has no dialog, alert or pending loader. Invalidate position hints when paging moves the source. Apply the tab policy to restored pagers with an implicit source as well.
+
+## decision-0113: Check the editor even if attachment loses its reply
+
+2026-12-18, native parity phone follow-up. Navigation to the editor can reject a pending command instead of returning a deadline result. Extend decision 0106 to inspect the destination in both cases. Lock the draft after completed attachment steps even if the result reports a failure. Never run the attachment again to resolve a missing reply.
+
+## decision-0114: Align mounted viewers by media identity
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0105 and 0112. The hidden tab can lag behind a swipe or run ahead while paging. Use a bounded scroll to the selected code, even for an already liked player. A route and the feed order can guide movement. Only the matching player may supply the final control. Keep refusals visible over the viewer and never retry an uncertain click.
+
+## decision-0115: Choose Post before delivering the photo
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0106 and 0113. Wait for the menu to settle, tap its unique Post option and bind the one JPEG input to this choice. Consume that choice before attaching. A lost editor response only permits inspection.
+
+## decision-0116: Read the same comment heart after a toggle and review
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0090 and 0105. The phone showed that responses can omit a usable identifier. Keep exact mutation evidence first. For a DOM transition, check the original row identity and desired state again after a settling interval. A missing or conflicting read keeps the review open.
+
+## decision-0117: Keep story targeting independent of reply availability
+
+2026-12-18, implementation choice after phone run 8. Extend decision 0099. A heart can sit next to Direct without a composer. Accept that layout only with story chrome and an exact item. Leave full loads to the existing once-per-account media fallback. A heart tap never reloads the page.
+
+## decision-0118: Bound recovery across page deliveries
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0088 and 0112. Count automatic tab restarts for the life of the pager, even when the tail changes. Home requests earlier and crosses a quiet bottom again after a delay. Keep a single outstanding job, abort on retirement and leave the final decision to Try again.
+
+## decision-0119: Restore the grid and let Home layout settle
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0080 and 0100. Keep one in-memory Explore window on a tile push. Restore it before paint and admit subsequent tiles when paging resumes. Forget it on refresh or account change. Save Home on backgrounding and keep the offset through virtual row measurement. Never persist personalized tiles or posts.
+
+## decision-0120: Reduce work during scrolling and covered playback
+
+2026-12-18, implementation choice after phone run 8. Refine decision 0109. Two visibility thresholds suffice for playback selection. Limit the short edge of a reel to the viewport budget when Instagram offers that rendition. Do not scan animations for an unlogged swipe. Pause covered animations and use SDK activity automatically by avoiding permanent holds. Bound recent viewers, lists and media records independently.
+
+## decision-0121: Expose named controls and settle the review sheet before focus
+
+2026-12-18, implementation choice after phone run 8. Run 8 showed Android exposing generated IDs or counts despite labels. Give fields descriptive names and explicit label references. Keep counts outside the spoken name and provide visible Check text for an uncertain comment. Present the single-position review at its final bounds before giving it focus.
+
+## decision-0122: Keep each connections list separate
+
+2026-12-18, implementation choice after phone run 8. The first response can otherwise append to the previous tab’s DOM rows. Replace those rows and keep later pages of the same list. Prefer the requested connection, omit suggestions and deduplicate by username and account id. Never truncate a list to a possibly stale profile count.
+
+## decision-0123: Check the mounted player before using the URL
+
+2026-12-18, implementation choice after phone run 8. Follow up on decision 0114. A stale tab URL can exaggerate a later swipe. Prefer the centered video for scroll distance and use the gesture for an unrecognized player. On individual pages, reject articles that name another item. Keep a player-only permalink actionable if the player proves the requested code.
+
+## decision-0124: Measure Home again after Instagram changes the page height
+
+2026-12-18, implementation choice after phone run 9. Supersede the Home retry policy in decision 0118. A single downward scroll per measurement avoids leaving the site above its spinner if a second step fails. Use the earlier four measurements and disable browser scroll anchoring on the covered Home document. Keep the foreground offset and Back behavior separate. A waiting write gets priority without consuming a scroll.
+
+## decision-0125: Limit work before the first post and after delivery
+
+2026-12-18, implementation choice after phone run 9. Refine decisions 0084 and 0120. Catch timeline script text that arrives after its element. On covered pages use simple motion rules for feeds and players. Keep the playlist, account, checkpoint and incoming message watches. The SDK decides when the website can rest.
+
+## decision-0126: Open the selected reel before a write when the tab misses
+
+2026-12-18, implementation choice after phone run 9. Supersede the tab refusal in decisions 0105 and 0114. A scroll alone does not prove the reel. Use a visible matched control or open the tapped permalink once, as in the earlier successful phone run. Unfollow still uses the profile. Show pending status through navigation. Restore the tab after a resolved action and leave uncertain actions for review.
+
+## decision-0127: Prepare viewer controls before dispatch
+
+2026-12-18, implementation choice after phone run 9. Extend decisions 0073 and 0117. When Instagram has removed a Home article, open its post before submitting the media viewer action. Keep the overlay visible and restore Home after a resolved result. On stories, inspect the exact item and named controls independently of replies. Permit a single full load for a stale viewer, never a second effect. Keep feedback inside the active viewer.
+
+## decision-0128: Show the Instagram editor on the first handoff
+
+2026-12-18, implementation choice after phone run 9. Refine decisions 0113 and 0115. Run 9 reached the editor when Finish revealed the existing page after Next. Both buttons now request that same reveal after the one attachment. Treat dispatch as evidence of delivery to the control only. Read editor evidence separately. A possible attachment locks the file. Done restores the draft, and publishing stays with Instagram.
+
+## decision-0129: Name fields directly and ask about discarding a draft in the applet
+
+2026-12-18, implementation choice after phone run 9. Refine decision 0121. Android exposed HTML IDs and detached labels. Give each editor a direct accessible name. Supply text for the icon buttons and keep hidden controls out of navigation. Use the router's leave callback to show a titled sheet. Keeping the draft cancels the pending leave.
+
+## decision-0130: Keep distinct connection names and honor a continuation cursor
+
+2026-12-18, implementation choice after phone run 9. Refine decision 0122. Run 9 counted 20 of 21 after run 8 counted 23. Keep tab isolation, self exclusion and suggestion filtering. Match the feed's case-insensitive username keys. A shared id cannot prove two names are one row or safely identify their follow controls. Give an explicit next cursor priority over big_list and mount small complete lists together. Record counts only. No evidence identifies a specific missing account.
+
+## decision-0131: Measure drift before the final Home scroll
+
+2026-12-18, implementation choice after phone run 9. Extend decision 0124. Run 9 captured a large gap at a stall but lacked the previous target. On the last automatic attempt in debug mode, compare the current scroll offset and bottom with the previous target. Report only signed pixel differences and whether that target still exists. Do no background polling.
+
+## decision-0132: Follow a moving Home bottom during a pending request
+
+2026-12-18, requested after phone run 10. Extend decisions 0124 and 0131. Both stalls showed a growing document and an upward offset before the fourth scroll. Check the actual gap even with logging off. If the page moved, recheck every two seconds for up to four more downward corrections within the same 20 seconds. Stop on delivery, completion or retirement. Leave foreground scrolling and Back alone.
+
+## decision-0133: Recheck Home after a new page arrives
+
+2026-12-18, requested after phone run 10. Refine decision 0078 for Home. A swipe at the bottom can leave the scroll offset unchanged. A new tail during a request or after a stall lets the observer request another page if it still sees the sentinel. An unchanged tail still ends at Try again. Preserve the guards for a covered screen, a pending write and an explicit end.
+
+## decision-0134: Check the Story heart after the tap
+
+2026-12-18, requested after phone run 10. Extend decision 0127. The page showed Unlike without a recognized response. Accept the transition on the exact story only if the unique control still shows the requested state after 400 ms in the same document and account. Give a matched response priority. Keep a review action in the viewer after the short notice expires. An uncertain tap opens review on further input and never repeats the write.

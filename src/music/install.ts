@@ -25,9 +25,12 @@ const installed = new WeakMap<Hacklet, Installed>();
 const isMusicContext = (id: string | null | undefined) => !!id && MUSIC_CONTEXT_IDS.includes(id);
 
 /** Creates the music data and the return from a service's website. Call once, after the router. */
-export function installMusic(hacklet: Hacklet, router: Router): MusicData {
-  const data = createMusicData(hacklet);
-  const entry: Installed = { data, router, back: null };
+export function installMusic(hacklet: Hacklet, router: Router) {
+  let data: MusicData | undefined;
+  const entry: Installed = {
+    get data() { return data ??= createMusicData(hacklet); },
+    router, back: null,
+  };
   installed.set(hacklet, entry);
   // A music context is active only while its website shows; once it does not, go back.
   let returning = false;
@@ -43,15 +46,14 @@ export function installMusic(hacklet: Hacklet, router: Router): MusicData {
       if (!isMusicContext(router.state.active) || router.presentation(router.state.active) === "website") return;
       router.select(to?.context ?? "primary");
       if (to?.overlay) router.navigate({ screen: to.overlay.id, params: to.overlay.params });
-      data.setConnecting(null);
+      data?.setConnecting(null);
     }, 0);
   });
   hacklet.onRetired(() => {
     unsubscribe();
-    data.dispose();
+    data?.dispose();
     installed.delete(hacklet);
   });
-  return data;
 }
 
 function entryOf(hacklet: Hacklet): Installed {

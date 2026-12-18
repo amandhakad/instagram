@@ -117,8 +117,9 @@ const verifiedIn = (root: Element) => root.querySelector('svg[aria-label="Verifi
 
 /** The link that holds a post's time: its permalink. */
 export function permalinkOf(article: Element) {
-  for (const link of article.querySelectorAll("a[href]")) {
-    if (!link.querySelector("time")) continue;
+  for (const time of article.querySelectorAll("a[href] time")) {
+    const link = time.closest("a[href]");
+    if (!link) continue;
     const ref = postRef(link.getAttribute("href"));
     if (ref) return ref;
   }
@@ -158,7 +159,9 @@ export function readPost(article: Element): PostView | null {
   const video = article.querySelector("video") !== null;
   const dots = article.querySelectorAll('button[aria-label^="Go to slide"]').length;
   const subtitleLink = article.querySelector('a[href^="/reels/audio/"], a[href^="/explore/locations/"]');
-  const header = [...article.querySelectorAll("span")].find(span => clean(span.textContent, 40) === "Suggested for you");
+  const labels = [...article.querySelectorAll("span")].filter(span => !section || before(span, section))
+    .map(span => clean(span.textContent, 60));
+  const reposter = labels.map(label => /^Reposted by @?([a-z0-9._]{1,30})$/i.exec(label)?.[1]).find(Boolean);
   const caption = captionOf(article, section);
   const after = (element: Element) => !section || before(section, element);
   const more = [...article.querySelectorAll("[role=button]")].some(button => after(button) && /^(… ?)?more$/i.test(clean(button.textContent, 10)));
@@ -169,15 +172,17 @@ export function readPost(article: Element): PostView | null {
     url: `${ORIGIN}/${permalink.kind === "reel" ? "reel" : "p"}/${permalink.code}/`,
     kind: permalink.kind,
     user,
-    avatar: avatarOf(article),
+    avatar: imageUrl(article.querySelector<HTMLImageElement>(AVATAR)?.currentSrc) ?? avatarOf(article),
     verified: (() => {
       const mark = article.querySelector('svg[aria-label="Verified"]');
       return mark !== null && (!section || before(mark, section));
     })(),
-    subtitle: subtitleLink ? clean(subtitleLink.textContent, 80) || null : header ? "Suggested for you" : null,
+    subtitle: subtitleLink ? clean(subtitleLink.textContent, 80) || null : null,
     subtitleUrl: safeLink(subtitleLink?.getAttribute("href")),
     audio: audioOfLink(subtitleLink?.textContent, subtitleLink?.getAttribute("href")),
-    suggested: header !== undefined,
+    suggested: labels.includes("Suggested for you"),
+    sponsored: labels.includes("Sponsored"),
+    ...(reposter ? { repostedBy: reposter } : {}),
     images: video ? [] : unique.slice(0, 20),
     slides: Math.max(1, dots),
     video,
@@ -211,9 +216,28 @@ export const storyKey = (ring: Element) => /^Story by ([A-Za-z0-9._]{1,30})/.exe
 /** A comment row: the largest element around its `time` that holds no other comment's time. */
 export const commentRow = (time: Element) => rowOf(time, "time", time.closest("main"));
 
-function commentId(row: Element): string | null {
+export function commentHeart(row: Element) {
+  const hearts = row.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]');
+  const heart = hearts.length === 1 ? hearts[0] : null;
+  const button = heart?.closest('button, div[role="button"][tabindex]');
+  return heart && button && row.contains(button) ? { heart, button } : null;
+}
+
+export function commentId(row: Element): string | null {
+  const ids = new Set<string>();
+  for (const element of [row, ...row.querySelectorAll("[data-comment-id]")]) {
+    const id = element.getAttribute("data-comment-id");
+    if (id && /^\d+$/.test(id)) ids.add(id);
+  }
+  // An empty string means conflicting identifiers. A null means no id was exposed.
+  if (ids.size > 1) return "";
+  if (ids.size) return [...ids][0];
+  for (const link of row.querySelectorAll('a[href*="comment_id="]')) {
+    const match = /[?&]comment_id=(\d+)(?:&|$)/.exec(link.getAttribute("href") ?? "");
+    if (match) return match[1];
+  }
   for (const link of row.querySelectorAll('a[href*="/c/"]')) {
-    const id = /\/c\/(\d+)\//.exec(link.getAttribute("href") ?? "")?.[1];
+    const id = /\/c\/(\d+)(?:\/|[?#]|$)/.exec(link.getAttribute("href") ?? "")?.[1];
     if (id) return id;
   }
   return null;
@@ -221,13 +245,27 @@ function commentId(row: Element): string | null {
 
 export function commentKey(time: Element): string {
   const row = commentRow(time);
-  return commentId(row) ?? `c${hash(clean(row.textContent, 400))}`;
+  return commentId(row) || commentFingerprint(time);
+}
+
+// Counts and relative timestamps change on a tap. Neither identifies a comment.
+export function commentFingerprint(time: Element) {
+  const row = commentRow(time);
+  const user = row.querySelector("a[href]")?.getAttribute("href");
+  const body = [...row.querySelectorAll("span[dir=auto]")].find(span =>
+    !span.closest("a, button, [role=button], time") && !span.querySelector("a, time"));
+  return "c" + hash([user, time.getAttribute("datetime"), clean(body?.textContent, 2200)].join("|"));
 }
 
 /** "View all 1 replies" as "1 reply", "View 12 replies" as "12 replies". */
 function replyCount(text: string) {
   const count = /\d[\d,.KM]*/.exec(text)?.[0] ?? "";
   return count === "1" ? "1 reply" : `${count} replies`;
+}
+
+export function replyButton(row: Element) {
+  const buttons = [...row.querySelectorAll('button,[role=button]')].filter(b => clean(b.textContent) === "Reply");
+  return buttons.length === 1 ? buttons[0] : null;
 }
 
 export function readComment(time: Element): CommentView | null {
@@ -243,7 +281,9 @@ export function readComment(time: Element): CommentView | null {
   const replies = [...row.querySelectorAll("[role=button], span")].map(element => clean(element.textContent, 40))
     .find(value => /^View (all )?\d[\d,.KM]* repl/i.test(value)) ?? null;
   return {
-    id: commentId(row) ?? `c${hash(clean(row.textContent, 400))}`,
+    mentionOnly: !replyButton(row),
+    readOnly: !commentHeart(row),
+    id: commentKey(time),
     user,
     avatar: avatarOf(row),
     verified: verifiedIn(row),
@@ -327,7 +367,7 @@ export function gridKey(link: Element): string {
 
 export function readGridItem(link: Element): GridItem | null {
   const ref = postRef(link.getAttribute("href"));
-  if (!ref) return null;
+  if (!ref || [...link.querySelectorAll("span")].some(span => clean(span.textContent, 30) === "Sponsored")) return null;
   const img = link.querySelector("img");
   const label = (name: string) => link.querySelector(`svg[aria-label="${name}"]`) !== null;
   const video = ref.kind === "reel" || label("Clip") || label("Reel") || label("Video");
@@ -349,7 +389,36 @@ export const GRID = 'a[href*="/p/"], a[href*="/reel/"]';
 
 // ---- People ---------------------------------------------------------------------------------
 
-/** A person row (followers, following, search results): the row around one profile picture. */
+/** Username links survive even when the adjacent photo is decorative or missing. */
+export function connections(main: Element, limit = Infinity) {
+  const people = new Map<string, PersonRow>();
+  let suggested = false;
+  for (const node of main.querySelectorAll(AVATAR + ', a[href], h1,h2,h3,h4,[role="heading"],span,div[dir="auto"]')) {
+    if (node.closest('header, nav, [role="navigation"], [hidden], [aria-hidden="true"]')) continue;
+    if (node.matches(AVATAR)) {
+      const row = readPerson(node);
+      if (row) people.set(row.user.toLowerCase(), row);
+    } else if (node.matches("a[href]")) {
+      const user = userOf(node.getAttribute("href"));
+      if (!user || people.has(user.toLowerCase()) || clean(node.textContent, 64).replace(/^@/, "").toLowerCase() !== user.toLowerCase()) continue;
+      people.set(user.toLowerCase(), {
+        user, url: ORIGIN + "/" + user + "/", avatar: null, verified: verifiedIn(node), name: null, button: null,
+      });
+    } else if (node.childElementCount <= 3 && !node.closest("a,button,[role=button]") &&
+      /^(?:suggested for you|suggested accounts|suggestions for you|people you may know|discover people)$/i.test(clean(node.textContent, 40))) {
+      suggested = true;
+      break;
+    }
+    if (people.size >= limit) break;
+  }
+  return { rows: [...people.values()], suggested };
+}
+
+export function connectionsRoot(doc: Document) {
+  return doc.querySelector('[role="dialog"]:has(input[aria-label="Search input"]), [role="dialog"]:has(a[href$="/followers/"])')
+    ?? doc.querySelector('main, [role="main"]');
+}
+
 export const personRow = (avatar: Element) => rowOf(avatar, AVATAR, avatar.closest("main"));
 
 function personBase(avatar: Element): string {
@@ -396,7 +465,7 @@ const TRAILING_TIME = /\s*\b(\d+[smhdw]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|O
 export function activityAnchors(doc: Document): Element[] {
   const times = [...doc.querySelectorAll("abbr[aria-label]")];
   if (times.length) return times;
-  const suggested = [...doc.querySelectorAll("span[dir=auto], h2, h3, h4")].find(heading => /^Suggested for you$/i.test(clean(heading.textContent, 30)));
+  const suggested = [...doc.querySelectorAll("span, h2, h3, h4")].find(heading => /^Suggested for you$/i.test(clean(heading.textContent, 30)));
   return [...doc.querySelectorAll("[data-pressable-container]")]
     .filter(row => !row.parentElement?.closest("[data-pressable-container]") && !(suggested && before(suggested, row)))
     .map(row => row.querySelector("span[dir=auto]"))
@@ -411,17 +480,16 @@ function activityBase(time: Element): string {
 /** An activity row's key: a hash of its text, with a place for rows that read the same ("alice liked your post."). */
 export const activityKey = (time: Element) => placed(time, activityAnchors(time.ownerDocument), activityBase);
 
-export function readActivity(time: Element): ActivityRow | null {
+export function readActivity(time: Element, id = activityKey(time), headings = time.ownerDocument.querySelectorAll("span, h2, h3, h4")): ActivityRow | null {
   const row = activityRow(time);
-  const doc = row.ownerDocument;
   // The heading the row is under: the last period heading before it.
   let period: string | null = null;
-  for (const heading of doc.querySelectorAll("span[dir=auto], h2, h3, h4")) {
+  for (const heading of headings) {
     if (!before(heading, row)) break;
     const text = clean(heading.textContent, 30);
     if (PERIODS.test(text) && !row.contains(heading)) period = text;
   }
-  const textRoot = time.closest("span[dir=auto]");
+  const textRoot = time.closest("span[dir=auto]") ?? row.querySelector("span:has(a)") ?? row;
   const parts = textParts(textRoot, 600, "abbr, button, svg, [role=button]");
   // A time written as plain text ends the row's text: it moves to `time`.
   const plain = time.tagName === "ABBR" ? null : TRAILING_TIME.exec(clean(textRoot?.textContent, 600))?.[1] ?? null;
@@ -435,7 +503,7 @@ export function readActivity(time: Element): ActivityRow | null {
   const images = [...row.querySelectorAll("img")];
   const thumb = images.find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? "") && img !== images[0]);
   return {
-    id: activityKey(time),
+    id,
     period,
     parts,
     user: profile,
@@ -451,7 +519,39 @@ export function readActivity(time: Element): ActivityRow | null {
 // ---- Messages -------------------------------------------------------------------------------
 
 /** An inbox row: a button holding the chat's title (`span[title]`) and its last activity (`abbr`). */
-export const THREAD = 'div[role="button"]:has(span[title]):has(abbr)';
+export const THREAD = ':is(div[role="button"], button, a[href^="/direct/t/"]):has(span[title]):is(:has(abbr), :has(time), [href^="/direct/t/"])';
+
+export function directList(doc: Document, requests: boolean) {
+  const rows = [...doc.querySelectorAll(THREAD)].filter(row => !row.querySelector(THREAD));
+  const heading = [...doc.querySelectorAll('h1, h2, h3, [role="heading"], header span')]
+    .find(node => /^(message requests|requests)$/i.test(clean(node.textContent, 80)));
+  const chats = /^chats will appear here(?: after you send or receive a message)?[.!]?$/i;
+  const empty = requests
+    ? /^(?:no (?:new )?(?:message )?requests(?: yet)?|you (?:don['’]t have (?:any )?|have no )(?:message )?requests(?: right now)?|(?:new )?message requests (?:will )?(?:appear|show up) here)[.!]?$/i
+    : /^no messages(?: yet)?[.!]?$/i;
+  const blank = (requests || !rows.length) && [...doc.querySelectorAll('h1,h2,h3,h4,[role="heading"],span,p,div[dir="auto"]')]
+    .some(node => {
+      if (node.closest('button, [role="button"], [role="article"], a, [hidden], [aria-hidden="true"]')) return false;
+      const text = clean(node.textContent, 120);
+      return empty.test(text) || chats.test(text) && !rows.some(row => !row.closest('[role="navigation"]'));
+    });
+  if (requests && blank) return { rows: [], empty: true };
+  if (requests && !heading || !requests && heading && !rows.length) return { rows: [], empty: false };
+  const shown = requests ? rows.filter(row => !row.closest('[role="navigation"]') || heading?.closest('[role="navigation"]')?.contains(row)) : rows;
+  return { rows: shown, empty: !shown.length && blank };
+}
+
+export function inboxScroller(doc: Document, last: Element) {
+  for (let box = last.parentElement; box && box !== doc.body; box = box.parentElement) {
+    if (box.clientHeight && /auto|scroll/.test(doc.defaultView?.getComputedStyle(box).overflowY ?? "")) return box;
+  }
+  return doc.scrollingElement;
+}
+
+export function threadId(row: Element) {
+  const link = row.closest('a[href^="/direct/t/"]') ?? row.querySelector('a[href^="/direct/t/"]');
+  return /^\/direct\/t\/([A-Za-z0-9_-]{1,80})\/?$/.exec(link?.getAttribute("href") ?? "")?.[1];
+}
 
 const threadTitle = (row: Element) => clean(row.querySelector("span[title]")?.getAttribute("title"), 120) || hash(clean(row.textContent));
 
@@ -468,13 +568,7 @@ function pictureName(row: Element): string {
  * picture fall back to their place among the alike rows.
  */
 export function threadKey(row: Element): string {
-  const title = threadTitle(row);
-  const rows = [...row.ownerDocument.querySelectorAll(THREAD)];
-  if (rows.filter(other => threadTitle(other) === title).length < 2) return title;
-  const picture = pictureName(row);
-  const alike = rows.filter(other => threadTitle(other) === title && pictureName(other) === picture);
-  const place = alike.indexOf(row);
-  return `${title}#${hash(picture)}${place > 0 ? `#${place}` : ""}`;
+  return threadKeys([...row.ownerDocument.querySelectorAll(THREAD)]).get(row) ?? threadTitle(row);
 }
 
 /**
@@ -503,6 +597,7 @@ export function readThread(row: Element): ThreadRow | null {
     verified: row.querySelector('svg[aria-label="Verified"]') !== null,
     preview,
     time: clean(row.querySelector("abbr")?.textContent, 20) || null,
+    thread: threadId(row),
     unread: unreadMark(row),
   };
 }
@@ -520,14 +615,16 @@ export function messageKey(message: Element): string {
 }
 
 /** A message. Instagram marks no sender on one's own messages, only their place on the right. */
-export function readMessage(message: Element): MessageView | null {
+export function readMessage(message: Element, id = messageKey(message), mine?: boolean): MessageView | null {
   const bubble = message.querySelector('[id^="double_tappable_id"]') ?? message;
   const text = [...bubble.querySelectorAll("div[dir=auto]")].map(div => clean(div.textContent, 2000)).find(Boolean) ?? null;
   const image = imageUrl([...bubble.querySelectorAll("img")].find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))?.getAttribute("src"));
-  if (!text && !image) return null;
-  const rect = bubble.getBoundingClientRect();
-  const width = message.ownerDocument.documentElement.clientWidth;
-  return { id: messageKey(message), mine: rect.width > 0 && rect.left + rect.width / 2 > width / 2, text, image };
+  const unsupported = !text && !image ? (bubble.querySelector('audio,[aria-label*="Voice"]') ? "Voice message" : "Message") : undefined;
+  if (mine === undefined) {
+    const rect = bubble.getBoundingClientRect();
+    mine = rect.width > 0 && rect.left + rect.width / 2 > message.ownerDocument.documentElement.clientWidth / 2;
+  }
+  return { id, mine, text, image, ...(unsupported ? { unsupported } : {}) };
 }
 
 /** The chat's header: the `h2` title and, for a one-to-one chat, the profile link next to it. */
@@ -571,8 +668,17 @@ export function accountOf(doc: Document): { user: string; avatar: string | null 
       }
     }
   }
+  // Adding another account opens a login dialog over the signed-in profile.
+  // Its form alone does not prove that the current account has signed out.
+  if (doc.querySelector('[role="dialog"] svg[aria-label="Instagram"]')) return null;
   const signIn = doc.querySelector('input[name="username"], input[name="email"]') && doc.querySelector('input[type="password"]');
   if (signIn || (!nav && doc.querySelector('a[href^="/accounts/login"]') && !doc.querySelector('a[href="/direct/new/"]'))) return false;
+  if (!nav && doc.location?.pathname.startsWith("/direct/")) {
+    // The recipient's heading is outside the inbox navigation. Never use it as the sender.
+    const headings = doc.querySelectorAll('[role="navigation"] h2');
+    const user = headings.length === 1 ? headings[0].textContent?.trim() : null;
+    if (validUser(user)) return { user: user.toLowerCase(), avatar: null };
+  }
   return null;
 }
 
@@ -603,4 +709,64 @@ export function readTag(link: Element): TagRow | null {
   try { tag = decodeURIComponent(match[1]); } catch { return null; }
   const texts = [...link.querySelectorAll("span")].filter(span => span.childElementCount === 0).map(span => clean(span.textContent, 80)).filter(Boolean);
   return { tag: clean(tag, 100), posts: texts.find(text => /\bposts?$/i.test(text)) ?? null };
+}
+
+/** Compute duplicate suffixes once per pass, in the same order as placed(). */
+function indexRows(rows: Iterable<Element>, base: (element: Element) => string) {
+  const counts = new Map<string, number>();
+  const keys = new Map<Element, string>();
+  for (const row of rows) {
+    const key = base(row);
+    const place = counts.get(key) ?? 0;
+    keys.set(row, place ? key + "~" + place : key);
+    counts.set(key, place + 1);
+  }
+  return keys;
+}
+
+export function listIndex(doc: Document, main: Element | null) {
+  return {
+    grid: () => indexRows((main ?? doc).querySelectorAll("a[href]"), row =>
+      postRef(row.getAttribute("href"))?.code ?? "g" + hash(row.getAttribute("href") ?? "")),
+    people: () => indexRows(doc.querySelectorAll(AVATAR), personBase),
+    activity() {
+      const rows = activityAnchors(doc);
+      const keys = indexRows(rows, activityBase);
+      const headings = doc.querySelectorAll("span, h2, h3, h4");
+      return { rows, key: (row: Element) => keys.get(row)!, read: (row: Element) => readActivity(row, keys.get(row), headings) };
+    },
+    messages() {
+      const rows = [...doc.querySelectorAll(MESSAGE)];
+      const width = doc.documentElement.clientWidth;
+      const positions = new Map<Element, boolean>();
+      const tops = new Map<Element, number>();
+      for (const row of rows) {
+        const rect = (row.querySelector('[id^="double_tappable_id"]') ?? row).getBoundingClientRect();
+        if (rect.height > 0) tops.set(row, rect.top);
+        positions.set(row, rect.width > 0 && rect.left + rect.width / 2 > width / 2);
+      }
+      // The website virtualizes older groups inside a column-reverse container.
+      // Sort the measured bubbles, not the ids or text of their contents.
+      if (tops.size === rows.length) rows.sort((a, b) => tops.get(a)! - tops.get(b)!);
+      const keys = indexRows(rows, row => messageId(row) || "m" + hash(clean(row.textContent)));
+      const key = (row: Element) => messageId(row) || keys.get(row)!;
+      return { rows, key, read: (row: Element) => readMessage(row, key(row), positions.get(row)) };
+    },
+  };
+}
+
+export function threadKeys(rows: Element[]) {
+  const counts = new Map<string, number>();
+  const titles = rows.map(row => threadId(row) ? "thread:" + threadId(row) : threadTitle(row));
+  for (const title of titles) counts.set(title, (counts.get(title) ?? 0) + 1);
+  const places = new Map<string, number>();
+  return new Map(rows.map((row, i) => {
+    const title = titles[i];
+    if (counts.get(title) === 1) return [row, title];
+    const picture = pictureName(row);
+    const id = JSON.stringify([title, picture]);
+    const place = places.get(id) ?? 0;
+    places.set(id, place + 1);
+    return [row, title + "#" + hash(picture) + (place ? "#" + place : "")];
+  }));
 }

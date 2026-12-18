@@ -288,9 +288,9 @@ export function createMusicData(hacklet: Hacklet): MusicData {
         const got = await waitFor(f.playlists, v => v?.track === track.id && v.items.length > 0, 3000);
         if (!got) throw new Error("no playlists");
       }
-    } catch (error) {
+    } catch {
       if (state.flows[service].chosen?.id === track.id) {
-        hacklet.debug("music.menu", { service, error: String(error).slice(0, 120) });
+        if (hacklet.limits.debugLog) hacklet.debug("music.menu", { service, failed: true });
         setFlow(service, { menu: "error", playlists: withLiked(service, []) });
       }
     } finally {

@@ -7,13 +7,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
 import { REELS_FEEDS, type AudioPageValue } from "../shared/reels.ts";
 import { durationText } from "../shared/music.ts";
+import { useReelPaging } from "./paging.tsx";
+import { ScreenState } from "../components/state";
 import { Icon } from "../components/ui.tsx";
 import { useMusic } from "../music/install.ts";
 import { useFeed } from "../ui/data.ts";
 import { tap } from "../ui/press.ts";
 import { posterOf } from "../ui/video.ts";
 import { useReelRows } from "./data.ts";
-import { audioSeed, ensureAudio, lastReelsOverlay, markLeaving, noteOpened, moreReels, pagerParams, showWebsite, type PagerParams } from "./session.ts";
+import { audioSeed, ensureAudio, lastReelsOverlay, markLeaving, noteOpened, pagerParams, showWebsite, type PagerParams } from "./session.ts";
 
 export function AudioScreen() {
   const screen = useScreen();
@@ -25,7 +27,7 @@ export function AudioScreen() {
   const page = useFeed<never, AudioPageValue>(REELS_FEEDS.audio, id || null, context);
   const params = useMemo<PagerParams>(() => ({ source: "audio", key: id, context }), [id, context]);
   useLayoutEffect(() => { noteOpened(context); }, [context]);
-  const { rows, complete } = useReelRows(params);
+  const { rows, complete, snapshot } = useReelRows(params);
   const [place, setPlace] = useState<"going" | "here" | "failed">("going");
   const [attempt, setAttempt] = useState(0);
 
@@ -42,18 +44,32 @@ export function AudioScreen() {
 
   // The sentinel under the grid asks for the next reels, as the website's scroll would.
   const sentinel = useRef<HTMLDivElement>(null);
-  const asking = useRef(false);
+  const tail = rows.at(-1)?.code;
+  const [near, setNear] = useState<string>();
+  const more = useReelPaging(params, rows, complete, active && place === "here" && near === tail);
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !active || complete || place !== "here" || typeof IntersectionObserver !== "function") return;
+    if (!element || !active || complete || !tail || typeof IntersectionObserver !== "function") return;
+    const root = element.closest(".au-scroll");
+    if (!root) return;
+    let visible = false;
+    let interacted = false;
+    const check = () => setNear(visible && interacted ? tail : undefined);
+    const interact = () => { interacted = true; check(); };
     const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || asking.current) return;
-      asking.current = true;
-      void moreReels(params).finally(() => { setTimeout(() => { asking.current = false; }, 1200); });
-    }, { rootMargin: "400px" });
+      visible = entries.some(entry => entry.isIntersecting);
+      check();
+    }, { root, rootMargin: "400px" });
+    root.addEventListener("scroll", interact, { passive: true });
+    root.addEventListener("pointerup", interact);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [active, complete, place, params, rows.length]);
+    return () => {
+      root.removeEventListener("scroll", interact);
+      root.removeEventListener("pointerup", interact);
+      observer.disconnect();
+      setNear(undefined);
+    };
+  }, [active, complete, tail, params]);
 
   const line = [audio?.durationMs ? durationText(audio.durationMs) : null, count].filter(Boolean).join(" · ");
   return <div className="au-screen">
@@ -74,18 +90,18 @@ export function AudioScreen() {
         <button type="button" className="au-button" disabled={!audio} onClick={() => audio && music.open(audio)}>Add to playlist</button>
         <button type="button" className="au-button primary" onClick={() => showWebsite("audio", { id, ...(context !== "primary" ? { context } : {}) }, context)}>Use audio</button>
       </div>
-      {place === "failed" && rows.length === 0 ? <div className="au-note">
-        <p>Couldn't load this audio's reels.</p>
-        <button type="button" className="au-button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
-      </div>
-        : <div className="au-grid">
+      <ScreenState name="reels.audio" feed={snapshot} seeded={rows.length > 0} failed={place === "failed"}
+        onRetry={() => setAttempt(value => value + 1)} empty={<p className="au-note">No reels yet</p>}
+        loading={<div className="au-grid">{Array.from({ length: 9 }, (_, index) => <span key={index} className="au-tile ghost" aria-hidden="true" />)}</div>}>
+        <div className="au-grid">
           {rows.map(reel => <button key={reel.code} type="button" className="au-tile" aria-label={`Reel by ${reel.user || "Instagram"}`}
             {...tap(() => navigate({ screen: "reels", params: pagerParams({ source: "audio", key: id, code: reel.code, context }) }))}>
             <img src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
             {reel.plays && <span className="au-plays"><Icon name="play" filled />{reel.plays}</span>}
           </button>)}
-          {rows.length === 0 && place !== "failed" && Array.from({ length: 9 }, (_, index) => <span key={index} className="au-tile ghost" aria-hidden="true" />)}
-        </div>}
+        </div>
+      </ScreenState>
+      {more.footer}
       <div ref={sentinel} className="au-sentinel" />
     </div>
   </div>;

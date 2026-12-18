@@ -1,0 +1,2 @@
+.account-title { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; color: inherit; font-weight: 700; }
+.account-title svg { width: 18px; height: 18px; }

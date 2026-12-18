@@ -9,13 +9,18 @@
  * posts through the data layer's one-at-a-time writes and shows at once as "Posting…", then as
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useHacklet, useRouterActions } from "hacklet/sdk/react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BLOCKED } from "../data/actions";
+import { LoadMore } from "../components/more";
+import { VirtualList, useHacklet, useRouterActions } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
+import { epoch, owner } from "../data/account.ts";
+import { measuring } from "../data/metrics.ts";
+import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
-import { useData, useFeed } from "../ui/data.ts";
+import { useData, useDraft, useFeed, useVisibleScreen } from "../ui/data.ts";
 import "./comments.css";
 
 export interface CommentsSheetProps {
@@ -65,19 +70,11 @@ const textOf = (comment: CommentView) => flat(comment.parts.map(part => part.tex
 interface Pending {
   id: string;
   text: string;
-  phase: "posting" | "posted" | "failed" | "unsure";
+  typed: string;
+  before: Set<string>;
+  parent?: string;
+  phase: "posting" | "posted" | "failed" | "unsure" | "blocked";
 }
-
-// Comment likes, by comment id, for the session: shown at once, kept once the page took them.
-type LikePhase = "pending" | "done" | "unsure";
-const likes = new Map<string, { on: boolean; phase: LikePhase }>();
-const likeListeners = new Set<() => void>();
-const putLike = (id: string, entry: { on: boolean; phase: LikePhase } | null) => {
-  if (entry) likes.set(id, entry);
-  else likes.delete(id);
-  for (const listener of likeListeners) listener();
-};
-const subscribeLikes = (listener: () => void) => { likeListeners.add(listener); return () => { likeListeners.delete(listener); }; };
 
 /** The keyboard's height over the layout viewport, from `visualViewport`; 0 without one. */
 function useKeyboardInset(on: boolean) {
@@ -99,18 +96,23 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const hacklet = useHacklet();
   const router = useRouterActions();
   const comments = useFeed<CommentView>(FEEDS.comments, code, context);
+  const caption = useFeed<never, CommentView>("caption", code, context).value;
   const answered = useFeed<never, number>(FEEDS.commentCount, code, context).value;
   // Comments confirmed here since Instagram last gave a count: its next count holds them.
   const [added, setAdded] = useState(0);
   useEffect(() => setAdded(0), [answered, code]);
   const base = typeof answered === "number" ? answered : count ?? null;
   const total = base === null ? null : base + added;
-  const now = useMinute(open);
+  const visible = useVisibleScreen();
+  const now = useMinute(open && visible);
   const [place, setPlace] = useState<"going" | "here" | "failed">(prepare ? "going" : "here");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [text, setText] = useState("");
-  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const draft = useDraft("post." + code);
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<CommentView | null>(null);
+  const prefix = replyTo ? "@" + replyTo.user + " " : "";
+  const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -131,106 +133,117 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   // Scrolling the list takes the sheet to full height, as the app does.
   useEffect(() => {
     const body = list.current?.parentElement;
-    if (!open || !body) return;
+    if (!open || !body || expanded) return;
     const onScroll = () => { if (body.scrollTop > 8) setExpanded(true); };
     body.addEventListener("scroll", onScroll, { passive: true });
     return () => body.removeEventListener("scroll", onScroll);
-  }, [open, place]);
+  }, [open, place, expanded]);
+
+  const newest = pending.at(-1)?.id;
+  useEffect(() => {
+    if (!open || !newest) return;
+    const body = list.current?.parentElement;
+    if (body) body.scrollTop = body.scrollHeight;
+  }, [open, newest]);
 
   // Posted comments leave the pending rows once the list shows them.
-  const shownTexts = useMemo(() => new Set(comments.items.map(textOf)), [comments.items]);
   useEffect(() => {
-    setPending(rows => {
-      const left = rows.filter(row => !((row.phase === "posted" || row.phase === "unsure") && shownTexts.has(flat(row.text))));
-      return left.length === rows.length ? rows : left;
+    const used = new Set<string>();
+    const left = pending.filter(row => {
+      if (row.phase !== "posted" && row.phase !== "unsure") return true;
+      const match = comments.items.find(item => !row.before.has(item.id) && !used.has(item.id) &&
+        item.user.toLowerCase() === owner && textOf(item) === flat(row.text));
+      if (!match) return true;
+      used.add(match.id);
+      return false;
     });
-  }, [shownTexts]);
+    if (left.length !== pending.length) setPending(left);
+  }, [comments.items, pending]);
 
-  const post = useCallback((value: string, id = `p${Date.now()}`) => {
-    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, phase: "posting" }]);
-    const run = async () => {
-      if (prepare && !await prepare()) return "failed" as const;
-      return actions.comment({ code, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
-    };
-    void run().then(outcome => {
-      const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
+  const post = useCallback((value: string, typed: string, parent?: string, id = "p" + Date.now()) => {
+    const turn = epoch;
+    const before = new Set(comments.items.map(item => item.id));
+    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, parent, typed, phase: "posting", before }]);
+    void actions.text({ action: "comment", target: code, parent, text: value, id: mediaId ?? known.post(code)?.id ?? null, context }).then(({ outcome }) => {
+      if (turn !== epoch) return;
+      const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : outcome === "blocked" ? "blocked" : "failed";
       setPending(rows => rows.map(row => (row.id === id ? { ...row, phase } : row)));
+      if (phase === "posted") draft.clear(typed);
       if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
-      if (outcome === "dry-run") hacklet.debug("comments.dry", {});
-      // Instagram lists a new comment once the comments load again.
-      if (phase === "posted" || phase === "unsure") router.reload(context);
+      if (measuring() && outcome === "dry-run") hacklet.debug("comments.dry", {});
     });
-  }, [actions, code, context, mediaId, known, prepare, hacklet, router, onPosted]);
+  }, [actions, code, context, mediaId, known, comments.items, hacklet, onPosted, draft]);
 
   const submit = () => {
     const value = text.trim();
-    if (!value) return;
-    setText("");
+    if (!value || !draft.text.trim() || submitted === draft.text) return;
+    setSubmitted(draft.text);
     setReplyTo(null);
-    post(value);
+    post(value, draft.text, replyTo?.mentionOnly ? undefined : replyTo?.id);
   };
 
-  const reply = useCallback((user: string) => {
+  const reply = useCallback((user: CommentView) => {
     setReplyTo(user);
-    setText(current => (current.startsWith(`@${user} `) ? current : `@${user} ${current.replace(/^@\S+\s/, "")}`));
     input.current?.focus();
   }, []);
 
   const like = useCallback((comment: CommentView, on: boolean) => {
-    putLike(comment.id, { on, phase: "pending" });
-    // Confirmed by Instagram's answer. Without one, a heart the page turned keeps showing as
-    // asked but unconfirmed; a refusal, or no click, rolls back. Never clicked twice.
-    const run = async (): Promise<"done" | "unsure" | "failed"> => {
-      if (prepare && !await prepare()) return "failed";
-      let result;
-      try {
-        result = await hacklet.context(context).command("comments.like", { code, id: comment.id, on }, { deadlineMs: 10_000 });
-      } catch { return "failed"; }
-      const value = result.value as { satisfied?: boolean; ok?: boolean } | undefined;
-      if (value?.satisfied) return "done";
-      if (value?.ok === false) return "failed";
-      try {
-        const read = await hacklet.context(context).invoke<{ answer: boolean | null; shown: boolean | null }>("comments.likeResult", { id: comment.id, on }, { deadlineMs: 3000 });
-        if (read.value?.answer === true) return "done";
-        if (read.value?.answer === false) return "failed";
-        return read.value?.shown === on ? "unsure" : "failed";
-      } catch { return "unsure"; }
-    };
-    void run().then(outcome => {
-      if (likes.get(comment.id)?.on !== on) return;
-      if (outcome === "unsure") hacklet.debug("comments.like", { outcome });
-      putLike(comment.id, outcome === "failed" ? null : { on, phase: outcome });
-    });
-  }, [code, context, prepare, hacklet]);
+    void actions.write({ action: "comment.like", target: comment.id, post: code, on, context });
+  }, [actions, code, context]);
 
-  const loading = comments.items.length === 0 && (place === "going" || comments.status === "loading" || comments.status === "stale");
-  const empty = !loading && comments.items.length === 0 && pending.length === 0;
+  const notice = useSyncExternalStore(actions.notice.subscribe, actions.notice.getSnapshot, actions.notice.getSnapshot);
+  useEffect(() => {
+    if (!open || !visible) return;
+    return () => {
+      if (actions.notice.getSnapshot()?.commentPost === code) actions.notice.set(null);
+    };
+  }, [open, visible, actions, code]);
   const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
     {replyTo && <div className="cm-replying">
-      <span>Replying to @{replyTo}</span>
-      <button type="button" aria-label="Cancel reply" onClick={() => { setReplyTo(null); setText(current => current.replace(/^@\S+\s/, "")); }}><Icon name="close" /></button>
+      <span>{replyTo.mentionOnly ? "Mention only, no Reply button for" : "Replying to"} @{replyTo.user}</span>
+      <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" /></button>
     </div>}
+    {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
-      <input ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo}…` : "Add a comment…"} value={text} maxLength={2200}
-        enterKeyHint="send" onChange={event => setText(event.target.value)}
+      <input name="comment" ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
+        disabled={draft.loading} enterKeyHint="send" onChange={event => {
+          const next = event.target.value;
+          setSubmitted(null);
+          if (!next.startsWith(prefix)) { setReplyTo(null); return; }
+          draft.edit(next.slice(prefix.length));
+        }}
         onFocus={() => { setFocused(true); setExpanded(true); }} onBlur={() => setFocused(false)} />
-      <button type="submit" className="cm-post" disabled={!text.trim()}>Post</button>
+      <button type="submit" className="cm-post" onPointerDown={event => event.preventDefault()} disabled={!draft.text.trim() || submitted === draft.text}>Post</button>
     </div>
   </form>;
 
   return <BottomSheet open={open} onClose={onClose} onClosed={onClosed} label="Comments" header={title} tone={tone}
-    low={0.6} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
-    <div className="cm-list" ref={list}>
-      {place === "failed" && comments.items.length === 0 ? <div className="cm-note">
-        <p>Couldn't load comments.</p>
-        <button type="button" className="cm-retry" onClick={() => setAttempt(value => value + 1)}>Try again</button>
-      </div>
-        : loading ? <div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>
-        : empty ? <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>
-        : comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
-      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.id)} onDrop={() => setPending(rows => rows.filter(item => item.id !== row.id))} />)}
+    low={0.67} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
+    {open && visible && notice?.commentPost === code && notice.context === context &&
+      <div className="cm-feedback" role="alert">{notice.text}
+        <button type="button" className="link" onClick={() => {
+          actions.notice.set(null);
+          if (notice.action === "Check") actions.reviewing.set(true);
+          else if (notice.action === "Reload") router.reload(context);
+          else if (notice.action === "View website") router.viewWebsite(context);
+          else notice.retry?.();
+        }}>{notice.action}</button>
+      </div>}
+    <div className="cm-list" data-comments={open && visible ? code : undefined} ref={list}>
+      {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed" && !comments.items.length && !comments.complete}
+        onRetry={() => setAttempt(value => value + 1)}
+        loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span className="sk" /><span className="sk" /></div>)}</div>}
+        empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
+        {caption && <CommentRow comment={caption} now={now} onReply={reply} onLike={like} onProfile={onProfile} />}
+        <VirtualList id={"comments:" + code} estimateHeight={88} keys={comments.keys.filter(key => key !== caption?.id)} renderItem={key => {
+          const comment = comments.items[comments.keys.indexOf(key)];
+          return comment && comment.parts.length ? <CommentRow comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} /> : null;
+        }} />
+        {place === "here" && <LoadMore list="comments" context={context} keys={comments.keys} complete={comments.complete} after={comments.keys.at(-1) ?? null} />}
+      </ScreenState>}
+      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.typed, row.parent, row.id)} onDrop={() => { draft.clear(row.typed); setPending(rows => rows.filter(item => item.id !== row.id)); }} />)}
     </div>
   </BottomSheet>;
 }
@@ -239,34 +252,38 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   comment: CommentView;
   /** The minute tick the times count from. */
   now: number;
-  onReply: (user: string) => void;
+  onReply: (user: CommentView) => void;
   onLike: (comment: CommentView, on: boolean) => void;
   onProfile?: (user: string) => void;
 }) {
   const open = useOpenUrl();
-  const read = useCallback(() => likes.get(comment.id), [comment.id]);
-  const entry = useSyncExternalStore(subscribeLikes, read, read);
+  const { known, actions } = useData();
+  const read = useCallback(() => actions.shown("comment.like", comment.id), [actions, comment.id]);
+  const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const liked = entry ? entry.on : comment.liked;
   const base = /^\d+$/.test((comment.likes ?? "").replace(/[^\d]/g, "")) ? Number((comment.likes ?? "").replace(/[^\d]/g, "")) : null;
   const shownCount = base === null ? (liked && !comment.liked ? 1 : null) : Math.max(0, base + (liked === comment.liked ? 0 : liked ? 1 : -1));
+  const checking = entry?.phase === "unknown";
+  const label = (checking ? "Check like on" : liked ? "Unlike" : "Like") + " comment by " + comment.user;
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
-      <Avatar src={comment.avatar} size={36} name={comment.user} />
+      <Avatar src={comment.avatar ?? known.profile(comment.user)?.avatar ?? null} alternate={known.profile(comment.user)?.avatar} size={36} name={comment.user} />
     </button>
     <div className="cm-body">
       <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>
       <RichText parts={comment.parts} className="cm-text" />
-      <p className="cm-actions">
-        <button type="button" onClick={() => onReply(comment.user)}>Reply</button>
+      {!comment.readOnly && <p className="cm-actions">
+        <button type="button" onClick={() => onReply(comment)}>Reply</button>
         {comment.replies && <span>{comment.replies}</span>}
-      </p>
+      </p>}
     </div>
-    <button type="button" className={liked ? "cm-like on" : "cm-like"} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
-      onClick={() => onLike(comment, !liked)}>
+    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} aria-pressed={checking ? undefined : liked} aria-label={label}
+      onClick={() => entry?.phase === "unknown" ? actions.reviewing.set(true) : onLike(comment, !liked)}>
+      <span className="sr-only">{label}</span>
       <Icon name="heart" filled={liked} />
-      {shownCount ? <span>{shownCount.toLocaleString("en-US")}</span> : null}
-    </button>
+      {checking ? <span>Check</span> : shownCount ? <span aria-hidden="true">{shownCount.toLocaleString("en-US")}</span> : null}
+    </button>}
   </div>;
 });
 
@@ -281,8 +298,8 @@ function PendingRow({ row, onRetry, onDrop }: { row: Pending; onRetry: () => voi
       <p className="cm-text">{row.text}</p>
       <p className="cm-actions">
         {row.phase === "posting" ? <span>Posting…</span>
-          : row.phase === "failed" ? <>
-            <span className="cm-error">Couldn't post.</span>
+          : row.phase === "failed" || row.phase === "blocked" ? <>
+            <span className="cm-error">{row.phase === "blocked" ? BLOCKED : "Couldn't post."}</span>
             <button type="button" onClick={onRetry}>Retry</button>
             <button type="button" onClick={onDrop}>Delete</button>
           </>

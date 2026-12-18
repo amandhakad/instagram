@@ -18,6 +18,7 @@ export const FEEDS = {
   commentCount: "comments.count",
   /** A profile's header, keyed by `profileKey`. */
   profile: "profile",
+  preview: "public.profile",
   /** A grid of posts, keyed by `gridKey`: a profile section, Explore or a keyword. */
   grid: "grid",
   /** Followers or following, keyed by `peopleKey`. */
@@ -46,7 +47,7 @@ export const HOME_KEYS = ["foryou", "following", "favorites"] as const;
 export type HomeKey = (typeof HOME_KEYS)[number];
 
 /** Rows the page module keeps per list feed, within the SDK's 200,000 bytes per publish. */
-export const POSTS_MAX = 60;
+export const POSTS_MAX = 150;
 export const ROWS_MAX = 150;
 export const MUTATIONS_MAX = 20;
 /** Story reels the viewer keeps (`stories.media`): the ones around the story shown. */
@@ -61,6 +62,8 @@ export function homeKey(variant: string | null | undefined): HomeKey {
 export const normQuery = (query: string) => query.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 100);
 
 /** A profile key: the username in lower case. */
+export const previewSlot = (user: string) => String(parseInt(hash(user.toLowerCase()), 36) % 20);
+
 export const profileKey = (user: string) => user.toLowerCase();
 
 export type GridSection = "posts" | "reels" | "tagged" | "saved";
@@ -134,10 +137,11 @@ export function hash(text: string): string {
 }
 
 /** The session feed's value: the account Instagram shows, false signed out. */
-export type SessionValue = { user: string; avatar: string | null } | false;
+export type SessionValue = { user: string; avatar: string | null; id?: string } | false;
 
 /** One answer of Instagram to a write, as the `mutations` feed and `act` keep it. */
 export interface Mutation {
+  requested?: boolean;
   /** What the write did. */
   action: "like" | "save" | "follow" | "comment";
   /** The direction: true likes, saves or follows; false undoes it. A comment is always true. */

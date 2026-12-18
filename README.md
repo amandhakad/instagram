@@ -13,6 +13,8 @@ npm run build
 npx hacklet applet dev install . --device <serial>
 ```
 
+The build uses the compiler installed with Hacklet. It writes foreground modules to the ignored `instagram-web` directory and packages the applet in `dist`.
+
 Hacklet setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md).
 
 ## Known limits

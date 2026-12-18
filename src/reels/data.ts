@@ -2,17 +2,18 @@
  * The pager's data (decision-0021): its rows, kept in order for the session whatever the page
  * publishes next, and its writes, shown at once and confirmed by Instagram's page.
  */
+import { scoped } from "../data/account.ts";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GridItem, PostView } from "../model.ts";
-import { FEEDS, profileKey } from "../shared/feeds.ts";
+import { FEEDS } from "../shared/feeds.ts";
 import { REELS_FEEDS, type ReelView } from "../shared/reels.ts";
-import type { Actions, WriteAction } from "../data/actions.ts";
+import type { WriteAction } from "../data/actions.ts";
 import { useData, useFeed } from "../ui/data.ts";
-import { ensureReel, placeKey, placeOf, say, setTaken, takenOf, type PagerParams } from "./session.ts";
+import { writeOnReel, feedKeyOf, placeKey, placeOf, type PagerParams } from "./session.ts";
 
 /** A post as a reel, for a link's first reel before the reels answers name it. */
 export function asReel(post: PostView): ReelView {
-  return { ...post, following: null, likeCount: null, commentCount: null, plays: null, captions: null };
+  return { ...post, poster: post.poster ?? post.media?.[0]?.src ?? null, following: null, likeCount: null, commentCount: null, plays: null, captions: null };
 }
 
 /** A grid tile as a reel: its picture only, until the reels answer comes. */
@@ -28,14 +29,9 @@ function tileReel(tile: GridItem): ReelView {
 /** The video file of a reel, or null while only its picture is known. */
 export const videoOf = (reel: ReelView | undefined) => reel?.media?.[0]?.kind === "video" ? reel.media[0].video ?? null : null;
 
-/** The feed key of a source's reels on the page. */
-export const feedKeyOf = (params: PagerParams) =>
-  params.source === "grid" && params.key ? `user:${profileKey(params.key)}`
-  : params.source === "audio" && params.key ? `audio:${params.key}` : "tab";
-
 interface Rows {
   order: string[];
-  /** Every code the rows took, so a reel dropped from the window is not appended again. */
+  /** Recent codes, including reels already dropped from the window. */
   seen: Set<string>;
   by: Map<string, ReelView>;
 }
@@ -51,7 +47,7 @@ const kept = new Map<string, Rows>();
  * The pager's reels: the source's feed in order, a link's or a tile's reel first. A page loaded
  * again publishes a new list; the rows keep the reels already shown and append the new ones.
  */
-export function useReelRows(params: PagerParams): { rows: ReelView[]; status: string; complete: boolean } {
+export function useReelRows(params: PagerParams) {
   const { known } = useData();
   const feed = useFeed<ReelView>(REELS_FEEDS.reels, feedKeyOf(params), params.context);
   const seedCode = params.source === "code" || params.source === "grid" ? params.code ?? null : null;
@@ -62,7 +58,7 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
     if (!entry) {
       entry = { order: [], seen: new Set(), by: new Map() };
       kept.set(key, entry);
-      if (kept.size > 12) kept.delete(kept.keys().next().value!);
+      if (kept.size > 6) kept.delete(kept.keys().next().value!);
     }
     const { order, seen, by } = entry;
     if (seedCode) {
@@ -72,6 +68,7 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
       if (seed && (!have || (!videoOf(have) && videoOf(seed)))) by.set(seedCode, seed);
       if (seed && !seen.has(seedCode)) { order.unshift(seedCode); seen.add(seedCode); }
     }
+    known.learnPosts(feed.items);
     const codes = feed.items.map(reel => reel.code);
     // A profile's reels: once its list names the tapped reel, the list's order wins, so the
     // reels before it show above it as on the profile.
@@ -84,70 +81,30 @@ export function useReelRows(params: PagerParams): { rows: ReelView[]; status: st
     const at = place ? order.indexOf(place) : -1;
     if (order.length > WINDOW && at > WINDOW / 2) {
       for (const code of order.splice(0, at - WINDOW / 2)) by.delete(code);
+      if (seen.size > 300) {
+        for (const code of seen) {
+          if (!by.has(code) && code !== seedCode) seen.delete(code);
+          if (seen.size <= 300) break;
+        }
+      }
     }
     return order.map(code => by.get(code)).filter((reel): reel is ReelView => !!reel);
   }, [key, feed.items, post.value, seedCode, params.source, known]);
-  return { rows, status: feed.status, complete: feed.complete };
+  return { rows, snapshot: params.source === "code" && !feed.items.length ? post : feed, complete: feed.complete };
 }
 
 // ---- Writes ---------------------------------------------------------------------------------
 
-/** `unknown`: clicked, but Instagram's answer did not come; it shows as asked and is not taken. */
-type Phase = "pending" | "done" | "unknown" | "failed";
-const writes = new Map<string, { on: boolean; phase: Phase }>();
-const writeListeners = new Set<() => void>();
-const putWrite = (key: string, entry: { on: boolean; phase: Phase }) => {
-  writes.set(key, entry);
-  for (const listener of writeListeners) listener();
-};
-const subscribeWrites = (listener: () => void) => { writeListeners.add(listener); return () => { writeListeners.delete(listener); }; };
+scoped(() => kept.clear());
 
-const VERBS: Record<WriteAction, [string, string]> = { like: ["like", "unlike"], save: ["save", "unsave"], follow: ["follow", "unfollow"] };
-const writeKey = (action: WriteAction, target: string) => `${action}:${target.toLowerCase()}`;
+export const writeReel = writeOnReel;
 
-/** What a write shows now: the person's own, else the one Instagram took, else the copy's `value`. */
-export function shownWrite(action: WriteAction, target: string, value: boolean): boolean {
-  const entry = writes.get(writeKey(action, target));
-  return entry && entry.phase !== "failed" ? entry.on : takenOf(action, target) ?? value;
-}
-
-/**
- * A like, save or follow from the pager. It shows at once; the page goes to the reel (where
- * Instagram's own control proves it), the data layer's write clicks it, and a failure rolls back
- * with a notice. A write Instagram confirmed stays for the session, over the feed's older copy;
- * one whose answer did not come shows as asked with a quiet notice and is never taken.
- */
-export function writeReel(actions: Actions, input: { action: WriteAction; target: string; id?: string | null; on: boolean; code: string; context: string }) {
-  const { action, target, on, code, context } = input;
-  const key = writeKey(action, target);
-  putWrite(key, { on, phase: "pending" });
-  void ensureReel(context, code)
-    .then(ok => (ok ? actions.write({ action, target, id: input.id ?? null, on, context }) : "failed" as const))
-    .then(outcome => {
-      if (writes.get(key)?.on !== on) return;
-      if (outcome === "failed" || outcome === "dry-run") {
-        putWrite(key, { on, phase: "failed" });
-        say(outcome === "dry-run" ? "Dry run: nothing was changed." : `Couldn't ${VERBS[action][on ? 0 : 1]}. Try again.`);
-      } else if (outcome === "unknown") {
-        // Never recorded as done: it shows as asked only while this pager's entry lives.
-        putWrite(key, { on, phase: "unknown" });
-        say("Instagram didn't confirm. Check the post on the website.");
-      } else {
-        setTaken(action, target, on);
-        putWrite(key, { on, phase: "done" });
-      }
-    });
-}
-
-/** A write's state for a control: what it shows, the copy's value, and `set`. */
 export function useReelWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, code: string, context: string) {
   const { actions } = useData();
-  const key = writeKey(action, target);
-  const read = useCallback(() => writes.get(key), [key]);
-  const entry = useSyncExternalStore(subscribeWrites, read, read);
-  const shown = entry && entry.phase !== "failed" ? entry.on : takenOf(action, target) ?? value;
-  const set = useCallback((on: boolean) => writeReel(actions, { action, target, id, on, code, context }), [actions, action, target, id, code, context]);
-  return { shown, busy: entry?.phase === "pending", set };
+  const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
+  const entry = useSyncExternalStore(actions.version.subscribe, read, read);
+  const set = useCallback((on: boolean) => writeReel({ action, target, id, on, code, context }), [action, target, id, code, context]);
+  return { shown: entry?.on ?? value, pending: entry?.phase === "pending", uncertain: entry?.phase === "unknown", requested: entry?.requested, set };
 }
 
 /** "1,234" as Instagram shortens it: 1,234 · 12.3K · 1.2M. */

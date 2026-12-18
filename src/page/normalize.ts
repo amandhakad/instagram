@@ -9,7 +9,7 @@
 import { hash } from "../shared/feeds.ts";
 import { audioOf } from "./audio.ts";
 import {
-  ORIGIN, ago, imageUrl, safeLink, validCode, validUser, videoUrl,
+  ORIGIN, ago, imageUrl, preferredAvatar, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
   type StoryItem, type StoryReel, type StoryRing, type TagRow, type TextPart,
 } from "../model.ts";
@@ -52,13 +52,14 @@ export type Endpoint =
   | { api: "v1"; path: string; params: URLSearchParams };
 
 /** The substrings the tap listens for. */
-export const PATTERNS = ["/api/v1/", "/api/graphql", "/graphql/query"];
+export const PATTERNS = ["/api/v1/", "/api/graphql", "/graphql/query", "/web/comments/"];
 
 export function endpointOf(href: string): Endpoint | null {
   let url: URL;
   try { url = new URL(href, ORIGIN); } catch { return null; }
   if (!/(^|\.)instagram\.com$/.test(url.hostname)) return null;
   if (url.pathname === "/api/graphql" || url.pathname.startsWith("/api/graphql/") || url.pathname.startsWith("/graphql/query")) return { api: "graphql" };
+  if (url.pathname.startsWith("/web/comments/")) return { api: "v1", path: url.pathname.replace(/\/?$/, "/"), params: url.searchParams };
   const v1 = /^\/api\/v1(\/.*)$/.exec(url.pathname);
   return v1 ? { api: "v1", path: v1[1].replace(/\/?$/, "/"), params: url.searchParams } : null;
 }
@@ -80,7 +81,19 @@ export function parseBody(body: string): unknown {
     if (!isObject(doc)) continue;
     if (!merged) { merged = doc; continue; }
     const data = objectAt(doc, "data");
-    if (data) merged.data = { ...(objectAt(merged, "data") ?? {}), ...data };
+    if (!data) continue;
+    const prior = objectAt(merged, "data") ?? {};
+    // A later chunk can include the same connection, even just its final
+    // page_info. Keep the earlier edges. The feed deduplicates by media code.
+    for (const name of Object.keys(data)) {
+      if (name !== "xdt_api__v1__feed__timeline__connection" && !/^xdt_api__v1__clips__/.test(name)) continue;
+      const previous = objectAt(prior, name);
+      const next = objectAt(data, name);
+      if (!previous || !next || !Array.isArray(previous.edges)) continue;
+      for (const edge of arrayAt(next, "edges")) previous.edges.push(edge);
+      data[name] = { ...previous, ...next, edges: previous.edges };
+    }
+    merged.data = { ...prior, ...data };
   }
   return merged;
 }
@@ -114,14 +127,22 @@ export const graphqlRoots = (json: unknown): Json => objectAt(json, "data") ?? {
  */
 export function embeddedAnswer(texts: Iterable<string>, names: readonly string[]): { data: Json } | null {
   const data: Json = {};
+  let found = 0;
   let left = 200_000;
   const walk = (value: unknown, depth: number) => {
-    if (depth > 40 || --left < 0 || value === null || typeof value !== "object") return;
-    if (Array.isArray(value)) { for (const item of value) walk(item, depth + 1); return; }
-    for (const name of names) if (name in value && !(name in data) && isObject((value as Json)[name])) data[name] = (value as Json)[name];
-    for (const key in value) walk((value as Json)[key], depth + 1);
+    if (depth > 40 || value === null || typeof value !== "object") return;
+    for (const key in value) {
+      if (--left < 0 || found === names.length) break;
+      const child = (value as Json)[key];
+      if (names.includes(key) && isObject(child)) {
+        // An empty preload placeholder must not hide a later populated timeline.
+        if (key === "xdt_api__v1__feed__timeline__connection" && !nodesOf(child).length) continue;
+        if (!(key in data)) { data[key] = child; found++; }
+      } else if (child && typeof child === "object") walk(child, depth + 1);
+    }
   };
   for (const text of texts) {
+    if (left <= 0 || found === names.length) break;
     if (!names.some(name => text.includes(name))) continue;
     walk(parseExact(text.trim()), 0);
   }
@@ -207,21 +228,32 @@ export function bestImage(media: unknown, width = 1080): { src: string; width: n
   return sorted.find(candidate => (candidate.width ?? 0) >= width) ?? sorted[sorted.length - 1];
 }
 
-/** The video file: the first of `video_versions` (Instagram lists its preferred one first). */
-export function bestVideo(media: unknown): string | null {
+/** Prefer the largest rendition within budget, then the smallest above it. */
+export function bestVideo(media: unknown, budget = 720): string | null {
+  let fallback: string | null = null;
+  let best: string | undefined;
+  let edge = Infinity;
   for (const version of arrayAt(media, "video_versions")) {
     const url = videoUrl(stringAt(version, "url"));
-    if (url) return url;
+    if (!url) continue;
+    fallback ??= url;
+    const size = Math.min(numberAt(version, "width") ?? 0, numberAt(version, "height") ?? 0);
+    if (size <= 0) continue;
+    if (edge > budget ? size < edge : size <= budget && size > edge) {
+      best = url;
+      edge = size;
+      if (edge === budget) break;
+    }
   }
-  return videoUrl(stringAt(media, "video_url"));
+  return best ?? fallback ?? videoUrl(stringAt(media, "video_url"));
 }
 
 const isVideo = (media: unknown) => numberAt(media, "media_type") === 2 || boolAt(media, "is_video") || arrayAt(media, "video_versions").length > 0;
 
 /** One slide. */
-export function slideOf(media: unknown): MediaItem | null {
+export function slideOf(media: unknown, edge = 720): MediaItem | null {
   const image = bestImage(media);
-  const video = isVideo(media) ? bestVideo(media) : null;
+  const video = isVideo(media) ? bestVideo(media, edge) : null;
   if (!image && !video) return null;
   return {
     kind: isVideo(media) ? "video" : "image",
@@ -286,7 +318,7 @@ const kindOf = (media: unknown): "post" | "reel" =>
   stringAt(media, "product_type") === "clips" || stringAt(media, "product_type") === "igtv" ? "reel" : "post";
 
 /** A v1 media object as a post. Ads, which carry no shortcode, and unknown shapes give null. */
-export function postOf(raw: unknown, now = Date.now()): PostView | null {
+export function postOf(raw: unknown, now = Date.now(), edge = 720): PostView | null {
   const media = mediaOfNode(raw);
   if (!media) return null;
   const code = media.code as string;
@@ -294,8 +326,9 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const user = stringAt(owner, "username");
   if (!validUser(user)) return null;
   if (isObject(media.injected) || stringAt(media, "ad_id")) return null;
-  const slides = arrayAt(media, "carousel_media").map(slideOf).filter((slide): slide is MediaItem => slide !== null);
-  const own = slides.length ? slides : [slideOf(media)].filter((slide): slide is MediaItem => slide !== null);
+  const reposter = stringAt(objectAt(objectAt(media, "repost_info"), "reposter"), "username");
+  const slides = arrayAt(media, "carousel_media").map(item => slideOf(item, edge)).filter((slide): slide is MediaItem => slide !== null);
+  const own = slides.length ? slides : [slideOf(media, edge)].filter((slide): slide is MediaItem => slide !== null);
   const kind = kindOf(media);
   const video = own[0]?.kind === "video";
   const caption = objectAt(media, "caption");
@@ -305,20 +338,31 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const original = objectAt(objectAt(media, "clips_metadata"), "original_sound_info") ? "Original audio" : null;
   const hidden = boolAt(media, "like_and_view_counts_disabled");
   const comments = numberAt(media, "comment_count");
+  const pictures = [owner, objectAt(media, "owner"), objectAt(caption, "user")]
+    .filter((person, index, all) => person && all.indexOf(person) === index && stringAt(person, "username") === user)
+    .flatMap(person => [stringAt(person, "profile_pic_url"), stringAt(person, "profile_pic_url_hd"),
+      stringAt(objectAt(person, "hd_profile_pic_url_info"), "url"),
+      ...arrayAt(person, "hd_profile_pic_versions").slice(0, 4).map(item => stringAt(item, "url"))])
+    .map(imageUrl);
+  const avatar = preferredAvatar(...pictures);
+  const alternateAvatar = pictures.find(src => src && src !== avatar);
   const taken = numberAt(media, "taken_at") ?? numberAt(media, "taken_at_timestamp");
   return {
     id: idAt(media, "id", "pk_id", "strong_id__", "pk"),
     media: own.slice(0, 20),
+    following: boolAt(objectAt(owner, "friendship_status"), "following") || boolAt(owner, "followed_by_viewer"),
     code,
     url: `${ORIGIN}/${kind === "reel" ? "reel" : "p"}/${code}/`,
     kind,
     user,
-    avatar: imageUrl(stringAt(owner, "profile_pic_url")),
+    avatar, ...(alternateAvatar ? { alternateAvatar } : {}),
     verified: boolAt(owner, "is_verified"),
     subtitle: location ? text(stringAt(location, "name"), 80) || null : audio ?? original,
     audio: audioOf(media),
     subtitleUrl: location && stringAt(location, "pk") ? `${ORIGIN}/explore/locations/${stringAt(location, "pk")}/` : null,
-    suggested: false,
+    suggested: boolAt(media, "is_suggested") || boolAt(raw, "is_suggested"),
+    sponsored: boolAt(media, "is_sponsored") || boolAt(media, "is_ad"),
+    ...(validUser(reposter) ? { repostedBy: reposter } : {}),
     images: own.filter(slide => slide.src).map(slide => ({ src: slide.src!, alt: slide.alt })),
     slides: Math.max(1, own.length, numberAt(media, "carousel_media_count") ?? 0),
     video,
@@ -340,6 +384,8 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
 export function gridItemOf(raw: unknown): GridItem | null {
   const media = mediaOfNode(raw);
   if (!media) return null;
+  // There is no sponsorship label on a grid tile.
+  if (isObject(media.injected) || stringAt(media, "ad_id") || boolAt(media, "is_sponsored") || boolAt(media, "is_ad")) return null;
   const code = media.code as string;
   const kind = kindOf(media);
   const cover = bestImage(media, 360) ?? bestImage(arrayAt(media, "carousel_media")[0], 360);
@@ -381,13 +427,15 @@ export function collectMedia(json: unknown, max = 300): Json[] {
 // ---- Stories ----------------------------------------------------------------------------------
 
 /** The story tray (`reels_tray`), in Instagram's order. */
-export function storiesOf(json: unknown, me: string | null, meId: string | null = null): StoryRing[] {
+export function storiesOf(json: unknown, me: string | null, meId: string | null = null, identify?: (id: string) => void): StoryRing[] {
   const tray = arrayAt(json, "tray").length ? arrayAt(json, "tray") : arrayAt(objectAt(graphqlRoots(json), "xdt_api__v1__feed__reels_tray"), "tray");
   const rings: StoryRing[] = [];
   for (const reel of tray) {
     const owner = objectAt(reel, "user") ?? objectAt(reel, "owner");
     const user = stringAt(owner, "username");
     if (!validUser(user)) continue;
+    const ownerId = idAt(owner, "pk", "id");
+    if (ownerId && user.toLowerCase() === me?.toLowerCase()) identify?.(ownerId);
     const latest = numberAt(reel, "latest_reel_media") ?? 0;
     const seenAt = numberAt(reel, "seen") ?? 0;
     const seen = boolAt(reel, "seen") || (latest > 0 && seenAt >= latest);
@@ -395,7 +443,7 @@ export function storiesOf(json: unknown, me: string | null, meId: string | null 
       user,
       avatar: imageUrl(stringAt(owner, "profile_pic_url")),
       seen,
-      own: (meId !== null && idAt(owner, "pk", "id") === meId) || (me !== null && user.toLowerCase() === me.toLowerCase()),
+      own: (meId !== null && ownerId === meId) || (me !== null && user.toLowerCase() === me.toLowerCase()),
       label: `Story by ${user}, ${seen ? "seen" : "not seen"}`,
     });
   }
@@ -417,6 +465,7 @@ export function storyItemOf(media: unknown): StoryItem | null {
     video: slide.video,
     width: slide.width,
     height: slide.height,
+    ...(isObject(media) && typeof media.has_liked === "boolean" ? { liked: media.has_liked } : {}),
     taken: numberAt(media, "taken_at"),
     duration: numberAt(media, "video_duration"),
     alt: slide.alt,
@@ -495,10 +544,12 @@ export const isCommentsRoot = (name: string) => /comments/.test(name) && !/child
 export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null; count: number | null } {
   const roots = graphqlRoots(json);
   const connection = Object.keys(roots).find(key => isCommentsRoot(key) && isObject(roots[key]));
-  const raw = connection ? nodesOf(roots[connection]) : arrayAt(json, "comments");
-  const page = connection ? roots[connection] : json;
+  const container = connection ? roots[connection] : json;
+  const nested = connection === "comments_media" ? objectAt(container, "comments_connection") : null;
+  const page = nested ?? container;
+  const raw = connection ? nodesOf(page) : arrayAt(json, "comments");
   const comments = raw.map(comment => commentOf(comment, now)).filter((comment): comment is CommentView => comment !== null);
-  const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id");
+  const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id") ?? (nested ? idAt(container, "id") : null);
   const count = numberAt(page, "comment_count") ?? numberAt(page, "count") ?? numberAt(json, "comment_count");
   return { comments, more: hasMore(page), mediaId, count };
 }
@@ -550,6 +601,30 @@ export function profileIn(json: unknown, me: string | null, meId: string | null 
   return profileOf(user, me, meId);
 }
 
+/** A missing privacy flag is unknown. Never derive public status from a UI default. */
+export function publicPreview(json: unknown, header: ProfileHeader, nodes: unknown[]) {
+  const data = objectAt(json, "data") ?? (isObject(json) ? json : null);
+  const user = objectAt(data, "user");
+  if (user?.is_private !== false || header.private) return false;
+  const { user: name, avatar, verified, bio, posts, followers, following } = header;
+  const profile: ProfileHeader = {
+    user: name, avatar, verified, bio, posts, followers, following, name: header.name, links: [],
+    private: false, own: false, id: null, follow: null, canMessage: false, followedBy: null,
+  };
+  const tiles: GridItem[] = [];
+  for (const node of nodes.slice(0, 18)) {
+    const media = mediaOfNode(node);
+    if (!media || (media.is_public !== true && media.audience !== "public") ||
+        media.is_paid_partnership || media.is_close_friends || media.is_private ||
+        (media.audience && media.audience !== "public")) continue;
+    const owner = objectAt(media, "owner") ?? objectAt(media, "user");
+    if (!header.id || idAt(owner, "id", "pk") !== header.id) continue;
+    const tile = gridItemOf(node);
+    if (tile) tiles.push(tile);
+  }
+  return { profile, tiles };
+}
+
 /** The first page of a profile's posts that its `web_profile_info` answer carries, and whether more follow. */
 export function profileMedia(json: unknown): { items: unknown[]; more: boolean | null } {
   const data = objectAt(json, "data") ?? (isObject(json) ? json : null);
@@ -585,11 +660,18 @@ export function friendshipOf(raw: unknown): Friendship {
 
 /** Followers or following (`users`), with whether more follow. */
 export function peopleOf(json: unknown, me: string | null): { people: PersonRow[]; more: boolean | null } {
-  const roots = graphqlRoots(json);
-  const connection = Object.keys(roots).find(key => /friendships|followers|following/.test(key) && isObject(roots[key]));
-  const raw = connection ? (arrayAt(roots[connection], "users").length ? arrayAt(roots[connection], "users") : nodesOf(roots[connection])) : arrayAt(json, "users");
-  const page = connection ? roots[connection] : json;
-  return { people: raw.map(person => personOf(person, null, me)).filter((person): person is PersonRow => person !== null), more: hasMore(page) };
+  const users = arrayAt(json, "users");
+  const raw = users.length ? users : nodesOf(json);
+  const people: PersonRow[] = [];
+  for (const row of raw) {
+    if (boolAt(row, "is_suggested") || boolAt(row, "is_recommended") || boolAt(objectAt(row, "user"), "is_suggested")) continue;
+    const person = personOf(row, null, me);
+    if (person) people.push(person);
+  }
+  // A small list can still span two pages. big_list describes its size.
+  const next = isObject(json) && json.next_max_id;
+  const cursor = typeof next === "string" ? next.length > 0 : typeof next === "number" && next > 0;
+  return { people, more: cursor || hasMore(json) };
 }
 
 /** `friendships/show_many`: the viewer's status with each user id. */
@@ -754,9 +836,19 @@ export function writeOfGraphql(roots: Json): WriteAnswer | null {
 export const isSendPath = (path: string) => /^\/direct_v2\/threads\/broadcast\/[a-z_]{1,40}\/$/.test(path);
 export const isSendRoot = (name: string) => /direct.*(send|broadcast)|reel_share|send_message|story_reply/i.test(name);
 
+export function commentLikeRoot(roots: Json) {
+  for (const [key, value] of Object.entries(roots)) {
+    const match = /^(?:xig_comment_|xdt_comment_|xdt_api__v1__web__comments__comment_id__|xdt_api__v1__media__comment_id__comment_)(like|unlike)$/.exec(key);
+    if (!match || !isObject(value)) continue;
+    const id = idAt(value, "comment_id", "comment_pk") ?? idAt(objectAt(value, "comment"), "pk", "id", "strong_id__") ?? idAt(value, "pk", "id");
+    return { id, on: match[1] === "like", refused: value.status === "fail" || value.success === false };
+  }
+  return null;
+}
+
 /** A comment like or unlike the website sends, with the comment's id. */
 export function commentLikeOfPath(path: string): { id: string; on: boolean } | null {
-  const match = /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
+  const match = /^\/(?:web\/)?comments\/(\d+)\/(like|unlike)\/$/.exec(path) ?? /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
   if (!match) return null;
   const [word, id] = match[1] === "like" || match[1] === "unlike" ? [match[1], match[2]!] : [match[2]!, match[1]!];
   return { id, on: word === "like" };

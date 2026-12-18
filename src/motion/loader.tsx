@@ -1,3 +1,6 @@
+import { afterScroll } from "../ui/settled";
+import { useHacklet } from "hacklet/sdk/react";
+import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
 import "./motion.css";
 
@@ -57,20 +60,86 @@ export function useReveal(has: boolean): string | undefined {
  * A picture that fades in over its placeholder once decoded. One already in the cache shows at
  * once. The box keeps its size meanwhile: give it width and height or an aspect ratio.
  */
-export function FadeImage({ className, onLoad, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
-  const [loaded, setLoaded] = useState<string | undefined>(undefined);
-  const [instant, setInstant] = useState(false);
+type Picture = ImgHTMLAttributes<HTMLImageElement> & { retryContext?: string; avatar?: boolean; alternate?: string | null };
+
+export function FadeImage(props: Picture) {
+  return <PictureLoad key={props.src} {...props} />;
+}
+
+function expiryHint(src: string | undefined) {
+  if (!src) return "unknown";
+  try {
+    const expiry = new URL(src).searchParams.get("oe");
+    if (expiry && /^[a-f0-9]{8}$/i.test(expiry)) return parseInt(expiry, 16) * 1000 <= Date.now() ? "past" : "future";
+  } catch { /* No expiry hint. */ }
+  return "unknown";
+}
+
+function PictureLoad({ retryContext, avatar = false, alternate, className, onLoad, onError, ...props }: Picture) {
+  const hacklet = useHacklet();
+  const [broken, fail] = useState(false);
+  const [attempt, retryManually] = useState(0);
+  const [retry, setRetry] = useState(false);
+  const missing = useRef(false);
+  useEffect(() => {
+    if (missing.current && !retry && alternate && alternate !== props.src) {
+      return afterScroll(() => setRetry(true));
+    }
+  }, [retry, alternate, props.src]);
   const ref = useRef<HTMLImageElement>(null);
-  const src = typeof props.src === "string" ? props.src : undefined;
-  const done = (event: SyntheticEvent<HTMLImageElement>) => { setLoaded(src); onLoad?.(event); };
-  // Before the first paint: a picture the cache had decoded shows without the fade.
+  const cancel = useRef<(() => void) | undefined>(undefined);
+  const start = useRef(0);
+  const src = retry && alternate ? alternate : props.src;
+  const policy = props.referrerPolicy;
+  const media = (ok: boolean) => {
+    if (start.current) metric("media", {
+      kind: "image", avatar, ms: elapsed(start.current), ok, retry: Number(retry),
+      ...(avatar ? { distinct: !!alternate && alternate !== props.src, connected: !!ref.current?.isConnected,
+        complete: !!ref.current?.complete, decoded: !!ref.current?.naturalWidth,
+        family: "ig",
+        status: !ok && src ? (performance.getEntriesByName(src, "resource").at(-1) as PerformanceResourceTiming | undefined)?.responseStatus : undefined } : {}),
+      policy, alternate: src !== props.src, expiry: expiryHint(src), loading: props.loading ?? "eager",
+    });
+    start.current = 0;
+  };
+  const done = (event: SyntheticEvent<HTMLImageElement>) => {
+    cancel.current?.();
+    media(true);
+    event.currentTarget.classList.add("in");
+    onLoad?.(event);
+  };
+  const failed = (event: SyntheticEvent<HTMLImageElement>) => {
+    media(false);
+    const waitForVariant = avatar && (!alternate || alternate === src);
+    if (waitForVariant) missing.current = true;
+    if (retry || !src?.startsWith("https://") || waitForVariant) {
+      if (retryContext) {
+        if (!attempt) hacklet.context(retryContext).resync();
+        fail(true);
+      }
+      return onError?.(event);
+    }
+    // Spread failures from the same tray or grid over separate network turns.
+    cancel.current?.();
+    cancel.current = afterScroll(() => setRetry(true), 350 + Math.random() * 450);
+  };
   useLayoutEffect(() => {
+    if (measuring()) start.current = performance.now();
     const image = ref.current;
-    const ready = Boolean(image && image.complete && image.naturalWidth > 0);
-    setInstant(ready);
-    if (ready) setLoaded(src);
-  }, [src]);
-  const shown = loaded === src;
-  return <img ref={ref} {...props} style={instant ? { ...props.style, transition: "none" } : props.style}
-    className={`${className ? `${className} ` : ""}fade${shown ? " in" : ""}`} onLoad={done} />;
+    if (image?.complete && image.naturalWidth > 0) {
+      image.style.transition = "none";
+      image.classList.add("in");
+    }
+    return () => {
+      cancel.current?.();
+      if (avatar && start.current) metric("avatar.cancel", { ms: elapsed(start.current), retry: Number(retry) });
+    };
+  }, [src, retry, attempt]);
+  if (broken) return <button type="button" className="retry-picture" onClick={event => {
+    event.stopPropagation();
+    fail(false);
+    retryManually(n => n + 1);
+  }}>Photo unavailable · Retry</button>;
+  return <img key={Number(retry)} ref={ref} {...props} src={src} referrerPolicy={policy}
+    className={`${className ? `${className} ` : ""}fade`} onLoad={done} onError={failed} />;
 }

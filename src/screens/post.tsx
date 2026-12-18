@@ -1,11 +1,13 @@
+import { useScreen } from "hacklet/sdk/react";
+import { ScreenState } from "../components/state";
 import type { PostView } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { postFromTile } from "../data/known";
 import { PostCard } from "../components/post";
 import { SongRow } from "../music/index";
-import { InlineError, LoadError, PageScroller, Skeleton, TopBar } from "../components/ui";
+import { PageScroller, Skeleton, TopBar } from "../components/ui";
 import { useData, useFeed } from "../ui/data";
-import { dataOf, signedIn, useRefresh, useScreenPage, viewOf } from "../screen";
+import { signedIn, useRefresh, useScreenPage } from "../screen";
 
 /**
  * One post or reel on its own page. Until the page answers, the card seen in a feed, or the tile's
@@ -20,13 +22,28 @@ export function PostScreen() {
   const tile = code ? known.tile(code) : null;
   const seed = live ? null : code ? known.post(code) ?? (tile ? postFromTile(tile, page.params.user ?? null) : null) : null;
   const shown = live ?? seed;
-  const view = viewOf(page, [dataOf(here, post)]);
   const refresh = useRefresh(page, context);
   return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={shown?.kind === "reel" ? "Reel" : "Post"} />
-    {live && refresh.failed && <InlineError>Couldn't refresh. Showing the last copy.</InlineError>}
-    {shown ? <PostCard post={shown} actionable={!!live && signedIn(page)} context={context} focus seed={!live} />
-      : view === "error" ? <LoadError error={page.error ?? post.error} /> : <Skeleton label="Loading post" kind="posts" rows={1} />}
-    {shown?.audio && <SongRow audio={shown.audio} />}
+    <ScreenState name="post" feed={post} seeded={!!seed} loading={<Skeleton label="Loading post" kind="posts" rows={1} />}
+      empty={<p className="muted padded">This post is unavailable.</p>}>
+      {shown && <PostCard post={shown} actionable={!!live && signedIn(page)} context={context} focus seed={!live} />}
+      {shown?.audio && <SongRow audio={shown.audio} />}
+    </ScreenState>
+  </PageScroller>;
+}
+
+/** A caption already has a post in the active account. Leave the feed page in place. */
+export function FeedPostScreen() {
+  const code = useScreen()?.params.code;
+  const { page, context } = useScreenPage("home");
+  const { known } = useData();
+  const post = code ? known.post(code) : null;
+  return <PageScroller busy={false} context={context} pull={false}>
+    <TopBar title="Post" />
+    {post && signedIn(page) ? <>
+      <PostCard post={post} actionable context={context} focus fromFeed />
+      {post.audio && <SongRow audio={post.audio} />}
+    </> : <p className="muted padded">Return to the feed to reopen this post.</p>}
   </PageScroller>;
 }

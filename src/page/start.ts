@@ -7,30 +7,30 @@
  * Lists accumulate per feed and key, the DOM's first page and the tapped pages in one state: where
  * a page goes is decided by its content (`./lists.ts`), never by the clock. Each is capped.
  *
- * The applet's own account is known by its id, from the `ds_user_id` cookie, and by the username a
- * profile answer gives that id; the page's DOM names it only until an answer does.
+ * The DOM proves the account. A matching profile or story answer can add the numeric id.
  */
+import { challenged, CHECK_DIALOGS } from "../shared/checkpoint.ts";
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { postRef, type CommentView, type GridItem, type PersonRow, type PostView, type StoryRing } from "../model.ts";
+import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
-  accountOf, activityAnchors, activityKey, AVATAR, commentKey, GRID, gridKey as gridItemKey, MESSAGE, messageKey, navOf, ownProfile, personKey, postKey,
-  readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
-  storyKey, THREAD, threadKey,
+  connections, connectionsRoot, directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
+  readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
+  storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey,
+  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey, previewSlot,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, publicPreview, reelsOf, searchOf, storiesOf, commentLikeRoot, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
-import { answer, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
+import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
-import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
-import { quietVideos } from "./quiet.ts";
-import { emptyVariant } from "../adapter/pages.ts";
+import { joined, setCommentRows, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { quietMotion, quietVideos } from "./quiet.ts";
+import { emptyVariant, exploreReady, EXPLORE_TILES, pastHomeStep } from "../adapter/pages.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -44,16 +44,12 @@ const FIRST_WINDOW_MS = 10_000;
 const DOM_VALUES_MAX = 100;
 const BYTES_MAX = 180_000;
 /** The lists the page module keeps, by feed and key; the oldest go first. */
-const LISTS_MAX = 120;
+const LISTS_MAX = 48;
 /** Query parameters that mark a request for a list's next page. */
 const CURSORS = ["max_id", "after", "next_max_id", "page", "min_id"];
 
-/** The applet's own username, for "own" flags: from a profile answer for `meId`, else the page. */
 let me: string | null = null;
-/** The applet's own user id, from the site's `ds_user_id` cookie. */
 let meId: string | null = null;
-/** Whether `me` came from an answer, which the DOM then does not overrule. */
-let meFromAnswer = false;
 /** The username of each user id seen, so a followers answer finds its profile. */
 const users = new Map<string, string>();
 /** The shortcode of each media id seen, so a comments answer finds its post. */
@@ -64,7 +60,7 @@ const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
   if (map.size > 2000) map.delete(map.keys().next().value!);
 };
 
-export function startPage(page: PageRuntime) {
+export function startPage(page: PageRuntime, readReels: ReturnType<typeof import("./reels.ts").startReels>) {
   // Not `media`: Instagram's player fetches a cancelled video segment again at once, without end,
   // which kept a core busy in the app and one in the page while the applet sat idle.
   page.net.block({ types: ["image", "font"] });
@@ -107,12 +103,47 @@ export function startPage(page: PageRuntime) {
     const id = idOf(name, key);
     if (!options.dom) tapped.add(id);
     const state = stateOf(id);
-    state.rows = joined(state.rows, rows, options.way ?? wayOf(state.rows, rows, options.cursor));
+    const way = options.way ?? wayOf(state.rows, rows, options.cursor);
+    const sliding = name === FEEDS.home || name === FEEDS.grid;
+    if (sliding && way !== "append") state.retired = undefined;
+    if (sliding && state.retired) rows = rows.filter(row => !state.retired!.has(row.key));
+    const previous = state.rows.at(-1)?.key;
+    state.rows = joined(state.rows, rows, way);
+    if (sliding && way === "append" && rows.length && state.rows.at(-1)?.key !== previous) state.complete = false;
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
-    if (!settle(state, options.max, BYTES_MAX)) return;
-    if (name === FEEDS.home) setFeedOrder(state.rows.map(row => row.key));
-    handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
+    const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid || name === FEEDS.comments || name === FEEDS.people || name === FEEDS.threads);
+    // Retain compact targeting keys even when carousel URLs fill the wire budget.
+    const order = name === FEEDS.home ? state.rows.slice(-POSTS_MAX).map(row => row.key) : [];
+    const beforeTrim = state.rows;
+    const count = beforeTrim.length;
+    if (!settle(state, options.max, BYTES_MAX, tail)) return;
+    // Drop whole grid rows to keep the columns of the remaining tiles stable.
+    const partial = (count - state.rows.length) % 3;
+    if (tail && name === FEEDS.grid && partial && state.rows.length > 3) {
+      state.rows.splice(0, 3 - partial);
+      settle(state, options.max, BYTES_MAX, true);
+    }
+    if (sliding && tail && count > state.rows.length) {
+      const retired = state.retired ??= new Set();
+      for (const row of beforeTrim.slice(0, count - state.rows.length)) retired.add(row.key);
+      while (retired.size > 450) retired.delete(retired.values().next().value!);
+    }
+    if (name === FEEDS.home) {
+      const first = state.rows[0];
+      // A large carousel batch can consume the entire byte window. Identify the preceding row.
+      if (tail && previous && first && !state.rows.some(row => row.key === previous)) {
+        state.rows[0] = { ...first, value: { ...first.value as object, continues: previous } };
+        settle(state, options.max, BYTES_MAX + 256, true);
+      }
+      setFeedOrder(order);
+    }
+    // Hold one or two unfinished cells in the page window. Publish the
+    // complete last row as soon as it fills or Instagram reports the end.
+    const spare = name === FEEDS.grid && tail && state.retired && !state.complete ? state.rows.length % 3 : 0;
+    if (name === FEEDS.comments && key) setCommentRows(page.document, key, state.rows);
+    handle(name, key).publish(spare ? state.rows.slice(0, -spare) : state.rows,
+      state.complete === undefined ? {} : { complete: state.complete });
   };
   const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));
   const set = (name: string, key: string | undefined, value: unknown) => {
@@ -125,20 +156,40 @@ export function startPage(page: PageRuntime) {
   const keysHere = () => pageKeys(page.location.href);
   const keyHere = (feed: string) => keysHere().find(entry => entry.feed === feed)?.key;
 
-  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean) => {
+  const posts = (items: unknown[], name: string, key: string, cursor: boolean, complete?: boolean, embedded = false) => {
     const rows: Row[] = [];
     for (const item of items) {
       const post = postOf(item);
       if (!post) continue;
       if (post.id) remember(codes, post.id, post.code);
-      rows.push({ key: post.code, value: post });
+      // The carousel reads media first. Do not send its image URLs twice.
+      if (post.media?.length) {
+        post.images = [];
+        if (post.poster === post.media[0].src) post.poster = null;
+      }
+      rows.push({ key: post.code, value: embedded && !rows.length ? { ...post, embedded: true } : post });
     }
-    if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
+    if (rows.length) {
+      const kept = lists.get(idOf(name, key))?.rows;
+      // A cached answer may repeat the entire first page before its new
+      // rows. Treat growth after a known tail as an append even at the cap.
+      const tail = kept?.at(-1)?.key;
+      const at = tail ? rows.findIndex(row => row.key === tail) : -1;
+      const extendsTail = at >= 0 && rows.slice(at + 1).some(row => !kept?.some(old => old.key === row.key));
+      merge(name, key, rows, { cursor: cursor || extendsTail, complete, max: POSTS_MAX });
+    } else if (complete && cursor && !items.length && lists.get(idOf(name, key))?.rows.length) {
+      merge(name, key, [], { way: "append", complete, max: POSTS_MAX });
+    }
     return rows.length;
   };
   const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
+    if (key === "explore" && keyHere(FEEDS.grid) !== key) return 0;
     const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
     if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
+    // An empty final continuation releases any partial row held by the previous window.
+    else if (cursor && complete && !items.length && lists.get(idOf(FEEDS.grid, key))?.rows.length) {
+      merge(FEEDS.grid, key, [], { way: "append", complete, max: ROWS_MAX });
+    }
     // A first page that says there is nothing clears what an earlier answer left.
     else if (!cursor && complete === true) merge(FEEDS.grid, key, [], { way: "replace", complete, max: ROWS_MAX });
     return rows.length;
@@ -158,15 +209,22 @@ export function startPage(page: PageRuntime) {
     if (!key || !key.startsWith(`${section}:`)) return owner && section === "posts" ? gridKey({ user: owner, section }) : null;
     return owner && key !== gridKey({ user: owner, section }) ? null : key;
   };
-  const people = (json: unknown, userId: string | null, which: "followers" | "following" | null, params?: URLSearchParams) => {
+  const people = (json: unknown, userId: string | null, which: "followers" | "following", params?: URLSearchParams) => {
     const found = peopleOf(json, me);
-    if (!found.people.length) return;
+    if (params?.get("query") || params?.get("search_surface") || !found.people.length && found.more !== false) return;
     for (const person of found.people) if (person.id) remember(users, person.id, person.user);
     const here = keyHere(FEEDS.people);
     const owner = userId ? users.get(userId) : null;
-    const key = which && owner ? peopleKey(which, owner) : here;
-    if (!key) return;
-    merge(FEEDS.people, key, found.people.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
+    const key = owner ? peopleKey(which, owner) : here;
+    if (!key?.startsWith(which + ":")) return;
+    const subject = key.split(":")[1];
+    const members = found.people.filter(person => person.user.toLowerCase() !== subject);
+    if (!members.length && found.people.length) return;
+    // During a tab switch the DOM can still contain the other tab's rows.
+    const first = !tapped.has(idOf(FEEDS.people, key)) || (params && !cursorIn(params));
+    merge(FEEDS.people, key, members.map(person => ({ key: person.user.toLowerCase(), value: person })), {
+      way: first ? "replace" : undefined, cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
+    });
   };
   /** `show_many`: the button of each person row of the people list shown. */
   const statuses = (map: Map<string, Friendship>) => {
@@ -191,14 +249,23 @@ export function startPage(page: PageRuntime) {
     remember(profileAnswers, header.user.toLowerCase(), json);
     if (profileAnswers.size > 20) profileAnswers.delete(profileAnswers.keys().next().value!);
     set(FEEDS.profile, profileKey(header.user), header);
-    if (meId !== null && header.id === meId && me !== header.user) identify(header.user, true);
+    if (header.id && header.user.toLowerCase() === me) noteId(header.id);
     // `web_profile_info` carries the first page of the profile's posts.
     const media = profileMedia(json);
+    if (keyHere(FEEDS.profile) === profileKey(header.user)) {
+      const preview = publicPreview(json, header, media.items);
+      // UTF-8 fits in three bytes per UTF-16 code unit, including surrogate pairs.
+      set(FEEDS.preview, previewSlot(header.user), preview && JSON.stringify(preview).length <= 55_000 ? preview : { cleared: true });
+    }
     if (media.items.length) grid(media.items, gridKey({ user: header.user, section: "posts" }), false, media.more === false ? true : undefined);
     return true;
   };
   const write = (found: { action: Mutation["action"]; on: boolean; id: string | null }, response: NetResponse, json: unknown) => {
     const record: Mutation = { ...found, ok: writeOk(response.status, json), status: response.status, at: Date.now() };
+    if (found.action === "follow" && found.on) {
+      const requested = (value: unknown) => (value as { friendship_status?: { outgoing_request?: boolean } } | null)?.friendship_status?.outgoing_request === true;
+      if (requested(json) || Object.values(graphqlRoots(json)).some(requested)) record.requested = true;
+    }
     answer(record);
     handle(FEEDS.mutations).publish([{ key: `${record.at}-${Math.random().toString(36).slice(2, 7)}`, value: record }], { replace: false });
   };
@@ -272,9 +339,11 @@ export function startPage(page: PageRuntime) {
     if (path === "/news/inbox/") return void activity(json);
   }
 
-  function graphql(response: NetResponse, json: unknown) {
+  function graphql(response: NetResponse, json: unknown, embedded = false) {
     const roots = graphqlRoots(json);
     const names = Object.keys(roots);
+    const heart = response.method !== "GET" && commentLikeRoot(roots);
+    if (heart) return noteCommentLike({ ...heart, ok: !heart.refused && writeOk(response.status, json), at: Date.now() });
     const writeFound = writeOfGraphql(roots);
     if (writeFound) return write(writeFound, response, json);
     if (response.method !== "GET" && names.some(isSendRoot)) return noteSend(writeOk(response.status, json));
@@ -287,7 +356,7 @@ export function startPage(page: PageRuntime) {
       const root = roots[name];
       if (name === "xdt_api__v1__feed__timeline__connection") {
         used = true;
-        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined);
+        posts(nodesOf(root), FEEDS.home, homeKey(new URL(page.location.href).searchParams.get("variant")), false, hasMore(root) === false ? true : undefined, embedded);
       } else if (name === "xdt_api__v1__feed__reels_tray") {
         used = true;
         stories(root);
@@ -324,7 +393,7 @@ export function startPage(page: PageRuntime) {
         if (query) set(FEEDS.search, normQuery(query), { query, ...searchOf(json, me) } satisfies SearchValue);
       } else if (/friendships.*(followers|following)/.test(name)) {
         used = true;
-        people(json, null, null);
+        if (!/suggest|recommend/.test(name)) people(root, null, name.includes("followers") ? "followers" : "following");
       } else if (/news__inbox|activity_feed|notifications/.test(name)) {
         used = true;
         activity(json);
@@ -336,12 +405,15 @@ export function startPage(page: PageRuntime) {
     if (response.method !== "GET") noteRoots(names);
     // Explore and keyword pages read answers whose names vary: their media, wherever they are.
     const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
-    if (here?.key) grid(collectMedia(json), here.key, false);
+    if (here?.key === "explore") {
+      // A late profile answer can arrive after the URL has switched back.
+      for (const name of names) if (/explore|discover/i.test(name)) grid(collectMedia(roots[name]), here.key, false);
+    } else if (here?.key) grid(collectMedia(json), here.key, false);
   }
 
   let storiesAnswer: unknown = null;
   function stories(json: unknown) {
-    const rings = storiesOf(json, me, meId);
+    const rings = storiesOf(json, me, meId, noteId);
     if (!rings.length) return;
     storiesAnswer = json;
     merge(FEEDS.stories, undefined, rings.map(ring => ({ key: ring.user, value: ring })), { way: "replace", max: ROWS_MAX });
@@ -374,10 +446,10 @@ export function startPage(page: PageRuntime) {
    * Sets the applet's own username and marks it again wherever it was published before it was
    * known: the profiles and the stories tray from their answers, and the people rows' buttons.
    */
-  function identify(user: string | null, fromAnswer: boolean) {
-    if (user === me) { meFromAnswer ||= fromAnswer; return; }
+  function identify(user: string | null) {
+    if (user === me) return;
+    if (me !== null) switchAccount();
     me = user;
-    meFromAnswer = fromAnswer;
     for (const json of [...profileAnswers.values()]) profile(json);
     if (storiesAnswer !== null) stories(storiesAnswer);
     for (const [id, state] of lists) {
@@ -388,10 +460,13 @@ export function startPage(page: PageRuntime) {
     }
   }
   /** Another account (or none): nothing kept for the one before is shown as this one's. */
-  function switchAccount(id: string | null) {
-    meId = id;
-    me = null;
-    meFromAnswer = false;
+  function switchAccount() {
+    meId = null;
+    resetExpected();
+    setFeedOrder([]);
+    setCommentRows(page.document, "", []);
+    users.clear();
+    codes.clear();
     lists.clear();
     tapped.clear();
     profileAnswers.clear();
@@ -401,15 +476,23 @@ export function startPage(page: PageRuntime) {
     handle(FEEDS.badges).set(badges);
   }
 
+  function noteId(id: string) {
+    if (meId !== null) return;
+    meId = id;
+    wakeDom();
+  }
+
   page.net.tap(PATTERNS, response => {
     const endpoint = endpointOf(response.url);
     if (!endpoint) return;
     const json = response.body ? parseBody(response.body) : null;
+    try { readReels(response, endpoint, json); }
+    catch { console.warn("Instagram applet: could not read a reels answer"); }
     try {
       if (endpoint.api === "v1") v1(endpoint.path, endpoint.params, response, json);
       else graphql(response, json);
-    } catch (error) {
-      console.warn("Instagram applet: could not read an answer", error);
+    } catch {
+      console.warn("ANSWER_READ_FAILED");
     }
   });
 
@@ -442,6 +525,9 @@ export function startPage(page: PageRuntime) {
     const early = Date.now() - pageAt < FIRST_WINDOW_MS;
     if (session === null) return early ? DOM_FIRST_MS : DOM_MS;
     const path = doc.location.pathname;
+    if (!early && (path === "/direct/inbox/" && filled(FEEDS.threads) ||
+        path === "/" && filled(FEEDS.home, keyHere(FEEDS.home)) ||
+        path === "/explore/" && filled(FEEDS.grid, "explore"))) return DOM_SLOW_MS;
     if (/^\/(direct|notifications|explore\/search\/?$)/.test(path)) return DOM_MS;
     const keys: { feed: string; key?: string }[] = pageKeys(doc.location.href).filter(entry => entry.feed !== FEEDS.thread);
     if (path === "/") keys.push({ feed: FEEDS.stories });
@@ -461,33 +547,40 @@ export function startPage(page: PageRuntime) {
     navObserver = null;
     navNode = nav;
     navDirty = true;
-    if (!nav || typeof MutationObserver !== "function") return;
-    navObserver = new MutationObserver(() => { navDirty = true; wakeDom(); });
-    navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
-  };
-  const fromDom = (doc: Document) => {
-    const cookieId = userIdOf(doc);
-    if (cookieId !== meId) {
-      // Signed in after being signed out keeps the public lists; one account after another does not.
-      if (meId !== null) switchAccount(cookieId);
-      else {
-        meId = cookieId;
-        for (const json of [...profileAnswers.values()]) profile(json);
+    if (!nav || nav === doc.body || nav === doc.documentElement || typeof MutationObserver !== "function") return;
+    navObserver = new MutationObserver(changes => {
+      if (!nav.isConnected || changes.some(change => nav.contains(change.target))) {
+        navDirty = true;
+        wakeDom();
       }
+    });
+    navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
+    for (let parent = nav.parentElement; parent; parent = parent.parentElement) {
+      navObserver.observe(parent, { childList: true });
+    }
+  };
+  let blocked: boolean | undefined;
+  const fromDom = (doc: Document) => {
+    if (challenged(doc)) {
+      if (!blocked) handle("checkpoint").set(true);
+      blocked = true;
+      return;
     }
     const account = accountOf(doc);
     if (account !== null) {
-      const value: SessionValue = account === false ? false : { user: account.user, avatar: account.avatar };
+      identify(account === false ? null : account.user.toLowerCase());
+      const value: SessionValue = account === false ? false : { ...account, id: meId ?? undefined };
       const text = JSON.stringify(value);
       if (text !== session) {
         session = text;
         handle(FEEDS.session).set(value);
       }
-      if (!meFromAnswer) identify(account === false ? null : account.user, false);
     }
     // The numbers on the page's own Direct and Notifications badges, signed in only, read again
     // only when the navigation bar changed (or could not be found to watch).
     if (account) {
+      if (blocked !== false) handle("checkpoint").set(false);
+      blocked = false;
       watchNav(doc);
       if (navDirty || !navNode) {
         navDirty = false;
@@ -496,13 +589,15 @@ export function startPage(page: PageRuntime) {
     }
     const href = doc.location.href;
     const path = doc.location.pathname;
-    const main = doc.querySelector("main");
+    const follows = /\/(followers|following)\/?$/.test(path);
+    const main = follows ? connectionsRoot(doc) : doc.querySelector("main");
+    const index = listIndex(doc, main);
     /**
      * A list the page shows and no answer filled: its rows join the list's state, merged in place
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
      * comes later joins them rather than replacing them.
      */
-    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
+    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true, complete?: boolean) => {
       // Before any query: a list an answer filled is the answer's.
       if (tapped.has(idOf(name, key))) return;
       const rows: Row[] = [];
@@ -515,12 +610,19 @@ export function startPage(page: PageRuntime) {
         rows.push({ key: rowKey, value });
       }
       if (!rows.length) return;
-      merge(name, key, rows, { way: merging && lists.get(idOf(name, key))?.rows.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
+      const kept = lists.get(idOf(name, key))?.rows;
+      if (kept?.length && (name === FEEDS.grid || name === FEEDS.home)) {
+        // Ignore DOM rows above the kept window. They must not cycle back to its tail.
+        const head = rows.findIndex(row => row.key === kept[0].key);
+        if (head > 0) rows.splice(0, head);
+      }
+      merge(name, key, rows, { way: merging && kept?.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true, complete });
     };
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
       if (name === FEEDS.messages) {
-        domList(name, key, () => doc.querySelectorAll(MESSAGE), readMessage, messageKey, false);
+        const messages = index.messages();
+        domList(name, key, () => messages.rows, messages.read, messages.key, false);
         continue;
       }
       if (name === FEEDS.thread) {
@@ -530,41 +632,144 @@ export function startPage(page: PageRuntime) {
       }
       if (!main) break;
       if (name === FEEDS.home) {
-        domList(name, key, () => main.querySelectorAll("article"), article => readPost(article) as PostView | null, postKey);
+        // An embedded first page does not guarantee a tap for every later page.
+        // Admit only new articles following the last mounted overlap. Never replace a richer answer.
+        const existing = lists.get(idOf(name, key));
+        if (existing?.rows.length && tapped.has(idOf(name, key)) && !existing.complete) {
+          const articles = [...main.querySelectorAll("article")];
+          // Feed answers and mounted profile images may carry different signed variants.
+          const byCode = new Map(existing.rows.map(row => [row.key, row.value as import("../model.ts").PostView]));
+          const variants: Row[] = [];
+          for (const article of articles) {
+            const post = byCode.get(postKey(article));
+            if (!post || (post.alternateAvatar && !facebookImage(post.alternateAvatar))) continue;
+            const image = article.querySelector<HTMLImageElement>(AVATAR);
+            if (image?.alt.toLowerCase() !== post.user.toLowerCase() + "'s profile picture") continue;
+            const src = imageUrl(image.currentSrc || image.src);
+            if (src && src !== post.avatar && (!post.alternateAvatar || !facebookImage(src))) {
+              variants.push({ key: post.code, value: { ...post, alternateAvatar: src } });
+            }
+          }
+          if (variants.length) merge(name, key, variants, { way: "append", max: POSTS_MAX, dom: true });
+          const kept = new Set(byCode.keys());
+          let at = articles.length - 1;
+          while (at >= 0 && !kept.has(postKey(articles[at]))) at--;
+          if (at + 1 < articles.length && (at >= 0 || pastHomeStep(doc))) {
+            const extra = articles.slice(at + 1).flatMap(article => {
+              if (article.querySelector('[aria-label="Sponsored"]') || /\bSponsored\b/.test(article.textContent ?? "")) return [];
+              const post = readPost(article);
+              if (!post || kept.has(post.code) || existing.retired?.has(post.code)) return [];
+              return [{ key: post.code, value: post }];
+            });
+            if (extra.length) merge(name, key, extra, { way: "append", max: POSTS_MAX, dom: true });
+          }
+        } else domList(name, key, () => main.querySelectorAll("article"), readPost, postKey);
         // Following or Favorites with nothing in it: Instagram draws its empty-state heading and no
         // post (as `feedReady` reads it). The empty list is published, once, so the screen says so
         // instead of loading for good.
         if (key && !tapped.has(idOf(name, key)) && !lists.get(idOf(name, key))?.rows.length && emptyVariant(doc, main)) {
-          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true });
+          merge(name, key, [], { way: "replace", max: POSTS_MAX, dom: true, complete: true });
         }
         if (!tapped.has(FEEDS.stories)) {
           domList<StoryRing>(FEEDS.stories, undefined, () => main.querySelectorAll('div[role="button"][aria-label^="Story by "]'), readStory, storyKey, false);
         }
       } else if (name === FEEDS.post && key && !tapped.has(idOf(name, key))) {
-        const article = [...main.querySelectorAll("article")].find(element => postRef(path)?.code === readPost(element)?.code) ?? (main.querySelectorAll("article").length === 1 ? main.querySelector("article") : null);
-        const post = article ? readPost(article) : null;
+        const post = [...main.querySelectorAll("article")].map(readPost).find(item => item?.code === key);
         if (post && post.code === key) setFromDom(name, key, post);
       } else if (name === FEEDS.comments) {
+        if (key && /\/comments\/?$/.test(path)) {
+          const first = main.querySelector("time");
+          const caption = first && readComment(first);
+          if (caption?.readOnly && caption.parts.length) setFromDom("caption", key, caption);
+        }
         domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
-      } else if (name === FEEDS.profile && key && !tapped.has(idOf(name, key))) {
+      } else if (name === FEEDS.profile && key) {
+        const highlights = [...main.querySelectorAll('a[href^="/stories/highlights/"]')].slice(0, 40).flatMap(link => {
+          const id = /^\/stories\/highlights\/(\d{1,30})\/?$/.exec(link.getAttribute("href") ?? "")?.[1];
+          return id ? [{ id, label: link.textContent?.trim().slice(0, 60) || "Highlight", image: imageUrl(link.querySelector("img")?.getAttribute("src")) }] : [];
+        });
+        const href = [...main.querySelectorAll("a[href]")].find(link => link.textContent?.trim() === "View archive")?.getAttribute("href");
+        const archive = href && /^\/[a-z0-9_/]+$/i.test(href) && href.includes("archive") ? ORIGIN + href : undefined;
+        setFromDom("profile.links", key, { highlights, archive });
+        if (tapped.has(idOf(name, key))) continue;
         const header = main.querySelector("header");
         const value = header ? readProfile(header) : ownProfile(main, path.split("/")[1] ?? "");
         if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);
       } else if (name === FEEDS.grid) {
-        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, gridItemKey);
+        if (tapped.has(idOf(name, key))) continue;
+        if (key === "explore" && !exploreReady(doc)) continue;
+        const keys = index.grid();
+        domList<GridItem>(name, key, () => main.querySelectorAll(key === "explore" ? EXPLORE_TILES : GRID), readGridItem, link => keys.get(link)!);
       } else if (name === FEEDS.people) {
-        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, personKey, false);
+        const input = main.querySelector<HTMLInputElement>('input[aria-label="Search input"]');
+        if (key) setFromDom("people.search", key, !!input);
+        const id = idOf(name, key);
+        if (!input?.value.trim() && tapped.has(id) && lists.get(id)?.rows.length) continue;
+        const { rows: results, suggested } = connections(main);
+        if (input?.value.trim() && key) {
+          const query = normQuery(input.value);
+          if (results.length || suggested || /No results|No users/i.test(main.textContent ?? "")) {
+            merge("people.results", key + ":" + query, results.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: true });
+          }
+          continue;
+        }
+        const owner = path.split("/")[1]?.toLowerCase();
+        const rows = results.filter(row => row.user.toLowerCase() !== owner);
+        if (rows.length) {
+          merge(name, key, rows.map(value => ({ key: value.user.toLowerCase(), value })), { way: "replace", max: ROWS_MAX, dom: true, complete: suggested });
+        } else if (/No (followers|users)|isn't following anyone/i.test(main.textContent ?? "")) {
+          merge(name, key, [], { way: "replace", max: ROWS_MAX, dom: true, complete: true });
+        }
       }
     }
-    if (/^\/notifications\/?$/.test(path)) {
-      domList(FEEDS.activity, undefined, () => activityAnchors(doc), readActivity, activityKey, false);
+    if (/^\/(notifications|accounts\/activity)\/?$/.test(path)) {
+      if (main || !tapped.has(FEEDS.activity)) {
+        const activity = index.activity();
+        const rows = activity.rows.flatMap(anchor => {
+          const value = activity.read(anchor);
+          return value?.parts.length ? [{ key: value.id, value }] : [];
+        });
+        if (rows.length) merge(FEEDS.activity, undefined, rows, { way: "replace", dom: true, max: ROWS_MAX });
+      }
     }
-    if (/^\/direct\/inbox\/?$/.test(path)) {
-      domList(FEEDS.threads, undefined, () => doc.querySelectorAll(THREAD), readThread, threadKey, false);
+    if (/^\/direct\/(inbox|requests)\/?$/.test(path)) {
+      const requests = path.includes("/requests");
+      const name = requests ? "requests" : FEEDS.threads;
+      const { rows, empty } = directList(doc, requests);
+      const last = rows.at(-1);
+      if (empty) {
+        merge(name, undefined, [], { way: "replace", max: ROWS_MAX, complete: true, dom: true });
+      } else if (last) {
+        const keys = threadKeys(rows);
+        const box = inboxScroller(doc, last);
+        const fits = !!box && box.clientHeight > 0 && box.scrollHeight <= box.clientHeight + 1 &&
+          last.getBoundingClientRect().height > 0 && !box.querySelector('[role="progressbar"], [aria-busy="true"], [aria-label="Loading"]');
+        domList(name, undefined, () => rows, readThread, row => keys.get(row)!, !requests, fits);
+      }
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
       const key = normQuery(query);
+      // Only Instagram's labelled list can supply history. Never record what the person types.
+      if (!query && account) {
+        const region = doc.querySelector('input[placeholder="Search"]')?.closest('main, [role="dialog"]');
+        const heading = [...region?.querySelectorAll("h2,h3,h4,[role=heading]") ?? []]
+          .find(element => /^Recent( searches)?$/i.test(element.textContent?.trim() ?? ""));
+        const list = heading?.closest("section") ?? heading?.parentElement?.nextElementSibling;
+        const people = new Map<string, PersonRow>();
+        const tags = new Map<string, SearchValue["tags"][number]>();
+        if (list && region?.contains(list)) {
+          for (const link of list.querySelectorAll("a[href]")) {
+            if (people.size + tags.size >= 20) break;
+            const avatar = link.querySelector(AVATAR);
+            const person = avatar && readPerson(avatar);
+            if (person) people.set(person.user, { ...person, button: null });
+            const tag = readTag(link);
+            if (tag) tags.set(tag.tag, tag);
+          }
+        }
+        setFromDom("search.recent", account.user.toLowerCase(), { query: "", people: [...people.values()], tags: [...tags.values()] } satisfies SearchValue);
+      }
       if (query && !tapped.has(idOf(FEEDS.search, key))) {
         const nav = navOf(doc);
         const people = [...doc.querySelectorAll(`a[href] ${AVATAR}`)].filter(avatar => !nav?.contains(avatar)).map(readPerson).filter((row): row is PersonRow => row !== null);
@@ -579,51 +784,162 @@ export function startPage(page: PageRuntime) {
    * document before any request of the page's: the rows show without waiting for an answer.
    */
   let seeded: Document | null = null;
+  function* scripts(doc: Document) {
+    for (const script of doc.querySelectorAll('script[type="application/json"]')) yield script.textContent ?? "";
+  }
   const seed = (doc: Document) => {
     if (seeded === doc) return;
     seeded = doc;
     if (doc.location.pathname.startsWith("/stories/")) {
       // A story's own page carries its reel in the document (decision-0020).
-      const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
+      const texts = scripts(doc);
       const json = embeddedAnswer(texts, ["xdt_api__v1__feed__reels_media", "xdt_api__v1__feed__reels_media__connection"]);
       if (json) reels(json);
       return;
     }
-    if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
-    const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
-    const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
-    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json);
+    if (doc.location.pathname !== "/") return;
+    const names = [];
+    if (!tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) names.push("xdt_api__v1__feed__timeline__connection");
+    if (!tapped.has(FEEDS.stories)) names.push("xdt_api__v1__feed__reels_tray");
+    if (!names.length) return;
+    const json = embeddedAnswer(scripts(doc), names);
+    if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
-  let cancelRead: (() => void) | undefined;
-  let observer: MutationObserver | null = null;
-  page.onDocument(doc => {
-    try { seed(doc); } catch (error) { console.warn("Instagram applet: could not read the page's first posts", error); }
-    const run = () => {
-      if (doc !== page.document) return;
-      try { fromDom(doc); } catch (error) { console.warn("Instagram applet: could not read the page", error); }
+  // At interactive the parser has finished, but deferred scripts can still
+  // delay DOMContentLoaded. Leave onDocument available if this pass misses.
+  const initial = page.document;
+  const initialUrl = page.location.href;
+  if (initial.location.pathname === "/" && initial.readyState === "loading") {
+    // Only during parsing. Inspect new JSON scripts once instead of repeatedly
+    // scanning the whole document while waiting for the first timeline.
+    const name = "xdt_api__v1__feed__timeline__connection";
+    const home = idOf(FEEDS.home, keyHere(FEEDS.home));
+    // A streamed script can be inserted empty and receive its text later.
+    const readTimeline = (node: Node) => {
+      if (node.nodeName !== "SCRIPT" || (node as Element).getAttribute("type") !== "application/json") return;
+      const text = node.textContent;
+      if (!text?.includes(name)) return;
+      const json = embeddedAnswer([text], [name]);
+      if (!json) return;
+      posts(nodesOf(json.data[name]), FEEDS.home, homeKey(new URL(initialUrl).searchParams.get("variant")),
+        false, hasMore(json.data[name]) === false ? true : undefined, true);
     };
-    cancelRead?.();
+    const parser = typeof MutationObserver !== "function" ? null : new MutationObserver(records => {
+      if (page.location.href !== initialUrl || tapped.has(home)) return parser?.disconnect();
+      for (const record of records) {
+        if (record.target.nodeName === "SCRIPT") readTimeline(record.target);
+        else for (const node of record.addedNodes) {
+          if (node.nodeName !== "SCRIPT") continue;
+          readTimeline(node);
+          if (tapped.has(home)) break;
+        }
+        if (tapped.has(home)) return parser?.disconnect();
+      }
+    });
+    parser?.observe(initial, { childList: true, subtree: true });
+    initial.addEventListener("readystatechange", () => {
+      parser?.disconnect();
+      if (initial.readyState !== "interactive" || page.location.href !== initialUrl) return;
+      try { seed(initial); } catch { /* The document handler below can still recover. */ }
+      if (!tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) seeded = null;
+    }, { once: true });
+  }
+
+  let teardown: (() => void) | undefined;
+  page.onDocument(doc => {
+    teardown?.();
+    quietMotion(doc);
+    try { seed(doc); } catch { console.warn("Instagram applet: could not read the first posts"); }
+    const path = doc.location.pathname;
+    const direct = path.startsWith("/direct/");
+    const viewer = /^\/(?:reels|stories)\//.test(path);
+    const roots = () => {
+      const nodes = new Set<Element>();
+      const add = (node?: Element | null) => {
+        if (node && node !== doc.body && node !== doc.documentElement) nodes.add(node);
+      };
+      for (const dialog of doc.querySelectorAll(CHECK_DIALOGS)) add(dialog);
+      if (direct) {
+        add(doc.querySelector('[role="navigation"]'));
+        add(doc.querySelector("h1")?.parentElement?.parentElement);
+        const rows = doc.querySelectorAll(path.startsWith("/direct/t/") ? MESSAGE : THREAD);
+        let list = rows[0]?.parentElement;
+        while (list && !list.contains(rows[rows.length - 1])) list = list.parentElement;
+        add(list);
+        if (rows.length === 1) add(list?.parentElement);
+        add(doc.querySelector('[role="textbox"]')?.parentElement?.parentElement);
+      } else if (!viewer) {
+        add(doc.querySelector("main, [role=main]"));
+        if (/\/(followers|following)\/?$/.test(path)) add(connectionsRoot(doc));
+        if (path.startsWith("/explore/search/")) add(doc.querySelector('input[placeholder="Search"]')?.parentElement);
+      }
+      return [...nodes];
+    };
+    let portalsChanged = false;
+    let observed: Element[] = [];
+    let observer: MutationObserver | undefined;
+    const attach = () => {
+      portalsChanged = false;
+      const next = roots();
+      if (next.length === observed.length && next.every((node, i) => node === observed[i])) return false;
+      observed = next;
+      // Keep the old attachment points while the replacement is absent.
+      if (!next.length) return true;
+      observer?.disconnect();
+      for (const node of next) {
+        observer?.observe(node, { childList: true, subtree: true, characterData: true, attributes: true,
+          attributeFilter: ["aria-label", "href", "src", "title"] });
+        // Watch each attachment point, never the whole document subtree.
+        for (let parent = node.parentElement; parent && !next.includes(parent); parent = parent.parentElement) {
+          observer?.observe(parent, { childList: true });
+        }
+      }
+      return true;
+    };
+    const run = () => {
+      if (doc !== page.document || doc.location.pathname !== path) return;
+      try {
+        if (portalsChanged || blocked || !observed.length || observed.some(root => !root.isConnected)) attach();
+        fromDom(doc);
+      } catch { console.warn("Instagram applet: could not read the page"); }
+    };
     const batch = readBatch(run, () => paceOf(doc), DOM_SLOW_MS);
     wakeDom = batch.schedule;
-    cancelRead = batch.cancel;
     pageAt = Date.now();
-    run();
-    observer?.disconnect();
-    if (typeof MutationObserver === "function" && doc.body) {
-      observer = new MutationObserver(() => wakeDom());
-      observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "src", "href"] });
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver(changes => {
+        if (changes.some(change => change.target === doc.body || direct && change.type === "childList" &&
+            !observed.some(root => root.contains(change.target)))) portalsChanged = true;
+        batch.schedule();
+      });
+      // Viewers can have no attachment point until a portal opens. Once roots
+      // exist the ancestor loop in attach() keeps this shallow watch in place.
+      if (doc.body) observer.observe(doc.body, { childList: true });
     }
+    run();
+    // Give late roots a bounded startup window. After that, respond to
+    // mutations and network answers instead of scanning healthy roots.
+    const awaitingList = () => /^\/direct\/(inbox|requests)\/?$/.test(path) &&
+      !lists.get(idOf(path.includes("/requests") ? "requests" : FEEDS.threads, undefined))?.shape;
+    const missing = () => !blocked && (session === null || awaitingList() || (!viewer && !observed.length));
+    const check = () => {
+      if (doc !== page.document || doc.location.pathname !== path) return;
+      if (blocked) return;
+      if (attach() || missing() || (navNode && !navNode.isConnected)) batch.schedule();
+      const age = Date.now() - pageAt;
+      if (missing() && age < 45_000) fallback = setTimeout(check, age < 3000 ? 500 : 2000);
+    };
+    let fallback = missing() ? setTimeout(check, 100) : undefined;
+    teardown = () => {
+      clearTimeout(fallback);
+      observer?.disconnect();
+      navObserver?.disconnect();
+      navNode = null;
+      batch.cancel();
+    };
   });
 }
 
 /** The number of records a list feed keeps, by feed, for its declaration. */
 export const MAX = { home: POSTS_MAX, rows: ROWS_MAX, mutations: MUTATIONS_MAX };
-
-/** The signed-in user's id from the site's `ds_user_id` cookie, or null. */
-export function userIdOf(doc: Document): string | null {
-  let cookie = "";
-  try { cookie = doc.cookie ?? ""; } catch { return null; }
-  const found = /(?:^|;\s*)ds_user_id=(\d{1,30})(?:;|$)/.exec(cookie);
-  return found ? found[1]! : null;
-}

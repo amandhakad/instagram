@@ -34,13 +34,17 @@ export interface PostView {
   kind: "post" | "reel";
   user: string;
   avatar: string | null;
+  alternateAvatar?: string;
   verified: boolean;
   /** "Original audio", a place or "Suggested for you" under the username. */
   subtitle: string | null;
   /** The post's song or original audio, structured (`src/page/audio.ts`); absent when it has none. */
   audio?: AudioInfo | null;
   subtitleUrl: string | null;
+  following?: boolean | null;
   suggested: boolean;
+  sponsored?: boolean;
+  repostedBy?: string;
   /** Images the website has loaded, in slide order. */
   images: { src: string; alt: string }[];
   /** The number of slides of a carousel, 1 otherwise. */
@@ -74,6 +78,7 @@ export interface StoryRing {
 
 /** One story picture or video, from Instagram's own answer (decision-0020). */
 export interface StoryItem {
+  liked?: boolean;
   /** The media id (`pk`), which the story's URL names. */
   id: string;
   kind: "image" | "video";
@@ -105,6 +110,8 @@ export interface StoryReel {
 export const reelKey = (user: string) => user.toLowerCase();
 
 export interface CommentView {
+  mentionOnly?: boolean;
+  readOnly?: boolean;
   id: string;
   user: string;
   avatar: string | null;
@@ -190,6 +197,7 @@ export interface ActivityRow {
 
 /** A chat in the inbox. Instagram's rows carry no link, so a chat opens by clicking its row by title. */
 export interface ThreadRow {
+  thread?: string;
   title: string;
   avatar: string | null;
   verified: boolean;
@@ -200,6 +208,7 @@ export interface ThreadRow {
 }
 
 export interface MessageView {
+  unsupported?: string;
   id: string;
   /** True for the account's own messages, which Instagram aligns to the right. */
   mine: boolean;
@@ -287,6 +296,12 @@ export function safeLink(href: string | null | undefined, base = ORIGIN): string
 
 /** A CDN video URL, https on Instagram's or Facebook's CDN only. */
 export const videoUrl = (src: string | null | undefined) => imageUrl(src);
+
+/** Prefer an Instagram variant when the same author has pictures on both CDNs. */
+export const facebookImage = (src?: string | null) => !!src && /^https:\/\/(?:[a-z0-9-]+\.)*fbcdn\.net\//i.test(src);
+export function preferredAvatar(...sources: (string | undefined | null)[]) {
+  return sources.find(src => src && !facebookImage(src)) ?? sources.find(Boolean) ?? null;
+}
 
 /** A CDN image URL, https only. */
 export function imageUrl(src: string | null | undefined): string | null {
