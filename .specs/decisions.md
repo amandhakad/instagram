@@ -483,3 +483,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0101: Keep covered controls out of the focus order
 
 2026-12-18, native parity phone follow-up. The screen stack clips sheets above a separate tab bar. Draw shared sheets at the document level. Only the front sheet accepts input until Back restores focus. Hide the tabs under viewers and give unresolved writes their own row. Keep captions at their existing line height while expanding links. Expose text names for icon controls to the WebView.
+
+## decision-0102: Restore a position when the feed grows
+
+2026-12-18, native parity phone follow-up. The refresh indicator has a fixed size. Follow the scroll body's height instead, preserve an offset through startup, and stop on input or a bounded timeout. Save after scrolling settles even without a scrollend event. Keep decision 0080's pixel offset and account reset. Do not persist posts or change host lifetime.

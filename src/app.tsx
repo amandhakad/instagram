@@ -136,24 +136,35 @@ function Tabs() {
   useEffect(() => {
     if (signedOut) return;
     if (reelsTab) lastPrimary.current = "reels";
-    const root = document.querySelector<HTMLElement>(".stage:not([inert]) .pull-body")?.parentElement;
+    const body = document.querySelector<HTMLElement>(".stage:not([inert]) .pull-body");
+    const root = body?.parentElement;
     const screen = status(active).routeId;
     const restoring = position.current;
-    if (!root || top || !screen || !["home", "profile", "explore"].includes(screen)) {
-      if (screen && !["home", "profile", "explore"].includes(screen)) position.current = undefined;
+    if (!screen) return;
+    if (!["home", "profile", "explore"].includes(screen) || reelsTab) {
+      position.current = undefined;
       hacklet.save({ app: { primary: lastPrimary.current } });
       return;
     }
+    if (!root || !body || top) return;
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
+      clearTimeout(pending);
       if (document.hidden || !root.isConnected || root.closest("[inert]") || position.current?.top) return;
+      if (screen === "home" && !body.querySelector(".feed")) return;
       hacklet.save({ app: { primary: lastPrimary.current, screen, top: Math.round(root.scrollTop) } });
+    };
+    const schedule = () => {
+      clearTimeout(pending);
+      pending = setTimeout(save, 200);
     };
     const target = restoring?.screen === screen ? restoring.top ?? 0 : 0;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const disconnect = () => { clearTimeout(timeout); observer.disconnect(); };
     const stop = () => { position.current = undefined; disconnect(); };
     const restore = () => {
-      if (!position.current || root.scrollHeight <= root.clientHeight || !root.querySelector(".feed, .tiles")) return;
+      if (!position.current || root.closest("[inert]") || !body.querySelector(".feed, .tiles")) return;
+      if (root.scrollHeight <= root.clientHeight) return;
       root.scrollTop = target;
       if (Math.abs(root.scrollTop - target) < 2) {
         stop();
@@ -161,20 +172,23 @@ function Tabs() {
       }
     };
     const observer = new ResizeObserver(restore);
-    if (target > 0 && root.firstElementChild) {
+    if (target > 0) {
       timeout = setTimeout(() => {
         stop();
         save();
         metric("scroll.restore", { screen, matched: false });
-      }, 3000);
-      observer.observe(root.firstElementChild);
+      }, screen === "home" ? 12000 : 3000);
+      observer.observe(body);
       restore();
     } else { stop(); save(); }
     root.addEventListener("pointerdown", stop, { passive: true });
+    root.addEventListener("scroll", schedule, { passive: true });
     root.addEventListener("scrollend", save);
     return () => {
       disconnect();
       root.removeEventListener("pointerdown", stop);
+      clearTimeout(pending);
+      root.removeEventListener("scroll", schedule);
       root.removeEventListener("scrollend", save);
     };
   }, [current, reelsTab, signedOut, hacklet, active, loaded, top, state.contexts[active].index,
