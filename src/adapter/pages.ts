@@ -127,6 +127,15 @@ export function stepTo(doc: Document, selector: string): number | null {
 
 const homeSteps = new WeakMap<Document, { href: string; y: number }>();
 
+/** Debug only. Distinguish a moving bottom from an offset below the last requested one. */
+export function homePosition(doc: Document) {
+  const previous = homeSteps.get(doc);
+  const view = doc.defaultView;
+  if (!previous || previous.href !== doc.location.href || path(doc) !== "/" || !view || !doc.scrollingElement) return { measured: false };
+  const bottom = Math.max(0, doc.scrollingElement.scrollHeight - view.innerHeight);
+  return { measured: true, offsetDelta: Math.round(view.scrollY - previous.y), bottomDelta: bottom - previous.y };
+}
+
 /** A late delivery can replace every mounted article after a paging step. */
 export function pastHomeStep(doc: Document) {
   const step = homeSteps.get(doc);

@@ -2,7 +2,7 @@ import { challenged, CHECK_DIALOGS, CHECK_HEADINGS } from "./shared/checkpoint.t
 import { accountDialog } from "./account/page.ts";
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
-  accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
+  accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, homePosition, inboxReady, keywordReady, loadMore, message,
   attachPost, choosePost, photoEditor, openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, locate, postStates, reveal } from "./page/act.ts";
@@ -145,6 +145,7 @@ export default definePageModule({
       quietMotion(document, args?.covered === true);
       return args?.covered && sameAccount(document, args) ? postStates(document) : [];
     },
+    "home.position": ({ document }) => homePosition(document),
     loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
     // The native story viewer's website side (decision-0020, `src/stories/page.ts`).

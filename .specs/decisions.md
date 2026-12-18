@@ -599,3 +599,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0130: Keep distinct connection names and honor a continuation cursor
 
 2026-12-18, implementation choice after phone run 9. Refine decision 0122. Run 9 counted 20 of 21 after run 8 counted 23. Keep tab isolation, self exclusion and suggestion filtering. Match the feed's case-insensitive username keys. A shared id cannot prove two names are one row or safely identify their follow controls. Give an explicit next cursor priority over big_list and mount small complete lists together. Record counts only. No evidence identifies a specific missing account.
+
+## decision-0131: Measure drift before the final Home scroll
+
+2026-12-18, implementation choice after phone run 9. Extend decision 0124. Run 9 captured a large gap at a stall but lacked the previous target. On the last automatic attempt in debug mode, compare the current scroll offset and bottom with the previous target. Report only signed pixel differences and whether that target still exists. Do no background polling.
