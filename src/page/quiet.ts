@@ -14,6 +14,7 @@ interface Media { pause(): void; muted: boolean; paused?: boolean; tagName?: str
 const isMedia = (target: unknown): target is Media =>
   target !== null && typeof target === "object" && typeof (target as Media).pause === "function" && "muted" in (target as object);
 
+const revealed = new WeakSet<Document>();
 const coverMedia = new WeakMap<Document, () => void>();
 
 /** Installs the listeners on `doc`, once per document; capture phase, since `play` does not bubble. */
@@ -33,7 +34,7 @@ export function quietVideos(doc: Document, clock: () => number = Date.now): void
   };
   coverMedia.set(doc, silence);
   doc.addEventListener("play", event => {
-    if (isMedia(event.target) && stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock(), true)) stop(event.target);
+    if (isMedia(event.target) && stopsVideo(doc.location?.pathname ?? "/", lastTouch, clock(), !revealed.has(doc))) stop(event.target);
   }, { capture: true });
   silence();
 }
@@ -41,13 +42,15 @@ export function quietVideos(doc: Document, clock: () => number = Date.now): void
 // Preserve the box Instagram observes to fetch the next page. Never hide a
 // progressbar itself (stories use that role for their elapsed time).
 const styles = new WeakMap<Document, HTMLStyleElement>();
-export function quietMotion(doc: Document, covered: boolean) {
+export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   const previous = styles.get(doc);
   if (!covered) {
+    revealed.add(doc);
     previous?.remove();
     styles.delete(doc);
     return false;
   }
+  revealed.delete(doc);
   coverMedia.get(doc)?.();
   if (previous?.isConnected) return true;
   if (!doc.head) return false;

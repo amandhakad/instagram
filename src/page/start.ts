@@ -692,7 +692,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   let teardown: (() => void) | undefined;
   page.onDocument(doc => {
     teardown?.();
-    if (firstDocument) quietMotion(doc, true);
+    if (firstDocument) quietMotion(doc);
     firstDocument = false;
     try { seed(doc); } catch { console.warn("Instagram applet: could not read the first posts"); }
     const path = doc.location.pathname;

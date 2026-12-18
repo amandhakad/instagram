@@ -101,21 +101,32 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   });
 
   let viewer: { screen: string; params: Record<string, string>; context: string } | null = null;
+  let visible: string | null = null;
+  let generation: number | undefined;
+  const motion = (context: string, covered: boolean) => {
+    if (!["primary", "explore", "direct"].includes(context)) return;
+    void hacklet.context(context).command("page.motion", { covered }, { deadlineMs: 1000 }).then(result => {
+      if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome });
+    });
+  };
+  const syncWebsite = () => {
+    const next = router.revealed();
+    const documentId = next ? router.state.contexts[next].generation : undefined;
+    if (next === visible && generation === documentId) return;
+    const previous = visible;
+    visible = next;
+    generation = documentId;
+    if (previous && previous !== next) motion(previous, true);
+    if (next) motion(next, false);
+  };
+  syncWebsite();
   let seq = -1;
   const observe = router.subscribe(() => {
+    syncWebsite();
     const change = router.transition;
     if (seq === change.seq) return;
     seq = change.seq;
-    if (change.kind === "reveal" || change.kind === "cover") {
-      log(change.kind);
-      const context = router.state.active;
-      if (["primary", "explore", "direct"].includes(context)) {
-        const covered = change.kind === "cover";
-        void hacklet.context(context).command("page.motion", { covered }, { deadlineMs: 1000 }).then(result => {
-          if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome });
-        });
-      }
-    }
+    if (change.kind === "reveal" || change.kind === "cover") log(change.kind);
     const from = change.from;
     if (!origin?.review && change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
         from.context === router.state.active && router.state.contexts[from.context].pin === "user") {

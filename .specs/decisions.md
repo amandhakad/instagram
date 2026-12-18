@@ -315,3 +315,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0059: Build separate connection, renderer and viewer modules
 
 2026-12-18, native parity phone follow-up. The entry build inlines dynamic imports. The installed kit also supports a project command and relative module files. Use the compiler already shipped by the SDK. Connect and open the Home watch independently of the React renderer. Keep readiness tied to the rendered shell. Count every static dependency of both stages when judging the interactive budget.
+
+## decision-0060: Return playback to the revealed website
+
+2026-12-18, native parity phone follow-up. A review of decision 0051 found that the play listener always treated the website as covered. Track the actual revealed context across navigation. Honor a reveal that arrives before document parsing finishes. Leave Instagram in control of its viewer while revealed and silence the previous context on cover.

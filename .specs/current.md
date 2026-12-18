@@ -376,7 +376,7 @@ In Moksha Dev, open Instagram's Applet info, Troubleshooting, Debug log. Enable 
 - Compare `app.boot` and `app.first.data` against the navigation start. Script time starts in the first imported module. A seed is a local preview or a recognized embedded Home or Reels answer. Kept means stale or dated before the visit. Net covers other fresh page deliveries, including live document reads. Only the public profile preview can replay from disk.
 - `app.open` records the first usable copy and a two-frame estimate of screen display. Compare with the SDK's `screen.shown` and a recording for motion. `app.tab` times selection or return. `app.refresh` measures reload to route readiness or failure. Age uses the last visible primary feed in that context. `app.more` counts newly delivered Home and grid keys even when a trim keeps the total unchanged. Reels also counts new keys across trims.
 - `app.write` includes queue time and reel alignment. `app.reels.target` reports whether the current page worked. With `localStorage["instagram.dryRun"] = "1"`, Direct reports `app.send.report` with `accountMatch` and the box count. A dry run alone cannot confirm delivery. Check `app.navigation` and `app.reels.host` when returning from the website.
-- `app.media` measures fading images and reel video loads. `app.sheet` times the opening animation through settling. `app.account` reports known or changed, with zero or one active account. Every minute `app.stores` counts open feed stores, their watches plus the session, and sizes of the learning, post, profile and tile maps. Router and alert watches are outside this count.
+- `app.media` measures fading images and reel video loads. `app.sheet` times the opening animation through settling. `app.account` reports known or changed, with zero or one active account. When a store opens, `app.stores` counts open feed stores, their watches plus the session, and sizes of the learning, post, profile and tile maps. Router and alert watches are outside this count.
 - To test recovery with the log enabled, run `localStorage["instagram.forceFeed"] = "home:error"` then `window.dispatchEvent(new Event("instagram.forceFeed"))`. Substitute `grid`, `comments`, `reels` or `post` for Home. Use `stalled` to wait 12 seconds or `twice` to repeat the wait after Retry. Check `app.recover` and a single reload per tap. Retry clears the flag after the last simulated failure. To cancel, remove that key and dispatch the same event. Never change the website's storage.
 
 Step 5 passed all four checks with 73 tests. In-memory probes covered log gating, redaction, first data, refresh, paging, Direct identity, Reel targeting and recovery on all five feeds. A double tap issued one reload. The instrumented phone baseline measured 4578 ms median and 6048 ms worst to content over ten launches. Idle Home used 102 to 142 percent of one core. Home had 64 percent late frames, grids 61 to 77 percent and playing reels 72 to 93 percent. Home stopped at 18 posts. Aligned reel actions took 1351 ms at the median and opening another page took 6135 ms.
@@ -413,7 +413,7 @@ With detailed logging and instagram.dryRun set to 1, set instagram.forceUnknown 
 
 ### Hidden page work, step 8
 
-One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. A five second check detects replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Hidden Reels videos pause without a recent website touch. The applet's Reels progress follows media time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.
+One response tap shares the parsed answer with Reels. On each document the page watches main content, Direct rows, the composer and navigation where present. Observers on the attachment points detect replaced containers. Missing content gets a short startup check. The 400 ms and two second delays above apply to changes. Covered Reels and stories pause. Revealing the website restores its viewer. The applet's Reels progress follows media time updates. Story progress stops while paused or covered. Verify 30 seconds each of idle Home and playing Reels, then check incoming messages, counts and story advancement.
 
 ### Refresh and story return, step 9
 
@@ -465,7 +465,7 @@ Decision 0047. New posts appears eight pixels below the sticky Home header. Sett
 
 ### Limit work on each Reels swipe
 
-Decision 0048. Three slots hold at most two video elements. The previous slot shows a poster. The next asks for metadata after the current one buffers. Progress follows timeupdate. The comments sheet opens its watches on demand. Compare app.reels.play prepared and ms with app.media and frame times. Verify reverse swipes, rotation, comments, pause and Back on a phone.
+Decision 0051 supersedes the second player in decision 0048. Three slots share one active player. Both neighbors show posters. Progress follows timeupdate. The comments sheet opens its watches on demand. Compare app.reels.play prepared and ms with app.media and frame times. Verify reverse swipes, rotation, comments, pause and Back on a phone.
 
 ### Stop invisible foreground work
 
@@ -510,3 +510,7 @@ Decision 0058. When the restored route is Home, reuse one feed watch across star
 ### Build separate connection, renderer and viewer modules
 
 Decision 0059. Run npm run build to package relative ES modules. The first stage starts the session. The second draws interactive Home. Other screens and sheets load on demand or at idle after Home. Compare app.boot and app.chunk on cold launch and after opening Reels immediately. The full interactive path still exceeds the raw target.
+
+### Return playback to the revealed website
+
+Decision 0060. View website can advance through Reels and stories beyond the initial touch. Done silences that document even when another context becomes active. Check app.page.motion around a reveal, a page change and Back. Keep the loading sentinel in layout.
