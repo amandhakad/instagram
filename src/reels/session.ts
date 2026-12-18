@@ -197,7 +197,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     const started = performance.now();
     const page = hacklet.context(context);
     const aligned = alignment?.context === context && alignment.code === code && alignment.generation === page.state.generation &&
-      performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && action === "like";
+      performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && (action === "like" || action === "save");
     const locate = () => page.invoke<AlignmentReport>("reels.go", {
       reel: code, code, action, on, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
@@ -215,6 +215,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     if (here) return "here";
     if (status === "busy") return "busy";
     if (status === "ambiguous" || status === "bad-args") return false;
+    if (tab && !(action === "follow" && !on)) return false;
     if (tab && isReelsTabPath(pathOf(page.state.url))) restoreIndex = page.state.index;
     // The Following menu belongs to the profile. An individual permalink
     // can instead present an unrelated author's suggested follow button.

@@ -68,9 +68,13 @@ export function articlesOf(doc: Document, code: string): Element[] {
 
 /** The innermost buttons of `scope` around an icon labelled `label`. */
 function iconButtons(scope: Element, label: string): Element[] {
-  return [...scope.querySelectorAll(BUTTONS)].filter(button =>
-    button.querySelector(`svg[aria-label="${label}"]`) !== null
-    && ![...button.querySelectorAll(BUTTONS)].some(inner => inner.querySelector(`svg[aria-label="${label}"]`)));
+  const icons = scope.querySelectorAll('[aria-label="' + label + '" i]');
+  const buttons = new Set<Element>();
+  for (const icon of icons) {
+    const button = icon.closest(BUTTONS);
+    if (button && scope.contains(button)) buttons.add(button);
+  }
+  return [...buttons];
 }
 
 /** A post's like or save control, in its action bar (its first section), and the state it shows. */
@@ -149,11 +153,23 @@ export function rememberAuthor(code: string, user: string) {
 function activeGroup(doc: Document, code: string) {
   const user = playerAuthors.get(code);
   if (!user || [...playerAuthors.values()].filter(name => name === user).length !== 1) return null;
-  const matches = [...doc.querySelectorAll('[role="group"], article')].filter(group => {
+  // Some players have no group role. The single-video boundary still
+  // separates their action rail and author from the next reel.
+  const candidates: Element[] = [];
+  for (const video of doc.querySelectorAll("video")) {
+    let scope: Element | null = null;
+    for (let node: Element | null = video.parentElement; node && node !== doc.body; node = node.parentElement) {
+      if (node.tagName === "MAIN" || node.querySelectorAll("video").length !== 1) break;
+      scope = node;
+      if (node.tagName === "ARTICLE") break;
+    }
+    if (scope) candidates.push(scope);
+  }
+  const matches = candidates.filter(group => {
     const video = group.querySelector("video");
     if (!video || group.querySelectorAll("video").length !== 1) return false;
     const shares = group.querySelectorAll('[aria-label^="Share post by " i], [aria-label^="Share reel by " i]');
-    if (shares.length !== 1 || shares[0].getAttribute("aria-label")?.trim().toLowerCase()
+    if (shares.length > 1 || shares.length === 1 && shares[0].getAttribute("aria-label")?.trim().toLowerCase()
         .replace(/^share (post|reel) by @?/, "") !== user) return false;
     if (![...group.querySelectorAll("a[href]")].some(link => {
       try {
@@ -163,6 +179,10 @@ function activeGroup(doc: Document, code: string) {
           url.pathname.toLowerCase() === "/" + user + "/" || url.pathname.toLowerCase() === "/" + user + "/reels/");
       } catch { return false; }
     })) return false;
+    if (!shares.length) {
+      const owners = new Set([...group.querySelectorAll("a[href]")].map(link => userOf(link.getAttribute("href"))?.toLowerCase()).filter(Boolean));
+      if (postRef(pathOf(doc))?.code !== code || owners.size !== 1 || !owners.has(user)) return false;
+    }
     const rect = video.getBoundingClientRect();
     const height = doc.documentElement.clientHeight;
     return height > 0 && rect.top < height / 2 && rect.bottom > height / 2 &&
@@ -187,14 +207,15 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
     const codes = new Set<string>();
     if (fileCode) codes.add(fileCode);
     const matched = active?.contains(video);
-    if (matched && tabCode === code && (video.currentSrc || video.src)?.startsWith("blob:")) codes.add(code);
+    if (matched && tabCode === code) codes.add(code);
     if (posterCode && (fileCode || tabCode === posterCode || matched)) codes.add(posterCode);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
       if (node.tagName === "MAIN") break;
       scope = node;
-      if (!group && node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]') &&
-          (action !== "save" || node.querySelector('svg[aria-label="Save"], svg[aria-label="Remove"]'))) group = node;
+      if (!group && node.querySelector('[aria-label="Like" i], [aria-label="Unlike" i]') &&
+          (action !== "save" || node.querySelector('[aria-label="Save" i], [aria-label="Remove" i]')) &&
+          (action !== "follow" || [...node.querySelectorAll(BUTTONS)].some(button => followState(button) !== "unknown"))) group = node;
       if (node.tagName === "ARTICLE" || (group && node.matches('[role="group"]') && (!matched || node.contains(active!)))) break;
     }
     if (!scope || !group) continue;
@@ -210,7 +231,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
       const ref = url.origin === ORIGIN && postRef(url.pathname);
       if (ref) codes.add(ref.code);
     }
-    if (codes.size === 1 && codes.has(code) && (!posterCode || posterCode === code)) groups.add(group);
+    if (codes.size === 1 && codes.has(code) && (!posterCode || posterCode === code)) groups.add(action === "follow" ? scope : group);
   }
   return [...groups];
 }
@@ -270,7 +291,7 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
     proven = articles.length;
     if (!articles.length) return { report: report({ ...base, status: "not-found", reason: "no article here proves it is this post" }), control: null };
     if (articles.length > 1) return { report: report({ ...base, status: "ambiguous", proven, reason: "several articles prove they are this post" }), control: null };
-    const found = groups && !(groups[0].matches("article") && groups[0].querySelector("section")) ? iconControl(groups[0], action) : postControl(articles[0], action);
+    const found = groups && !!groups[0].querySelector("video") ? iconControl(groups[0], action) : postControl(articles[0], action);
     element = found.element;
     state = found.state;
     controls = found.count;
@@ -367,7 +388,7 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
     },
     steps,
     until: settled,
-    deadlineMs: pathOf(doc) === "/" && found.action !== "follow" ? 2300 : WRITE_MS,
+    deadlineMs: WRITE_MS,
   };
 }
 

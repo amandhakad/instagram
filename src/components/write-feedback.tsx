@@ -15,7 +15,8 @@ export function WriteFeedback() {
   const pending = useStore(actions.reviews);
   const reviews = [...new Map(pending.map(item => [item.key, item])).values()];
   const unfollow = useStore(actions.unfollow);
-  const [open, setOpen] = useState(false);
+  const open = useStore(actions.reviewing);
+  const setOpen = actions.reviewing.set;
   useEffect(() => {
     if (open) metric("review", { event: "rows", pending: pending.length, rows: reviews.length });
   }, [open, pending, reviews.length]);
@@ -23,7 +24,7 @@ export function WriteFeedback() {
   const [visited, setVisited] = useState<Review | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.commentPost && document.querySelector('.cm-list[data-comments]')) return;
     const timer = setTimeout(() => actions.notice.set(null), 4200);
     return () => clearTimeout(timer);
   }, [toast, actions]);
@@ -39,8 +40,9 @@ export function WriteFeedback() {
       const expected = new URL(visit.url);
       const actual = new URL(url);
       const profile = (path: string) => path.replace(/\/$/, "").toLowerCase();
+      const post = postRef(expected.pathname);
       if (url === visit.url || (visit.read && actual.origin === expected.origin &&
-          profile(actual.pathname) === profile(expected.pathname))) setVisited(visit);
+          (post ? postRef(actual.pathname)?.code === post.code : profile(actual.pathname) === profile(expected.pathname)))) setVisited(visit);
     };
     observe();
     return page.subscribe(observe);
@@ -93,7 +95,7 @@ export function WriteFeedback() {
     </aside>}
     {!toast && !open && !unfollow && reviews.length > 0 &&
       <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
-    <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet"
+    <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}
       header={<h2>Needs checking</h2>}>
       {reviews.map((item, i) => <div key={item.key} className="review-row">
         {reviews.length > 1 && <small>{i + 1}</small>}

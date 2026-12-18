@@ -9,10 +9,10 @@
  * posts through the data layer's one-at-a-time writes and shows at once as "Posting…", then as
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { BLOCKED } from "../data/actions";
 import { LoadMore } from "../components/more";
-import { VirtualList, useHacklet } from "hacklet/sdk/react";
+import { VirtualList, useHacklet, useRouterActions } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
@@ -94,6 +94,7 @@ function useKeyboardInset(on: boolean) {
 export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "theme", prepare, mediaId, count, onPosted, onProfile }: CommentsSheetProps) {
   const { actions, known } = useData();
   const hacklet = useHacklet();
+  const router = useRouterActions();
   const comments = useFeed<CommentView>(FEEDS.comments, code, context);
   const caption = useFeed<never, CommentView>("caption", code, context).value;
   const answered = useFeed<never, number>(FEEDS.commentCount, code, context).value;
@@ -114,6 +115,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
+  const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   // Each opening starts at half height, as Instagram's does.
   useEffect(() => { if (open) setExpanded(false); }, [open]);
@@ -191,6 +193,12 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   }, [actions, code, context]);
 
   const notice = useSyncExternalStore(actions.notice.subscribe, actions.notice.getSnapshot, actions.notice.getSnapshot);
+  useEffect(() => {
+    if (!open || !visible) return;
+    return () => {
+      if (actions.notice.getSnapshot()?.commentPost === code) actions.notice.set(null);
+    };
+  }, [open, visible, actions, code]);
   const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
@@ -200,7 +208,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     </div>}
     {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
-      <input ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
+      <label htmlFor={inputId} className="sr-only">Add a comment</label>
+      <input id={inputId} ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
         disabled={draft.loading} enterKeyHint="send" onChange={event => {
           const next = event.target.value;
           setSubmitted(null);
@@ -218,11 +227,14 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
       <div className="cm-feedback" role="alert">{notice.text}
         <button type="button" className="link" onClick={() => {
           actions.notice.set(null);
-          notice.retry?.();
-        }}>Retry</button>
+          if (notice.action === "Check") actions.reviewing.set(true);
+          else if (notice.action === "Reload") router.reload(context);
+          else if (notice.action === "View website") router.viewWebsite(context);
+          else notice.retry?.();
+        }}>{notice.action}</button>
       </div>}
     <div className="cm-list" data-comments={open && visible ? code : undefined} ref={list}>
-      {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed"}
+      {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed" && !comments.items.length && !comments.complete}
         onRetry={() => setAttempt(value => value + 1)}
         loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span className="sk" /><span className="sk" /></div>)}</div>}
         empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
@@ -253,7 +265,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   const liked = entry ? entry.on : comment.liked;
   const base = /^\d+$/.test((comment.likes ?? "").replace(/[^\d]/g, "")) ? Number((comment.likes ?? "").replace(/[^\d]/g, "")) : null;
   const shownCount = base === null ? (liked && !comment.liked ? 1 : null) : Math.max(0, base + (liked === comment.liked ? 0 : liked ? 1 : -1));
-  const label = (liked ? "Unlike" : "Like") + " comment by " + comment.user;
+  const label = (entry?.phase === "unknown" ? "Check like on" : liked ? "Unlike" : "Like") + " comment by " + comment.user;
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
@@ -268,10 +280,10 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
       </p>}
     </div>
     {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={label}
-      onClick={() => onLike(comment, !liked)}>
+      onClick={() => entry?.phase === "unknown" ? actions.reviewing.set(true) : onLike(comment, !liked)}>
       <span className="sr-only">{label}</span>
       <Icon name="heart" filled={liked} />
-      {shownCount ? <span>{shownCount.toLocaleString("en-US")}</span> : null}
+      {shownCount ? <span aria-hidden="true">{shownCount.toLocaleString("en-US")}</span> : null}
     </button>}
   </div>;
 });

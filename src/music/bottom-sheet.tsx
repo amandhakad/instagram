@@ -1,6 +1,6 @@
 import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useHacklet } from "hacklet/sdk/react";
 
 /**
@@ -57,7 +57,6 @@ function syncLayers() {
 export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92, expand = false, footer, onClosed, className }: BottomSheetProps) {
   const hacklet = useHacklet();
   const [mounted, setMounted] = useState(open);
-  const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -194,11 +193,13 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   };
 
   if (!mounted) return null;
-  return createPortal(<div role="dialog" aria-modal="true" aria-labelledby={titleId}
+  // A sheet without a separate footer can put its accessible bounds on the
+  // moving panel itself. Keep a detached composer inside its modal otherwise.
+  const dialog = { role: "dialog", "aria-modal": true, "aria-label": label };
+  return createPortal(<div {...(footer ? dialog : {})}
     className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
-    <span id={titleId} className="sr-only">{label}</span>
     <div className="music-backdrop" ref={backdrop} onClick={() => closeRef.current()} aria-hidden="true" />
-    <div className="nv-sheet music-sheet" ref={panel} tabIndex={-1}
+    <div {...(!footer ? dialog : {})} className="nv-sheet music-sheet" ref={panel} tabIndex={-1}
       style={{ height: `${high * 100}vh` }}>
       <div className="music-drag" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div className="nv-sheet-grip music-grip" aria-hidden="true"><span /></div>

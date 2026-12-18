@@ -118,6 +118,12 @@ export default definePageModule({
   commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
+    "post.state": ({ document }, args) => {
+      if (!sameAccount(document, args) || document.querySelector('[role="dialog"]') ||
+          (args.action !== "like" && args.action !== "save")) return null;
+      const { report } = locate(document, { code: args.code, action: args.action, on: true });
+      return report.controls === 1 && report.state !== "unknown" ? { on: report.state === "on" } : null;
+    },
     "follow.state": ({ document }, args) => {
       if (!sameAccount(document, args) || !profileReady(document) ||
           document.location.pathname.toLowerCase().replace(/\/$/, "") !== "/" + args?.user || document.querySelector('[role="dialog"]')) return null;

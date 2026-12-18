@@ -495,3 +495,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0104: Keep late lists and retry a quiet tail once
 
 2026-12-18, native parity phone follow-up. A slow document and a quiet list need different handling. Restart the wait on binding and readiness changes. Keep delivered rows ahead of route timeouts. Accept an explicit Direct empty state and distinguish a connection list from the profile header left during navigation. After one quiet page, repeat the read with backoff. Only a still active Reels tab may restart its source. This extends decisions 0088, 0089, 0096 and 0097.
+
+## decision-0105: Read the reviewed control before leaving the website
+
+2026-12-18, native parity phone follow-up. A resync can replay the old feed. For Like and Save, read the exact control in the reviewed document with current account evidence. Keep uncertain submissions locked until acknowledged. A Reels tab tap must use its own player or report a refusal. Only explicit Unfollow may need the profile. Extend decisions 0090, 0094, 0095 and 0099. Keep feedback inside the active viewer or dialog.

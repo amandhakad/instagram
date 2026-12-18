@@ -157,7 +157,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       {post.shares && <span className="count">{post.shares}</span>}
       <span className="spacer" />
       <button type="button" className={save.shown ? "action saved" : "action"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} disabled={!actionable}
-        aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
+        aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><span className="sr-only">{save.shown ? "Remove from saved" : "Save"}</span><Icon name="save" filled={save.shown} /></button>
     </div>
     {post.caption.length > 0 && <div className="caption">
       <RichText parts={post.caption} className={focus || expanded ? "rich" : "rich clamp"} lead={<><a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>{post.user}</a>{" "}</>} />

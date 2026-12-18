@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
-import { BLOCKED } from "../data/actions.ts";
+import { BLOCKED, sameStory } from "../data/actions.ts";
 import { useData, useList } from "../ui/data.ts";
 import { useVisibleScreen } from "../ui/data.ts";
 import { metric, measuring, visible, type WriteClock } from "../data/metrics.ts";
@@ -597,7 +597,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const prepare = async () => {
     const context = hacklet.context(STORY_CONTEXT);
     if (!input.current?.isConnected) return false as const;
-    if (context.state.url !== url) await context.navigate(url, { mode: "replace", sameDocument: true });
+    if (!sameStory(context.state.url, url)) await context.navigate(url, { mode: "replace", sameDocument: true });
     return "here" as const;
   };
   const visibleNow = useRef(false);
@@ -614,14 +614,14 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     let gate = false;
     const start = performance.now();
     while (live() && performance.now() - start < 6500) {
-      if (page.state.url === url && page.state.bound && !page.state.loading) {
+      if (sameStory(page.state.url, url) && page.state.bound && !page.state.loading) {
         const result = await page.command<{ liked: boolean | null; gate: boolean }>("story.heart", { item: item.id }, { deadlineMs: 700 });
         if (!live()) return false;
-        if (typeof result.value?.liked === "boolean" && page.state.url === url) {
+        if (typeof result.value?.liked === "boolean" && sameStory(page.state.url, url)) {
           metric("story.target", { ready: true, loaded, ms: Math.round(performance.now() - start) });
           return "here" as const;
         }
-        if (result.value?.gate && !gate && page.state.url === url) {
+        if (result.value?.gate && !gate && sameStory(page.state.url, url)) {
           gate = true;
           await page.command("storyView", { item: item.id }, { deadlineMs: 1200 });
         }
@@ -640,7 +640,15 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     if (!own) return onWebsite();
     if (state?.phase === "pending") return;
     setPop(value => value + 1);
-    void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: !liked, prepare: prepareHeart });
+    onTyping(true);
+    setNote("Updating like…");
+    void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: !liked, prepare: prepareHeart }).then(outcome => {
+      if (!input.current?.isConnected) return;
+      onTyping(input.current.matches(":focus"));
+      setNote(outcome === "unknown" || outcome === "blocked" ? "Check this like on Instagram before trying again."
+        : outcome === "failed" ? "Couldn't verify this story or account. Open it on Instagram."
+        : outcome === "dry-run" ? "Dry run. Nothing sent." : null);
+    });
   };
   const send = async (message: string) => {
     const body = message.trim();

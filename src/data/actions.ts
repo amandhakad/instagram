@@ -72,6 +72,15 @@ function signal<T>(initial: T) {
 function flag(key: string) {
   try { return localStorage.getItem("instagram." + key) === "1"; } catch { return false; }
 }
+export function sameStory(actual: string, expected: string) {
+  try {
+    const here = new URL(actual);
+    const wanted = new URL(expected);
+    return here.origin === ORIGIN && wanted.origin === ORIGIN &&
+      here.pathname.toLowerCase().replace(/\/$/, "") === wanted.pathname.toLowerCase().replace(/\/$/, "");
+  } catch { return false; }
+}
+
 const current = (job: Job) => job.epoch === epoch && job.account === owner;
 const keyOf = (action: Kind, target: string) => action + ":" + (action === "follow" ? target.toLowerCase() : target);
 const verbs = {
@@ -105,6 +114,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   const version = signal(0);
   const unfollow = signal<WriteInput | null>(null);
   const reviews = signal<Review[]>([]);
+  const reviewing = signal(false);
   const switching = signal(false);
   const savedReviews = new Map<string, Review[]>();
   reviews.subscribe(() => {
@@ -123,7 +133,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const page = hacklet.context(job.input.context).state;
     const route = router.status(job.input.context);
     return !checkpoint.getSnapshot() && current(job) && s.status === "ready" && !!s.value && s.value.user.toLowerCase() === job.account &&
-      page.bound && !page.loading && (job.input.storyUrl ? page.url === job.input.storyUrl : route.status === "ready" && !route.stale);
+      page.bound && !page.loading && (job.input.storyUrl ? sameStory(page.url, job.input.storyUrl) : route.status === "ready" && !route.stale);
   };
 
   /** A missing session during a reload does not change the owner of a queued tap. */
@@ -152,17 +162,21 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       state = null;
       const turn = epoch;
       const page = hacklet.context(input.context);
-      const result = await page.invoke<{ on: boolean; requested: boolean }>("follow.state",
-        { user: input.target.toLowerCase(), account: job.account }, { deadlineMs: 850 });
-      if (!active() || turn !== epoch) return;
+      const { generation, url } = page.state;
+      const follow = input.action === "follow";
+      const result = await page.invoke<{ on: boolean; requested?: boolean }>(follow ? "follow.state" : "post.state",
+        { user: input.target.toLowerCase(), code: input.target, action: input.action, account: job.account }, { deadlineMs: 1500 });
+      if (!active() || turn !== epoch || page.state.generation !== generation || page.state.url !== url) return;
       state = result.value ?? null;
-      metric("review", { event: "follow", observed: !!state });
+      metric("review", { event: input.action, observed: !!state });
     };
     const item: Review = {
       key, context: input.context, label: verb(input), url: website(input),
-      read: input.action !== "follow" ? undefined : () => reading = observe(),
+      read: input.action === "follow" || input.action === "like" || input.action === "save"
+        ? () => reading = observe() : undefined,
       async checked() {
         if (reading) await reading.catch(() => {});
+        else if (item.read) await item.read().catch(() => {});
         if (!active()) return;
         // Clear this exact review even if the journal reply was lost. An
         // unread receipt still blocks a new dispatch through reserveReceipt.
@@ -186,7 +200,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
 
   async function execute(job: Job): Promise<Outcome> {
     const { input } = job;
-    const end = quickToggle(input) ? job.started + 3500 : performance.now() + 15_000;
+    const end = quickToggle(input) ? job.started + 3500 : performance.now() + (input.reel && input.on ? 3500 : 15_000);
     if (performance.now() >= end) { job.code = "QUEUE_TIMEOUT"; return "failed"; }
     if (!current(job)) return "failed";
     if (input.prepare) {
@@ -195,7 +209,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       if (!place || place === "busy") { job.code = place || "TARGET"; return "failed"; }
       if (place === "individual") job.individual = true;
     }
-    if (!await waitReady(job, quickToggle(input) ? Math.min(end, performance.now() + 1000) : end)) { job.code = "NOT_READY"; return "failed"; }
+    if (!await waitReady(job, quickToggle(input) || input.storyUrl || input.reel ? Math.min(end, performance.now() + 1200) : end)) { job.code = "NOT_READY"; return "failed"; }
     job.locked = true;
     if (job.clock) job.clock.held = elapsed(job.started);
     if (job.dry) {
@@ -236,12 +250,13 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const { code } = job;
     const input = job.next ?? job.input;
     const { context } = input;
-    if (outcome === "unknown" || outcome === "blocked") notice.set({ context, text: outcome === "blocked" ? BLOCKED : "Instagram didn't confirm.", action: "Check" });
+    const commentPost = input.action === "comment.like" ? input.post : undefined;
+    if (outcome === "unknown" || outcome === "blocked") notice.set({ context, commentPost, text: outcome === "blocked" ? BLOCKED : "Instagram didn't confirm.", action: "Check" });
     else if (outcome === "dry-run") notice.set({ context, text: "Dry run. Nothing was sent." });
     else if (outcome === "failed") {
-      if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, text: "Couldn't confirm your account.", action: "Reload" });
-      else if (code === "busy") notice.set({ context, text: "Instagram is asking something.", action: "View website" });
-      else if (!input.text) notice.set({ context, commentPost: input.action === "comment.like" ? input.post : undefined, text: input.action === "story.like" && (code === "TARGET" || code === "no-control")
+      if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, commentPost, text: "Couldn't confirm your account.", action: "Reload" });
+      else if (code === "busy") notice.set({ context, commentPost, text: "Instagram is asking something.", action: "View website" });
+      else if (!input.text) notice.set({ context, commentPost, text: input.action === "story.like" && (code === "TARGET" || code === "no-control")
         ? "Instagram didn't open this story. Try again." : "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
         if (current(job) && job.dry === flag("dryRun")) void submit({ ...input });
       } });
@@ -254,7 +269,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const { context, target, action } = input;
     const key = keyOf(action, target);
     if (reviews.getSnapshot().some(entry => entry.key === key)) {
-      notice.set({ context, text: BLOCKED, action: "Check" });
+      notice.set({ context, commentPost: action === "comment.like" ? input.post : undefined, text: BLOCKED, action: "Check" });
       return { outcome: "blocked" };
     }
     const clock = startWrite(action, context);
@@ -324,7 +339,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   return {
-    stopChecks, version, running, reviews, notice, unfollow, menu, switching,
+    stopChecks, version, running, reviews, reviewing, notice, unfollow, menu, switching,
     changeOwner() {
       const kept = owner ? savedReviews.get(owner) : undefined;
       if (!owner) savedReviews.clear();
@@ -369,6 +384,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       overlay.clear();
       notice.set(null);
       reviews.set([]);
+      reviewing.set(false);
       menu.set(null);
       unfollow.set(null);
       updateRunning();
@@ -397,7 +413,8 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const remaining = () => Math.floor(job.started + 3500 - performance.now());
   if (quick && remaining() < 400) { job.code = "TARGET_TIMEOUT"; return "failed"; }
   const result = await page.invoke<Report>(command, args, {
-    deadlineMs: quick ? Math.min(2600, remaining()) : action === "comment.like" ? 6000 : 18_000,
+    // The short budget limits starting a tap, not waiting for an already sent write.
+    deadlineMs: quick || action === "comment.like" ? 9000 : 18_000,
   });
   if (action === "follow" && !on) metric("unfollow", { steps: result.completedSteps, code: result.value?.status ?? result.code ?? result.outcome });
   const value = result.value;
@@ -444,7 +461,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     const read = await page.invoke<{ outcome: string }>("storyReplyResult", {}, { deadlineMs: 2000 });
     return read.value?.outcome === "sent" ? "ok" : read.value?.outcome === "refused" ? "failed" : "unknown";
   }
-  const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: quick ? 400 : 3000 });
+  const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: 2500 });
   const answer = read.value?.mutation;
   if (!answer && read.value?.roots?.length) metric("act.roots", { count: read.value.roots.length });
   job.requested = answer?.requested;

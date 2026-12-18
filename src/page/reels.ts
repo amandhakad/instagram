@@ -357,7 +357,7 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
       heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
     steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
     until: () => evidence() !== null,
-    deadlineMs: 5000,
+    deadlineMs: 8000,
   };
 }
 

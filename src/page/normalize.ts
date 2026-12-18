@@ -820,9 +820,9 @@ export const isSendRoot = (name: string) => /direct.*(send|broadcast)|reel_share
 
 export function commentLikeRoot(roots: Json) {
   for (const [key, value] of Object.entries(roots)) {
-    const match = /^(?:xig_comment_|xdt_comment_|xdt_api__v1__media__comment_id__comment_)(like|unlike)$/.exec(key);
+    const match = /^(?:xig_comment_|xdt_comment_|xdt_api__v1__web__comments__comment_id__|xdt_api__v1__media__comment_id__comment_)(like|unlike)$/.exec(key);
     if (!match || !isObject(value)) continue;
-    const id = idAt(value, "comment_id") ?? idAt(objectAt(value, "comment"), "pk", "id") ?? idAt(value, "pk", "id");
+    const id = idAt(value, "comment_id", "comment_pk") ?? idAt(objectAt(value, "comment"), "pk", "id", "strong_id__") ?? idAt(value, "pk", "id");
     return { id, on: match[1] === "like", refused: value.status === "fail" || value.success === false };
   }
   return null;
