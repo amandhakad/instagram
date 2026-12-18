@@ -1,5 +1,5 @@
 import { ScreenState } from "../components/state";
-import { LinkActions, WebAction } from "../sheets/share";
+import { LinkActions, profileShare, WebAction } from "../sheets/share";
 import { BottomSheet } from "../music/bottom-sheet";
 import { openWebsite, profileBack, reviewWebsite } from "../navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -150,7 +150,7 @@ function Header({ profile, context, actionable, other }: { profile: ProfileHeade
           openWebsite(ORIGIN + "/accounts/edit/");
         }}>Edit profile <Icon name="external" /></button>
         {hacklet.limits.userActions ? <button type="button" className="secondary" onClick={() =>
-          void hacklet.share({ url: base, title: "@" + profile.user + " • Instagram" }).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
+          void hacklet.share(profileShare(base)).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
           : <OpenOnWebsite label="Share profile" />}
       </> : other && <>
         {profile.follow && <Follow profile={profile} label={profile.follow} context={context} actionable={actionable} />}

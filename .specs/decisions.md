@@ -507,3 +507,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0107: Return to the viewer or profile that opened a detail
 
 2026-12-18, native parity phone follow-up. A history pop to a reel host was treated as leaving the viewer. Reopen the host unless the viewer explicitly closed. Back from a profile section replaces that section with Posts. Keep a single account-scoped Home window while a tray story covers it. Hold a different first page behind New posts until the person accepts it or refreshes. This extends decisions 0091 and 0100 and restores the requested Back button on the own profile.
+
+## decision-0108: Use a readable fallback for blocked pictures and profile previews
+
+2026-12-18, native parity phone follow-up. The phone blocked every Facebook CDN avatar. The page cannot request the image again or export its session. Prefer a matching Instagram picture and draw initials without sending a blocked request. Share the profile name and link together as text so Android has a title without fetching link metadata. Supersedes the anonymous avatar retry in decision 0092 and the URL-only profile share in decision 0097.

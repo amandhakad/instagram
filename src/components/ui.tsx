@@ -4,7 +4,7 @@ import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import { FadeImage, TopProgress } from "../motion/loader";
 import { SkeletonView, type SkeletonKind } from "../motion/skeletons";
-import { ORIGIN, type TextPart } from "../model";
+import { facebookImage, ORIGIN, type TextPart } from "../model";
 import { storyTargetOf, useOpenStory } from "../stories/open.ts";
 
 const ICONS = {
@@ -70,14 +70,17 @@ export function RichText({ parts, className, lead, trail }: { parts: TextPart[];
     : <span key={index}>{part.text}</span>)}{trail}</p>;
 }
 
-/** Keep the silhouette behind the picture through loading and a single retry. */
+/** Facebook CDN pictures refuse cross-origin loads from the applet. */
 export function Avatar({ src, alternate, size = 32, ring, seen, name }: {
   src: string | null; alternate?: string | null; size?: number; ring?: boolean; seen?: boolean; name?: string | null;
 }) {
-  const image = <span className="avatar blank" style={{ width: size, height: size }} role={name ? "img" : undefined}
+  const sources = [src, alternate].filter((url): url is string => !!url && !facebookImage(url));
+  const initials = name?.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2)
+    .map(part => [...part][0]).join("").toUpperCase();
+  const image = <span className={initials ? "avatar letter" : "avatar blank"} style={{ width: size, height: size, fontSize: Math.round(size * 0.37) }} role={name ? "img" : undefined}
     aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
-    <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>
-    {src && <FadeImage avatar alternate={alternate} className="avatar-image" src={src} alt="" width={size} height={size}
+    {initials || <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>}
+    {sources[0] && <FadeImage avatar alternate={sources[1]} className="avatar-image" src={sources[0]} alt="" width={size} height={size}
       loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
   </span>;
   return ring ? <span className={seen ? "ring seen" : "ring"}>{image}</span> : image;

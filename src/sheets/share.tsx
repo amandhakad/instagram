@@ -1,3 +1,4 @@
+import { pageTitle } from "../shared/title";
 import { useHacklet } from "hacklet/sdk/react";
 import { Icon } from "../components/ui";
 import { useData } from "../ui/data";
@@ -26,6 +27,13 @@ export function WebAction({ label, open }: { label: string; open(): void }) {
   return <button type="button" className="rl-option website-cue" onClick={open}>{label}<Icon name="external" /></button>;
 }
 
+/** Android can supply its own escaped page title for a URL-only share. */
+export function profileShare(url: string) {
+  const user = new URL(url).pathname.split("/")[1];
+  const title = pageTitle("@" + user + " • Instagram");
+  return { title, text: title + "\n" + url };
+}
+
 export function LinkActions({ url, context, close, profile = false }: {
   url: string; context: string; close(): void; profile?: boolean;
 }) {
@@ -35,7 +43,7 @@ export function LinkActions({ url, context, close, profile = false }: {
   const website = () => { close(); reviewWebsite(url, context); };
   return <div className="rl-options">
     {hacklet.limits.userActions ? <button type="button" className="rl-option" onClick={() => {
-      void hacklet.share({ url, title: profile ? "@" + new URL(url).pathname.split("/")[1] + " • Instagram" : "Instagram" }).catch(() => notify("Couldn't open sharing."));
+      void hacklet.share(profile ? profileShare(url) : { url, title: "Instagram" }).catch(() => notify("Couldn't open sharing."));
       close();
     }}>{profile ? "Share profile" : "Share to…"}</button> : <WebAction label="Share in website" open={website} />}
     <button type="button" className="rl-option" onClick={() => {
