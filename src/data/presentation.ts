@@ -1,3 +1,4 @@
+import { checkpoint } from "./checkpoint.ts";
 import type { RouterOptions } from "hacklet/sdk/router";
 import { MUSIC_CONTEXT_IDS } from "../shared/music.ts";
 
@@ -11,6 +12,7 @@ export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => 
   // A music service's context (decision-0017) never has an applet screen: its website shows only
   // when the person asked for it (Connect, Open), and its pages match Instagram's routes by path alone.
   if (MUSIC_CONTEXT_IDS.includes(context.id)) return context.pin === "user" ? "website" : "custom";
+  if (checkpoint.getSnapshot() === context.id && context.pin !== "user") return "custom";
   if (context.pin !== "none") return "website";
   if (context.url === null) return "custom";
   if (route === null || route.website) return "website";

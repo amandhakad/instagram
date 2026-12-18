@@ -1,3 +1,4 @@
+import { checkpoint, watchChecks } from "./data/checkpoint";
 import { script, viewers, loadViewers } from "./startup";
 import { FEEDS, homeKey } from "./shared/feeds";
 import { installMetrics, elapsed, metric } from "./data/metrics.ts";
@@ -37,6 +38,7 @@ async function start() {
     router.navigate({ context: "primary", url: ORIGIN + "/", mode: "replace", sameDocument: false, skipGuard: true });
     return true;
   });
+  const stopChecks = watchChecks(hacklet, router, CONTEXTS);
   const primary = router.status("primary");
   if (router.state.active === "primary" && router.screen()?.id === "home" && primary.url && primary.signedIn !== false) {
     const key = homeKey(new URL(primary.url).searchParams.get("variant"));
@@ -51,10 +53,10 @@ async function start() {
   // at once would race the step back, so the check waits for it.
   router.onDone(id => {
     // The native Reels pager (decision-0021) or a return to it owns the step back.
-    if (id !== "primary" || !inViewer(router.status(id).url) || router.state.overlay.length > 0 || resuming()) return;
+    if (checkpoint.getSnapshot() || id !== "primary" || !inViewer(router.status(id).url) || router.state.overlay.length > 0 || resuming()) return;
     const epoch = data.epoch.getSnapshot();
     setTimeout(() => {
-      if (epoch === data.epoch.getSnapshot() && inViewer(router.status(id).url) && router.state.overlay.length === 0 && !resuming()) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
+      if (!checkpoint.getSnapshot() && epoch === data.epoch.getSnapshot() && inViewer(router.status(id).url) && router.state.overlay.length === 0 && !resuming()) router.navigate({ url: `${ORIGIN}/`, context: id, mode: "replace" });
     }, SETTLE_MS);
   });
   // Notifications follow the settings: on, off and the kinds, from the stored document on.
@@ -85,6 +87,7 @@ async function start() {
     retired = true;
     document.removeEventListener("visibilitychange", flushDrafts);
     stopSwitch();
+    stopChecks();
     stopNavigation();
     stopMetrics();
     unmount();

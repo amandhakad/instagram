@@ -1,3 +1,4 @@
+import { checkpoint } from "./data/checkpoint";
 import { chooseTab, installTabs } from "./tabs";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
@@ -53,6 +54,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   // On a website-only route Hacklet already requested Back before calling onDone.
   // On a pinned post it only uncovered the post, so we still owe the feed one Back.
   const done = router.onDone(context => {
+    if (checkpoint.getSnapshot()) { origin = viewer = null; return; }
     if (origin?.context !== context) return;
     const from = origin;
     origin = null;
@@ -79,6 +81,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   });
 
   const back = hacklet.onBack(() => {
+    if (checkpoint.getSnapshot()) return false;
     const { active, overlay, leaveGuard, contexts } = router.state;
     if (leaveGuard) return false;
     if (overlay.length) {
@@ -130,6 +133,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   syncWebsite();
   let seq = -1;
   const observe = router.subscribe(() => {
+    if (checkpoint.getSnapshot()) { origin = viewer = null; return; }
     syncWebsite();
     const change = router.transition;
     if (seq === change.seq) return;

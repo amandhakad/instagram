@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
-/** A single idle request on Home. Further steps require a scroll near the tail. */
-export function LoadMore({ context, keys, list, prefetch = false, grid = false, after, complete = false }: {
-  context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; prefetch?: boolean; grid?: boolean; after: string | null; complete?: boolean;
+/** A scrollable list needs fresh scroll progress before the next automatic request. */
+export function LoadMore({ context, keys, list, grid = false, after, complete = false }: {
+  context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
   const scroll = useBoundedCommand<{ grid: boolean; list?: string }, { layout?: boolean }>("loadMore", context);
   const [loading, setLoading] = useState(false);
@@ -14,7 +14,7 @@ export function LoadMore({ context, keys, list, prefetch = false, grid = false, 
   const { actions } = useData();
   const writing = useStore(actions.running).has(context);
   const sentinel = useRef<HTMLDivElement>(null);
-  const prefetched = useRef(false);
+  const lastScroll = useRef<number | null>(null);
   const [stuck, setStuck] = useState<string | null>(null);
   const blocked = after !== null && after === stuck && !complete;
   const current = useRef({ front, after, complete, keys });
@@ -25,7 +25,6 @@ export function LoadMore({ context, keys, list, prefetch = false, grid = false, 
   // page queue after the scroll, and count new keys even at the window limit.
   const ask = useCallback(() => {
     if (!after || running.current || actions.running.getSnapshot().has(context)) return;
-    prefetched.current = true;
     setStuck(null);
     setLoading(true);
     const before = new Set(current.current.keys);
@@ -57,8 +56,8 @@ export function LoadMore({ context, keys, list, prefetch = false, grid = false, 
         if (running.current !== job) return;
         const result = await scroll({ grid, list }, { deadlineMs: 1200 });
         if (running.current !== job) return;
-        if (result.value?.layout === false && attempt < 3) {
-          timer = setTimeout(() => measure(attempt + 1), 250 * (attempt + 1));
+        if (result.value?.layout === false && attempt < 2) {
+          timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
         } else if (result.outcome === "failed" || result.value?.layout === false) {
           failure = "failed";
           finish(false, true);
@@ -85,7 +84,8 @@ export function LoadMore({ context, keys, list, prefetch = false, grid = false, 
     let asked = false;
     const go = () => {
       if (asked || !near || actions.running.getSnapshot().has(context)) return;
-      if (scroller.scrollTop <= 0 && scrollable) return;
+      if (scrollable && (scroller.scrollTop <= 0 || lastScroll.current === scroller.scrollTop)) return;
+      lastScroll.current = scroller.scrollTop;
       asked = true;
       ask();
     };
@@ -97,19 +97,11 @@ export function LoadMore({ context, keys, list, prefetch = false, grid = false, 
     observer.observe(element);
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
-    let idle: number | undefined;
-    const timer = prefetch && !prefetched.current ? setTimeout(() => {
-      const start = () => { if (!prefetched.current && !document.hidden && !scroller.scrollTop) ask(); };
-      if (typeof requestIdleCallback === "function") idle = requestIdleCallback(start, { timeout: 1000 });
-      else start();
-    }, 800) : undefined;
     return () => {
-      clearTimeout(timer);
-      if (idle !== undefined) cancelIdleCallback(idle);
       observer.disconnect();
       target.removeEventListener("scroll", go);
     };
-  }, [actions, writing, after, blocked, complete, front, ask, loading, prefetch, context, grid]);
+  }, [actions, writing, after, blocked, complete, front, ask, loading, context, grid]);
 
   const noun = list === "threads" ? "chats" : list ?? "posts";
   return <div ref={sentinel} className="more" aria-live="polite">

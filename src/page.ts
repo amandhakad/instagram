@@ -1,3 +1,4 @@
+import { challenged } from "./shared/checkpoint.ts";
 import { accountDialog } from "./account/page.ts";
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
@@ -39,10 +40,10 @@ const notOnSignIn = (commands: Record<string, Command>): Record<string, Command>
   Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (context, args) => {
     if (signIn(context.document)) throw new Error("Nothing runs on a sign-in page");
     const plan = command(context, args);
-    if (!scoped.has(name) || !plan || typeof plan !== "object" || !("steps" in plan)) return plan;
+    if (!plan || typeof plan !== "object" || !("steps" in plan)) return plan;
     const previous = (plan as CommandSteps).guard;
     return { ...plan, guard: (element: Element | null, completed: number) =>
-      sameAccount(context.document, args) && (!previous || previous(element, completed)) };
+      !challenged(context.document) && (!scoped.has(name) || sameAccount(context.document, args)) && (!previous || previous(element, completed)) };
 
   }]));
 
@@ -79,6 +80,7 @@ export default definePageModule({
     [FEEDS.threads]: feed(),
     [FEEDS.messages]: feed({ keyed: true }),
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
+    checkpoint: feed({ shape: "value" }),
     [FEEDS.session]: feed({ shape: "value" }),
     [FEEDS.mutations]: feed({ max: MUTATIONS_MAX }),
     [FEEDS.badges]: feed({ shape: "value" }),
@@ -110,6 +112,7 @@ export default definePageModule({
     [MUSIC_FEEDS.writes]: feed({ max: MUSIC_WRITES_MAX }),
   },
   allowCommand(doc, name, args) {
+    if (doc.location.origin === ORIGIN && challenged(doc)) return false;
     return !scoped.has(name) || sameAccount(doc, args) || (args as { dryRun?: unknown } | null)?.dryRun === true;
   },
   commands: notOnSignIn({

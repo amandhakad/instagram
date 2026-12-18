@@ -37,7 +37,7 @@ export function persisted(context: string, name: string, key: string | undefined
  * notifications are on, up to two of `src/alerts/watch.ts` (the badges in each context, with the
  * activity rows in Home's or the inbox rows in Messages').
  */
-const FIXED_WATCHES = 7;
+const FIXED_WATCHES = 8;
 
 /** What a screen reads while it has no page key yet. */
 export const NO_FEED: FeedSnapshot<never, never> = Object.freeze({
@@ -255,6 +255,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     },
     close() {
       refresh.clear();
+      actions.stopChecks();
       actions.clear();
       unwatchSession();
       unregister();

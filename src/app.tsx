@@ -1,3 +1,4 @@
+import { checkpoint } from "./data/checkpoint";
 import { chooseTab, requestedTab, scrollFrontToTop } from "./tabs";
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useLongPress, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
@@ -7,7 +8,7 @@ import { useForgetOnSignOut } from "./screen";
 import { CONTEXTS } from "./data/index";
 import { useData } from "./ui/data";
 import { tap } from "./ui/press";
-import { Avatar, Icon, type IconName } from "./components/ui";
+import { Avatar, Icon, Notice, type IconName } from "./components/ui";
 import { HomeScreen } from "./screens/home";
 import { guardMusic } from "./music/guard";
 import { clearLeaving } from "./reels/session";
@@ -74,7 +75,16 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
  */
 export function App() {
   const epoch = useStore(useData().epoch);
-  return <AccountShell key={epoch} />;
+  const blocked = useStore(checkpoint);
+  return blocked ? <CheckAccount context={blocked} /> : <AccountShell key={epoch} />;
+}
+
+function CheckAccount({ context }: { context: string }) {
+  const { viewWebsite } = useRouter();
+  return <main className="screen"><Notice role="alert" title="Instagram needs to verify your account">
+    <p>Activity is paused. Complete the check yourself on Instagram. You'll return here automatically when Instagram confirms you're signed in.</p>
+    <button type="button" className="primary" onClick={() => viewWebsite(context)}>Open Instagram ↗</button>
+  </Notice></main>;
 }
 
 function AccountShell() {

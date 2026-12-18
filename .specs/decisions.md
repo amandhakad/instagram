@@ -363,3 +363,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0071: Keep existing account documents on conflict
 
 2026-12-18, native parity review. Refine decision 0035 for account name reuse. A different verified numeric id cannot inherit another account's settings, notification marks or drafts. Keep the original documents and use a separate key for the verified id. Remember that choice in the index. When a rename encounters an existing destination, keep both documents and skip that copy. Record only a conflict code. A missing destination still needs a revision check before copying.
+
+## decision-0072: Pause the applet for account checks
+
+2026-12-18, native parity follow-up. The developer requested a manual handoff. A website-only route can send Done back to the same check. Keep the applet paused until that context reports an owner outside the check. Only the person can open and operate the website. Cancel waiting work and limit automatic page requests to avoid needless traffic. The cause of the account check is unknown.

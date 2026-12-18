@@ -1,3 +1,4 @@
+import { checkpoint } from "./checkpoint.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Store } from "hacklet/sdk/data";
 import type { Router } from "hacklet/sdk/router";
@@ -88,6 +89,7 @@ function website({ action, target, post, reel, storyUrl }: Decision) {
 
 export function createActions(hacklet: Hacklet, router: Router, session: Store<{ status: string; value: SessionValue | null }>) {
   const pages = pageQueue();
+  const stopChecks = checkpoint.subscribe(() => { if (checkpoint.getSnapshot()) pages.clear(); });
   const overlay = new Map<string, Shown>();
   const version = signal(0);
   const unfollow = signal<WriteInput | null>(null);
@@ -109,7 +111,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const s = session.getSnapshot();
     const page = hacklet.context(job.input.context).state;
     const route = router.status(job.input.context);
-    return current(job) && s.status === "ready" && !!s.value && s.value.user.toLowerCase() === job.account &&
+    return !checkpoint.getSnapshot() && current(job) && s.status === "ready" && !!s.value && s.value.user.toLowerCase() === job.account &&
       page.bound && !page.loading && (job.input.storyUrl ? page.url === job.input.storyUrl : route.status === "ready" && !route.stale);
   };
 
@@ -203,6 +205,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   async function submit(input: Decision): Promise<{ outcome: Outcome; message?: string }> {
+    if (checkpoint.getSnapshot()) return { outcome: "failed" };
     if (switching.getSnapshot()) return { outcome: "failed", message: "Wait for the account change." };
     const { context, target, action } = input;
     const key = keyOf(action, target);
@@ -258,7 +261,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   return {
-    version, running, reviews, notice, unfollow, menu, switching,
+    stopChecks, version, running, reviews, notice, unfollow, menu, switching,
     changeOwner() {
       const kept = owner ? savedReviews.get(owner) : undefined;
       if (!owner) savedReviews.clear();
@@ -268,6 +271,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     },
     shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
     move<T>(context: string, run: () => Promise<T>, cancelled: T) {
+      if (checkpoint.getSnapshot()) return Promise.resolve(cancelled);
       return pages.schedule(context, false, run, cancelled);
     },
     async write(input: WriteInput) { return (await submit({ ...input })).outcome; },
@@ -294,7 +298,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
 
 /** Only a pre-click refusal may lead to a second lookup. Never repeat an uncertain click. */
 async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outcome> {
-  if (!current(job)) return "failed";
+  if (checkpoint.getSnapshot() || !current(job)) return "failed";
   const { input, submission, dry } = job;
   const { context, action, target, id, on, reel, text } = input;
   const page = hacklet.context(context);
@@ -314,7 +318,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     metric("write.refusal", { command, code: result.code, reason: reason ?? "other",
       completed: result.completedSteps ?? 0, partial: !!result.partial, ms: elapsed(job.started) });
   }
-  if (!current(job)) return "unknown";
+  if (!current(job) || checkpoint.getSnapshot()) return "unknown";
   if (result.noop) return "satisfied";
   if (value?.status) {
     if ("controls" in value && measuring()) {
@@ -325,7 +329,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     if (dry && (value.status === "would-click" || value.status === "would-send")) return "dry-run";
     if ("thread" in value) job.message = value.reason;
     if (value.status === "not-found" && command === "act" && action !== "follow" && !reel && reveal) {
-      for (let i = 0; i < 8 && current(job); i++) {
+      for (let i = 0; i < 1 && !checkpoint.getSnapshot() && current(job); i++) {
         const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: 4000 });
         if (step.value?.status === "shown" || (!step.value && step.outcome === "observed")) return dispatch(hacklet, job, false);
         if (step.value || step.code !== "DEADLINE") break;

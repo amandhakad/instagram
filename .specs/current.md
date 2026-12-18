@@ -584,3 +584,7 @@ The header, tabs, avatars and targets use the Android sizes. The feed modes hide
 ### Check the earlier write before sending another draft
 
 Decision 0070. A blocked message, comment or story reply keeps its draft and asks the person to check the previous change. Back leaves that review unresolved. Direct can close the matching review when the visible chat shows the new outgoing message. A story reply needs Instagram's response or a Sent notice in a live region, status, alert or the reply dialog. Verify late delivery, returning from the website and the location of a live story confirmation on a phone.
+
+### Pause for Instagram verification
+
+Decision 0072. The checkpoint feed reports a check on recognized paths or headings. The applet stops its screens, cancels waiting work and refuses page commands. Open Instagram reveals the same document. Done returns to the explanation until that context sees a signed-in owner. Home no longer scrolls the site at idle. Further automatic paging requires scroll progress on long lists. Missing layout checks back off twice. Verify app.checkpoint, Done, Back, account recovery and app.more without interacting with a challenge automatically.

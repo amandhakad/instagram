@@ -9,6 +9,7 @@
  *
  * The DOM proves the account. A matching profile or story answer can add the numeric id.
  */
+import { challenged } from "../shared/checkpoint.ts";
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
@@ -519,7 +520,13 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       navObserver.observe(parent, { childList: true });
     }
   };
+  let blocked: boolean | undefined;
   const fromDom = (doc: Document) => {
+    if (challenged(doc)) {
+      if (!blocked) handle("checkpoint").set(true);
+      blocked = true;
+      return;
+    }
     const account = accountOf(doc);
     if (account !== null) {
       identify(account === false ? null : account.user.toLowerCase());
@@ -533,6 +540,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     // The numbers on the page's own Direct and Notifications badges, signed in only, read again
     // only when the navigation bar changed (or could not be found to watch).
     if (account) {
+      if (blocked !== false) handle("checkpoint").set(false);
+      blocked = false;
       watchNav(doc);
       if (navDirty || !navNode) {
         navDirty = false;
@@ -755,6 +764,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       const add = (node?: Element | null) => {
         if (node && node !== doc.body && node !== doc.documentElement) nodes.add(node);
       };
+      add(doc.querySelector('[role="dialog"], [role="alertdialog"]'));
       if (direct) {
         add(doc.querySelector('[role="navigation"]'));
         add(doc.querySelector("h1")?.parentElement?.parentElement);
@@ -792,7 +802,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const run = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
       try {
-        if (!observed.length || direct || observed.some(root => !root.isConnected)) attach();
+        if (blocked || !observed.length || direct || observed.some(root => !root.isConnected)) attach();
         fromDom(doc);
       } catch { console.warn("Instagram applet: could not read the page"); }
     };
@@ -803,12 +813,13 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     run();
     // Give late roots a bounded startup window. After that, respond to
     // mutations and network answers instead of scanning healthy roots.
-    const missing = () => session === null || (!viewer && !observed.length);
+    const missing = () => !blocked && (session === null || (!viewer && !observed.length));
     const check = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
+      if (blocked) return;
       if (attach() || missing() || (navNode && !navNode.isConnected)) batch.schedule();
       const age = Date.now() - pageAt;
-      if (missing() && age < 15_000) fallback = setTimeout(check, age < 3000 ? 250 : 1500);
+      if (missing() && age < 15_000) fallback = setTimeout(check, age < 3000 ? 500 : 2000);
     };
     let fallback = missing() ? setTimeout(check, 100) : undefined;
     teardown = () => {

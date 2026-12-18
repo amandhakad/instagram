@@ -7,6 +7,7 @@
  * it. Reels' pages (`/reels/`, `/reel/<code>/`, `/reels/audio/<id>/`) are hosts: in front with no
  * overlay, a host opens its overlay, or steps back when the person just closed one.
  */
+import { checkpoint } from "../data/checkpoint.ts";
 import { epoch as accountEpoch, scoped } from "../data/account.ts";
 import { requestedTab } from "../tabs.ts";
 import { measuring, type WriteClock } from "../data/metrics.ts";
@@ -231,6 +232,7 @@ function serial<T>(context: string, run: () => Promise<T>, cancelled: T): Promis
 /** Takes the context's page to `url` and waits until it is ready. */
 async function go(context: string, url: string, here: (path: string) => boolean, timeout = 12_000, clock?: WriteClock): Promise<boolean> {
   const { hacklet, router } = binding();
+  if (checkpoint.getSnapshot()) return false;
   const now = router.status(context);
   if (here(pathOf(now.url)) && now.status === "ready") return true;
   if (!here(pathOf(now.url))) {
@@ -275,7 +277,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
   const { context, code, action, on, target } = input;
   const pager = [...router.state.overlay].reverse().find(item => item.id === "reels");
   const turn = accountEpoch;
-  const current = () => turn === accountEpoch && router.state.active === context &&
+  const current = () => !checkpoint.getSnapshot() && turn === accountEpoch && router.state.active === context &&
     router.state.overlay.some(item => item.key === pager?.key);
   let restoreIndex: number | undefined;
   const tab = pager?.params.source === "tab";
@@ -354,7 +356,7 @@ export const feedKeyOf = (params: PagerParams) =>
 
 export async function atReelLimit({ context, source }: PagerParams) {
   const { hacklet, router } = binding();
-  if (source !== "tab" || router.state.active !== context || router.revealed()) return false;
+  if (checkpoint.getSnapshot() || source !== "tab" || router.state.active !== context || router.revealed()) return false;
   const result = await hacklet.context(context).command<boolean>("reels.limit", {}, { deadlineMs: 900 });
   return result.outcome === "done" && result.value === true;
 }
