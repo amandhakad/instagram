@@ -1,4 +1,3 @@
-import { WriteFeedback } from "./components/write-feedback";
 import { chooseTab, requestedTab, scrollFrontToTop } from "./tabs";
 import { useEffect, useRef, type ComponentType } from "react";
 import { ScreenStack, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
@@ -45,7 +44,7 @@ const SCREENS = guardMusic({
 
 function MusicSheet() {
   const modules = useStore(viewers);
-  return modules ? <modules.AddToPlaylistSheet /> : null;
+  return modules ? <><modules.AddToPlaylistSheet /><modules.WriteFeedback /><modules.PostMenus /></> : null;
 }
 
 /**
@@ -95,7 +94,6 @@ function AccountShell() {
 
     <Tabs />
     <MusicSheet />
-    <WriteFeedback />
   </div>;
 }
 

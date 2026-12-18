@@ -4,7 +4,7 @@ import type { Router } from "hacklet/sdk/router";
 import type { Mutation, SessionValue } from "../shared/feeds.ts";
 import type { ActReport, RevealReport } from "../page/act.ts";
 import type { SendReport } from "../adapter/pages.ts";
-import { ORIGIN } from "../model.ts";
+import { ORIGIN, type PostView } from "../model.ts";
 import { owner, epoch } from "./account.ts";
 import { elapsed, measuring, metric, startWrite, type WriteClock } from "./metrics.ts";
 import { reserveReceipt } from "./receipts.ts";
@@ -91,6 +91,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   const version = signal(0);
   const unfollow = signal<WriteInput | null>(null);
   const reviews = signal<Review[]>([]);
+  const menu = signal<{ kind: "share" | "more"; post: PostView; context: string; actionable: boolean } | null>(null);
   const notice = signal<Notice | null>(null);
   const running = signal<ReadonlySet<string>>(new Set());
   const jobs = new Map<string, Job>();
@@ -248,7 +249,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   return {
-    version, running, reviews, notice, unfollow,
+    version, running, reviews, notice, unfollow, menu,
     shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
     move<T>(context: string, run: () => Promise<T>, cancelled: T) {
       return pages.schedule(context, false, run, cancelled);
@@ -269,6 +270,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       overlay.clear();
       notice.set(null);
       reviews.set([]);
+      menu.set(null);
       unfollow.set(null);
       updateRunning();
       bump();

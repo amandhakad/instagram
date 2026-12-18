@@ -6,14 +6,17 @@
  * messages is the website's own flow: the website is shown at the reel, and the pager opens again
  * once it is left. The applet reads no inbox for it and sends nothing itself.
  */
-import { useState } from "react";
+import { LinkActions } from "../sheets/share";
+import { WebsiteOptions } from "../sheets/more";
+import { useReelWrite } from "./data";
+import { reviewWebsite } from "../navigation";
 import { useHacklet } from "hacklet/sdk/react";
 import type { Hacklet } from "hacklet/sdk";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
 import { Icon } from "../components/ui.tsx";
 import { putDocument } from "../alerts/put.ts";
 import type { ReelView } from "../shared/reels.ts";
-import { ensureReel, say, showWebsite } from "./session.ts";
+
 
 // ---- Preferences --------------------------------------------------------------------------------
 
@@ -42,9 +45,12 @@ function savePrefs(hacklet: Hacklet) {
 
 const RATES = [0.5, 1, 1.5, 2];
 
-export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScroll, captions, onCaptions, onFullscreen }: {
+export function MoreSheet({ reel, context, confirm, open, onClose, rate, onRate, autoScroll, onAutoScroll, captions, onCaptions, onFullscreen }: {
   open: boolean;
   onClose: () => void;
+  reel: ReelView;
+  context: string;
+  confirm(user: string, run: () => void): void;
   rate: number;
   onRate: (rate: number) => void;
   autoScroll: boolean;
@@ -55,11 +61,13 @@ export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScrol
   onFullscreen(): void;
 }) {
   const hacklet = useHacklet();
+  const save = useReelWrite("save", reel.code, reel.id, reel.saved, reel.code, context);
+  const follow = useReelWrite("follow", reel.user.toLowerCase(), null, !!reel.following, reel.code, context);
   const fullscreen = () => {
     onClose();
     onFullscreen();
   };
-  return <BottomSheet open={open} onClose={onClose} label="Reel options" tone="dark" low={captions === null ? 0.32 : 0.39} high={0.65} className="rl-sheet">
+  return <BottomSheet open={open} onClose={onClose} label="Reel options" tone="dark" low={0.72} high={0.92} className="rl-sheet">
     <div className="rl-options">
       <div className="rl-option-group" role="group" aria-label="Speed">
         <span className="rl-option-label">Speed</span>
@@ -80,73 +88,22 @@ export function MoreSheet({ open, onClose, rate, onRate, autoScroll, onAutoScrol
         <span>Closed captions</span><span className="rl-switch" aria-hidden="true" />
       </button>}
       <button type="button" className="rl-option" onClick={fullscreen}><span>View fullscreen</span><Icon name="external" /></button>
+      <button type="button" className="rl-option" onClick={() => { onClose(); save.set(!save.shown); }}>{save.shown ? "Unsave" : "Save"}</button>
+      {follow.shown && <button type="button" className="rl-option danger" onClick={() => confirm(reel.user, () => follow.set(false))}>Unfollow</button>}
+      <button type="button" className="rl-option" onClick={() => { onClose(); reviewWebsite(reel.url, context); }}>Go to post <Icon name="external" /></button>
+      <WebsiteOptions post={reel} context={context} close={onClose} />
     </div>
+    <LinkActions url={reel.url} context={context} close={onClose} />
   </BottomSheet>;
 }
 
 // ---- Share ----------------------------------------------------------------------------------------
 
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try { ok = document.execCommand("copy"); } catch { ok = false; }
-    area.remove();
-    return ok;
-  }
-}
-
-export function ShareSheet({ reel, open, onClose, returnTo, context }: {
-  reel: ReelView;
-  open: boolean;
-  onClose: () => void;
-  /** The overlay to open again after the website's send flow. */
-  returnTo: { id: string; params: Record<string, string> };
-  context: string;
+export function ShareSheet({ reel, open, onClose, context }: {
+  reel: ReelView; open: boolean; onClose(): void; context: string;
 }) {
-  const hacklet = useHacklet();
-  const [sending, setSending] = useState(false);
-  const url = `https://www.instagram.com/reel/${reel.code}/`;
-  const title = reel.user ? `Reel by ${reel.user}` : "Instagram reel";
-  return <BottomSheet open={open} onClose={onClose} label="Share" tone="dark" low={0.42} high={0.5} className="rl-sheet"
+  return <BottomSheet open={open} onClose={onClose} label="Share" tone="dark" low={0.42} high={0.6} className="rl-sheet"
     header={<h2 className="rl-sheet-title">Share</h2>}>
-    <div className="rl-share">
-      <button type="button" className="rl-share-item" onClick={() => {
-        void copy(url).then(ok => say(ok ? "Link copied" : "Couldn't copy the link."));
-        onClose();
-      }}>
-        <span className="rl-share-icon"><svg viewBox="0 0 24 24" className="icon" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg></span>
-        <span>Copy link</span>
-      </button>
-      <button type="button" className="rl-share-item" onClick={() => {
-        // Android's share sheet needs the tap's user action: called in the handler itself.
-        void hacklet.share({ title, url }).catch(() => say("Couldn't open sharing."));
-        onClose();
-      }}>
-        <span className="rl-share-icon"><Icon name="share" /></span>
-        <span>Share to…</span>
-      </button>
-      <button type="button" className="rl-share-item" disabled={sending} onClick={() => {
-        setSending(true);
-        void ensureReel(context, reel.code).then(ok => {
-          setSending(false);
-          if (!ok) { say("Couldn't open the reel on Instagram."); return; }
-          onClose();
-          showWebsite(returnTo.id, returnTo.params, context);
-        });
-      }}>
-        <span className="rl-share-icon"><Icon name="send" /></span>
-        <span>{sending ? "Opening…" : "Send in Instagram"}</span>
-      </button>
-    </div>
+    <LinkActions url={reel.url} context={context} close={onClose} />
   </BottomSheet>;
 }

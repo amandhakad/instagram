@@ -323,3 +323,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0061: Page each list through its own scroller
 
 2026-12-18, native parity step 14. The phone showed a separate comments scroller and document scrolling for connections and Direct. Keep the response cursor and use the document for the caption and notification groups. Only a unique matching Reply control can start a thread. Identify a mention explicitly when it is the only option.
+
+## decision-0062: Keep link sharing on the original tap
+
+2026-12-18, native parity step 15. Android sharing requires a fresh tap. Use the same menu for posts and reels, retain the pager controls and leave recipient selection and account or content changes to the website. Keep the sheet host out of the first Home render.

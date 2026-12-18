@@ -83,7 +83,7 @@
 .rl-follow::before { content: ""; position: absolute; inset: -6px -2px; }
 .rl-caption { max-width: 100%; padding: 0; color: #fff; text-align: left; font-size: 14px; line-height: 18px; outline-offset: 2px; }
 .rl-caption-text { margin: 0; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.rl-caption.open .rl-caption-text { -webkit-line-clamp: 12; max-height: 40vh; overflow-y: auto; }
+.rl-caption.open .rl-caption-text { display: block; touch-action: pan-y; overscroll-behavior: contain; max-height: 40vh; overflow-y: auto; }
 .rl-caption a { color: #fff; font-weight: 600; }
 .rl-song.song-row { margin-left: -8px; max-width: 100%; }
 .rl-plays { font-size: 12px; opacity: .8; }

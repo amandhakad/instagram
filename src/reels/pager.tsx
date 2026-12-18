@@ -379,7 +379,7 @@ export function ReelsScreen() {
       prepare={() => ensureComments(params.context, reel.code)} mediaId={reel.id ?? null} count={reel.commentCount}
       onPosted={() => sessionComments.add(reel.code)}
       onProfile={user => { setSheet(null); openProfile(user); }} />}
-    {reel && <ShareSheet reel={reel} open={sheet === "share"} onClose={() => setSheet(null)} returnTo={{ id: "reels", params: pagerParams({ ...params, code: reel.code }) }} context={params.context} />}
+    {reel && <ShareSheet reel={reel} open={sheet === "share"} onClose={() => setSheet(null)} context={params.context} />}
     <BottomSheet open={sheet === "unfollow"} onClose={() => setSheet(null)} label={`Unfollow ${unfollow?.user ?? ""}?`} tone="dark" low={0.26} high={0.3} className="rl-sheet"
       header={<h2 className="rl-sheet-title">Unfollow {unfollow?.user}?</h2>}>
       <div className="rl-options">
@@ -387,7 +387,7 @@ export function ReelsScreen() {
         <button type="button" className="rl-option" onClick={() => setSheet(null)}><span>Cancel</span></button>
       </div>
     </BottomSheet>
-    {reel && <MoreSheet open={sheet === "more"} onClose={() => setSheet(null)} rate={rate} onRate={setRate} autoScroll={autoScroll}
+    {reel && <MoreSheet reel={reel} context={params.context} confirm={askUnfollow} open={sheet === "more"} onClose={() => setSheet(null)} rate={rate} onRate={setRate} autoScroll={autoScroll}
       onAutoScroll={value => setAutoScroll(value)} captions={reel.captions ? captions : null} onCaptions={setCaptions} onFullscreen={() => changeFullscreen(true)} />}
   </div>;
 }
@@ -604,7 +604,7 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
         </button>}
       </div>
       {reel.caption.length > 0 && <div role="button" tabIndex={0} className={open ? "rl-caption open" : "rl-caption"} aria-expanded={open}
-        onClick={() => setOpen(value => !value)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(value => !value); } }}>
+        onClick={event => { event.stopPropagation(); setOpen(value => !value); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(value => !value); } }}>
         <RichText parts={reel.caption} className="rl-caption-text" />
       </div>}
       {reel.audio && <SongRow audio={reel.audio} tone="dark" className="rl-song" />}

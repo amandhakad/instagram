@@ -47,7 +47,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | PRD area | Applet | Not built | Website | Not possible on instagram.com |
 | --- | --- | --- | --- | --- |
 | 1 Onboarding | Signed-in detection, sign-in prompt | | Log in, sign up, forgot password, profile setup, switch accounts | Teen Account creation flow |
-| 2 Home | Top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, video poster with play badge, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Share sheet, ⋯ menu, report, video playback | GIF comments |
+| 2 Home | Share and More sheets, top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, video poster with play badge, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Instagram recipients, report, video playback | GIF comments |
 | 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020) | "Your story" ring | Camera, editor; a reply or like that fails, and highlights' replies | |
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
 | 5 Creation | "+" opens Instagram's Post and Story menu (decision-0010) | | Picker, editor, post details | Reel timeline editor, Live from the web |
@@ -519,3 +519,7 @@ Decision 0060. View website can advance through Reels and stories beyond the ini
 ### Page each list through its own scroller, step 14
 
 Comments and chats now use virtual lists. Load more follows the visible tail. Connections expose search when the page has the field. Both activity URLs show the website's periods. A reply keeps its parent on retry. Phone checks remain open. Check deep paging, the last group, search and reply nesting on a post.
+
+### Keep link sharing on the original tap, step 15
+
+Feed captions expand in place. Reel captions scroll independently. Share and More offer Copy link, Android sharing and website destinations. Save uses the current post and Unfollow asks for confirmation when the follow state is known. Phone checks remain open. Check Android sharing, copy feedback, scroll position on return and website menus. Website actions open the target for manual completion.

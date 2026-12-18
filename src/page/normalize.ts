@@ -329,6 +329,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   return {
     id: idAt(media, "id", "pk_id", "strong_id__", "pk"),
     media: own.slice(0, 20),
+    following: boolAt(objectAt(owner, "friendship_status"), "following") || boolAt(owner, "followed_by_viewer"),
     code,
     url: `${ORIGIN}/${kind === "reel" ? "reel" : "p"}/${code}/`,
     kind,

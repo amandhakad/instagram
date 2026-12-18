@@ -1,3 +1,4 @@
+import { loadViewers } from "../startup";
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouterActions, type PendingInput } from "hacklet/sdk/react";
 import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
@@ -88,7 +89,12 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   eager?: boolean; positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
-  const { known } = useData();
+  const { known, actions } = useData();
+  const [expanded, expand] = useState(false);
+  const menu = (kind: "share" | "more") => {
+    loadViewers();
+    actions.menu.set({ kind, post, context, actionable });
+  };
   const { navigate, viewWebsite } = useRouterActions();
   const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
   const setSlide = (next: number) => {
@@ -133,7 +139,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
           ? <a className="subtitle" href={post.subtitleUrl} {...tap(() => open(post.subtitleUrl!))}>{post.subtitle}</a>
           : <span className="subtitle">{post.subtitle}</span>)}
       </div>
-      <button type="button" className="icon-button" aria-label="More options on Instagram" onClick={website}>
+      <button type="button" className="icon-button" aria-label="More options" onClick={() => menu("more")}>
         <Icon name="more" />
       </button>
     </header>
@@ -166,16 +172,17 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       {post.likes && <span className="count">{post.likes}</span>}
       <button type="button" className="action" aria-label="Comments" {...tap(() => open(comments))}><Icon name="comment" /></button>
       {post.comments && <span className="count">{post.comments}</span>}
-      <button type="button" className="action" aria-label="Share on Instagram" onClick={website}><Icon name="share" /></button>
+      <button type="button" className="action" aria-label="Share" onClick={() => menu("share")}><Icon name="share" /></button>
       {post.shares && <span className="count">{post.shares}</span>}
       <span className="spacer" />
       <button type="button" className={save.shown ? "action saved" : "action"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} disabled={!actionable}
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
     {post.caption.length > 0 && <div className="caption">
-      <RichText parts={post.caption} className={focus ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
-      {post.excerpt && fromFeed && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
-      {post.excerpt && !focus && <span className="muted">more</span>}
+      <RichText parts={post.caption} className={focus || expanded ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
+      {post.excerpt && (expanded || fromFeed) && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
+      {!focus && !expanded && (post.excerpt || post.caption.reduce((n, part) => n + part.text.length, 0) > 55 || post.caption.some(part => part.text.includes("\n"))) &&
+        <button type="button" className="link muted" onClick={() => expand(true)}>more</button>}
     </div>}
     {post.allComments && <button type="button" className="link muted" {...tap(() => open(comments))}>{post.allComments.text}</button>}
     {post.time && <p className="time muted"><time dateTime={post.dateTime ?? undefined}>{post.time}</time></p>}

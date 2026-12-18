@@ -40,6 +40,7 @@ export interface PostView {
   /** The post's song or original audio, structured (`src/page/audio.ts`); absent when it has none. */
   audio?: AudioInfo | null;
   subtitleUrl: string | null;
+  following?: boolean | null;
   suggested: boolean;
   /** Images the website has loaded, in slide order. */
   images: { src: string; alt: string }[];
