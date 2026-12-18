@@ -612,3 +612,7 @@ Decision 0077. The scroll command distinguishes a missing layout, dialog, wrong 
 ### Keep long lists moving without automatic paging loops
 
 Decision 0078. The 150-item windows slide on new results. The page remembers a bounded set of trimmed keys and holds unfinished grid rows during paging. The foreground counts additions only after a new tail. A compensated scroll alone cannot rearm the sentinel. A full Home window no longer claims the website has run out. Compare app.more and app.window across 150 items, stop touching the screen and check the last row and spinner. Verify rapid flings, Back and explicit website ends.
+
+### Use distinct avatar sources
+
+Decision 0079. Post cards can use a second image from the same author in an Instagram response, a matching mounted profile picture or a known profile. The image component skips redundant retries of the same avatar. It keeps the signed URL intact and uses the original referrer policy. Inspect app.media by family, distinct, connected and decoded and compare app.avatar.cancel during recycling. The browser error event gives no HTTP status. Verify that the second source loads and check the first dozen authors.

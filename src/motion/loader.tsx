@@ -81,14 +81,21 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   const [loaded, setLoaded] = useState(false);
   const [instant, setInstant] = useState(false);
   const [retry, setRetry] = useState(false);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    if (missing && alternate && alternate !== props.src) setRetry(true);
+  }, [missing, alternate, props.src]);
   const ref = useRef<HTMLImageElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const start = useRef(0);
   const src = retry && alternate ? alternate : props.src;
-  const policy = avatar && retry ? "strict-origin" : props.referrerPolicy;
+  const policy = props.referrerPolicy;
   const media = (ok: boolean) => {
     if (start.current) metric("media", {
       kind: "image", avatar, ms: elapsed(start.current), ok, retry: Number(retry),
+      ...(avatar ? { distinct: !!alternate && alternate !== props.src, connected: !!ref.current?.isConnected,
+        complete: !!ref.current?.complete, decoded: !!ref.current?.naturalWidth,
+        family: src?.includes(".fbcdn.net/") ? "fb" : "ig" } : {}),
       policy, alternate: src !== props.src, expiry: expiryHint(src), loading: props.loading ?? "eager",
     });
     start.current = 0;
@@ -101,7 +108,8 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   };
   const failed = (event: SyntheticEvent<HTMLImageElement>) => {
     media(false);
-    if (retry || !src?.startsWith("https://")) {
+    if (avatar && !retry && (!alternate || alternate === src)) setMissing(true);
+    if (retry || !src?.startsWith("https://") || (avatar && (!alternate || alternate === src))) {
       if (retryContext) {
         if (!attempt) hacklet.context(retryContext).resync();
         fail(true);
@@ -118,7 +126,10 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
     const ready = Boolean(image && image.complete && image.naturalWidth > 0);
     setInstant(ready);
     if (ready) setLoaded(true);
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      if (avatar && start.current) metric("avatar.cancel", { ms: elapsed(start.current), retry: Number(retry) });
+    };
   }, [src, retry, attempt]);
   if (broken) return <button type="button" className="retry-picture" onClick={event => {
     event.stopPropagation();

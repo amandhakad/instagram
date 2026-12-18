@@ -34,6 +34,7 @@ export interface PostView {
   kind: "post" | "reel";
   user: string;
   avatar: string | null;
+  alternateAvatar?: string;
   verified: boolean;
   /** "Original audio", a place or "Suggested for you" under the username. */
   subtitle: string | null;

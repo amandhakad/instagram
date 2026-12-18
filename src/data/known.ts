@@ -56,7 +56,8 @@ export function createKnown(): Known {
     learnPosts(list) {
       for (const post of list) {
         posts.set(post.code, post);
-        seed({ user: post.user, avatar: post.avatar, verified: post.verified, name: null });
+        const previous = profiles.get(profileKey(post.user))?.avatar;
+        seed({ user: post.user, avatar: previous || post.alternateAvatar || post.avatar, verified: post.verified, name: null });
       }
     },
     learnTiles(list) { for (const item of list) tiles.set(item.code, item); },

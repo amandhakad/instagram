@@ -171,7 +171,7 @@ export function readPost(article: Element): PostView | null {
     url: `${ORIGIN}/${permalink.kind === "reel" ? "reel" : "p"}/${permalink.code}/`,
     kind: permalink.kind,
     user,
-    avatar: avatarOf(article),
+    avatar: imageUrl(article.querySelector<HTMLImageElement>(AVATAR)?.currentSrc) ?? avatarOf(article),
     verified: (() => {
       const mark = article.querySelector('svg[aria-label="Verified"]');
       return mark !== null && (!section || before(mark, section));

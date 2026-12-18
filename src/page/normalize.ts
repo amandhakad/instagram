@@ -327,6 +327,10 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const original = objectAt(objectAt(media, "clips_metadata"), "original_sound_info") ? "Original audio" : null;
   const hidden = boolAt(media, "like_and_view_counts_disabled");
   const comments = numberAt(media, "comment_count");
+  const pictures = [stringAt(owner, "profile_pic_url"), stringAt(owner, "profile_pic_url_hd"),
+    stringAt(objectAt(owner, "hd_profile_pic_url_info"), "url")].map(imageUrl);
+  const avatar = pictures.find(Boolean) ?? null;
+  const alternateAvatar = pictures.find(src => src && src !== avatar);
   const taken = numberAt(media, "taken_at") ?? numberAt(media, "taken_at_timestamp");
   return {
     id: idAt(media, "id", "pk_id", "strong_id__", "pk"),
@@ -336,7 +340,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
     url: `${ORIGIN}/${kind === "reel" ? "reel" : "p"}/${code}/`,
     kind,
     user,
-    avatar: imageUrl(stringAt(owner, "profile_pic_url")),
+    avatar, ...(alternateAvatar ? { alternateAvatar } : {}),
     verified: boolAt(owner, "is_verified"),
     subtitle: location ? text(stringAt(location, "name"), 80) || null : audio ?? original,
     audio: audioOf(media),

@@ -146,7 +146,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
       <button type="button" className="avatar-button" aria-label={`Profile of ${post.user}`} {...tap(() => open(profileUrl(post.user)))}>
-        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} alternate={known.profile(post.user)?.avatar} size={30} name={post.user} />
+        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} alternate={post.alternateAvatar ?? known.profile(post.user)?.avatar} size={30} name={post.user} />
       </button>
       <div className="post-who">
         <a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>

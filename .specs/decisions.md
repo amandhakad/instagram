@@ -391,3 +391,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0078: Require fresh scroll input after trimming
 
 2026-12-18, native parity follow-up. The list already slides at 150. Compensating scroll changes can keep a sentinel visible indefinitely. Require fresh interaction after a trim, preserve incomplete grid rows until the next delivery and avoid recycling retired keys as new results.
+
+## decision-0079: Retry a different profile picture
+
+2026-12-18, native parity follow-up. The failing URLs had future expiry hints and changing policy rarely helped. The known-profile fallback was frequently the same URL supplied by the post. Use a distinct owner picture or another variant delivered by Instagram. Keep all URLs in memory and log only structural failure clues.

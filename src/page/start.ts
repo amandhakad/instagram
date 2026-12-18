@@ -616,7 +616,19 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const existing = lists.get(idOf(name, key));
         if (existing?.rows.length && tapped.has(idOf(name, key)) && !existing.complete) {
           const articles = [...main.querySelectorAll("article")];
-          const kept = new Set(existing.rows.map(row => row.key));
+          // Feed answers and mounted profile images may carry different signed variants.
+          const byCode = new Map(existing.rows.map(row => [row.key, row.value as import("../model.ts").PostView]));
+          const variants: Row[] = [];
+          for (const article of articles) {
+            const post = byCode.get(postKey(article));
+            if (!post || post.alternateAvatar) continue;
+            const image = article.querySelector<HTMLImageElement>(AVATAR);
+            if (image?.alt.toLowerCase() !== post.user.toLowerCase() + "'s profile picture") continue;
+            const src = imageUrl(image.currentSrc || image.src);
+            if (src && src !== post.avatar) variants.push({ key: post.code, value: { ...post, alternateAvatar: src } });
+          }
+          if (variants.length) merge(name, key, variants, { way: "append", max: POSTS_MAX, dom: true });
+          const kept = new Set(byCode.keys());
           let at = articles.length - 1;
           while (at >= 0 && !kept.has(postKey(articles[at]))) at--;
           if (at >= 0 && at + 1 < articles.length) {
