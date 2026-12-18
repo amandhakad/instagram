@@ -14,7 +14,14 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   const { actions } = useData();
   const writing = useStore(actions.running).has(context);
   const sentinel = useRef<HTMLDivElement>(null);
-  const lastScroll = useRef<number | null>(null);
+  const progressed = useRef(true);
+  useEffect(() => {
+    const root = sentinel.current?.closest(".screen, .music-body");
+    const allow = () => { progressed.current = true; };
+    const events = ["pointerdown", "wheel", "keydown"];
+    for (const event of events) root?.addEventListener(event, allow, { passive: true });
+    return () => { for (const event of events) root?.removeEventListener(event, allow); };
+  }, []);
   const [stuck, setStuck] = useState<string | null>(null);
   const blocked = after !== null && after === stuck && !complete;
   const current = useRef({ front, after, complete, keys });
@@ -25,6 +32,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   // page queue after the scroll, and count new keys even at the window limit.
   const ask = useCallback(() => {
     if (!after || running.current || actions.running.getSnapshot().has(context)) return;
+    progressed.current = false;
     setStuck(null);
     setLoading(true);
     const before = new Set(current.current.keys);
@@ -37,7 +45,8 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     function finish(retire: boolean, expired = false) {
       if (running.current !== job) return;
       const now = current.current;
-      const added = now.keys.filter(key => !before.has(key)).length;
+      const tail = now.keys.at(-1);
+      const added = tail && !before.has(tail) ? now.keys.filter(key => !before.has(key)).length : 0;
       const outcome = retire || !now.front || !now.after ? "retired"
         : added ? "ready" : now.complete ? "end" : expired ? failure : null;
       if (!outcome) return;
@@ -84,8 +93,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     let asked = false;
     const go = () => {
       if (asked || !near || actions.running.getSnapshot().has(context)) return;
-      if (scrollable && (scroller.scrollTop <= 0 || lastScroll.current === scroller.scrollTop)) return;
-      lastScroll.current = scroller.scrollTop;
+      if (scrollable && (scroller.scrollTop <= 0 || !progressed.current)) return;
       asked = true;
       ask();
     };
@@ -97,16 +105,18 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     observer.observe(element);
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
+    target.addEventListener("pointerup", go, { passive: true });
     return () => {
       observer.disconnect();
       target.removeEventListener("scroll", go);
+      target.removeEventListener("pointerup", go);
     };
   }, [actions, writing, after, blocked, complete, front, ask, loading, context, grid]);
 
   const noun = list === "threads" ? "chats" : list ?? "posts";
   return <div ref={sentinel} className="more" aria-live="polite">
     {loading && <span className="spinner" role="status" aria-label={"Loading more " + noun} />}
-    {complete && <p className="muted">No more {noun} right now.</p>}
+    {complete && <p className="muted">Instagram returned no more {noun}.</p>}
     {blocked && !loading && <>
       <InlineError>{list ? "No more " + noun + " loaded." : "Couldn't load more posts."}</InlineError>
       <button type="button" className="secondary" disabled={writing || !after} onClick={ask}>Try again</button>

@@ -21,6 +21,7 @@ export interface ListState {
   texts?: Map<string, { value: unknown; text: string; bytes: number }>;
   /** The keys and `complete` last published. */
   shape?: string;
+  retired?: Set<string>;
 }
 
 /** Where a page of `fresh` rows goes in a list that holds `have`. */

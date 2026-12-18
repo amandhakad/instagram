@@ -608,3 +608,7 @@ Decision 0076. Like and Save have separate entries in the context queue. Another
 ### Recover a stalled Reels source
 
 Decision 0077. The scroll command distinguishes a missing layout, dialog, wrong source and physical bottom. It guards a short selector for the scroller. Only a missing layout gets two delayed measurements. Check again opens the tab root once in place of reloading a specific clip. The existing sliding delivery keeps new codes. Check app.reels.page and app.more through 80 reels and one manual retry. The previous error did not identify the rejected command or guarantee the site has more clips.
+
+### Keep long lists moving without automatic paging loops
+
+Decision 0078. The 150-item windows slide on new results. The page remembers a bounded set of trimmed keys and holds unfinished grid rows during paging. The foreground counts additions only after a new tail. A compensated scroll alone cannot rearm the sentinel. A full Home window no longer claims the website has run out. Compare app.more and app.window across 150 items, stop touching the screen and check the last row and spinner. Verify rapid flings, Back and explicit website ends.

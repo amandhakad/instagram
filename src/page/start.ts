@@ -104,20 +104,30 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (!options.dom) tapped.add(id);
     const state = stateOf(id);
     const way = options.way ?? wayOf(state.rows, rows, options.cursor);
+    const sliding = name === FEEDS.home || name === FEEDS.grid;
+    if (sliding && way !== "append") state.retired = undefined;
+    if (sliding && state.retired) rows = rows.filter(row => !state.retired!.has(row.key));
     const previous = state.rows.at(-1)?.key;
     state.rows = joined(state.rows, rows, way);
+    if (sliding && way === "append" && rows.length && state.rows.at(-1)?.key !== previous) state.complete = false;
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
     const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid || name === FEEDS.comments || name === FEEDS.people || name === FEEDS.threads);
     // Retain compact targeting keys even when carousel URLs fill the wire budget.
     const order = name === FEEDS.home ? state.rows.slice(-POSTS_MAX).map(row => row.key) : [];
-    const count = state.rows.length;
+    const beforeTrim = state.rows;
+    const count = beforeTrim.length;
     if (!settle(state, options.max, BYTES_MAX, tail)) return;
     // Drop whole grid rows to keep the columns of the remaining tiles stable.
     const partial = (count - state.rows.length) % 3;
     if (tail && name === FEEDS.grid && partial && state.rows.length > 3) {
       state.rows.splice(0, 3 - partial);
       settle(state, options.max, BYTES_MAX, true);
+    }
+    if (sliding && tail && count > state.rows.length) {
+      const retired = state.retired ??= new Set();
+      for (const row of beforeTrim.slice(0, count - state.rows.length)) retired.add(row.key);
+      while (retired.size > 450) retired.delete(retired.values().next().value!);
     }
     if (name === FEEDS.home) {
       const first = state.rows[0];
@@ -128,7 +138,11 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       }
       setFeedOrder(order);
     }
-    handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
+    // Hold one or two unfinished cells in the page window. Publish the
+    // complete last row as soon as it fills or Instagram reports the end.
+    const spare = name === FEEDS.grid && tail && state.retired && !state.complete ? state.rows.length % 3 : 0;
+    handle(name, key).publish(spare ? state.rows.slice(0, -spare) : state.rows,
+      state.complete === undefined ? {} : { complete: state.complete });
   };
   const cursorIn = (params?: URLSearchParams) => Boolean(params && CURSORS.some(name => params.get(name)));
   const set = (name: string, key: string | undefined, value: unknown) => {
@@ -162,7 +176,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       const at = tail ? rows.findIndex(row => row.key === tail) : -1;
       const extendsTail = at >= 0 && rows.slice(at + 1).some(row => !kept?.some(old => old.key === row.key));
       merge(name, key, rows, { cursor: cursor || extendsTail, complete, max: POSTS_MAX });
-    } else if (complete && !items.length && lists.get(idOf(name, key))?.rows.length) {
+    } else if (complete && cursor && !items.length && lists.get(idOf(name, key))?.rows.length) {
       merge(name, key, [], { way: "append", complete, max: POSTS_MAX });
     }
     return rows.length;

@@ -111,7 +111,7 @@ export function HomeScreen() {
       <WindowStart key={scope} keys={stable.keys} sizes={sizes} context={context} />
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={POST_HEIGHT} renderItem={render} />
     </div>
-    <LoadMore key={scope} context={context} keys={stable.keys} after={here && fresh ? stable.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
+    <LoadMore key={scope} context={context} keys={stable.keys} after={here && fresh ? stable.keys.at(-1) ?? null : null} complete={feed.complete && !feed.truncated && feed.keys.length > 0 && stable.keys.length < POSTS_MAX} />
   </ScreenState>;
 
   const create = () => {
