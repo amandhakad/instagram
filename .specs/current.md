@@ -219,7 +219,7 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `create.post` | Verify the account, menu and single JPEG input. Select Post and bind the input to this document and file. |
 | `create.attach`, `create.editor` | Consume the choice once. Check for the editor separately and reveal the same website document on possible delivery. |
 | `media.target` | Check for the Home article and its Like control before requesting a write. |
-| `home.position` | In debug mode compare the offset and bottom with the last Home scroll target. |
+| `home.position` | Compare the offset and bottom with the last Home scroll target. Report whether another correction is needed even with logging off. |
 | `story.heart` | Report the item, viewer and control checks, reply availability and whether the supplied account matches. Return no identifiers. |
 | `comment` | `{ code, text, parent?, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
@@ -266,7 +266,7 @@ The page module publishes a list only when a row, its order or `complete` change
 
 ## Screens
 
-A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, seven viewports ahead on Home, 4000 pixels on Explore and three viewports on other lists. They ask after a scroll or when the list is too short to scroll. A scrollable Home waits for interaction before requesting another page. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, seven viewports ahead on Home, 4000 pixels on Explore and three viewports on other lists. They ask after a scroll or when the list is too short to scroll. Home also checks the sentinel after a new last post arrives, even if the scroll offset stays fixed. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
 
 ### Stories
 
@@ -416,7 +416,7 @@ Step 6. An account change replaces the old screens with Home, so Back cannot reo
 | Control | Evidence and feedback |
 | --- | --- |
 | Like, Save and Follow in feeds, Reels, lists and profiles | Share the optimistic state for the same account and target. Check the live control after alignment. Show Requested on an outgoing request. Confirm Unfollow in a sheet. |
-| Comment and story hearts | Use the same journal. A comment heart waits up to two seconds for a response or a changed heart on the same row. Check the result again after 400 ms on an observed action. A refusal offers Retry in the sheet. An uncertain tap offers Check. A story heart holds the viewer during the tap and explains failure. |
+| Comment and story hearts | Use the same journal. A comment heart waits up to two seconds for a response or a changed heart on the same row. Check the result again after 400 ms on an observed action. A refusal offers Retry in the sheet. An uncertain tap offers Check. A story heart holds the viewer during the tap. Confirm a matched response or a changed heart that still matches after 400 ms. An uncertain heart opens review. |
 | Comment, message and story reply | Keep typed drafts for comments and Direct. Show a local row during submission. Match a posted comment to a new row by the current author and text. Keep the list in place. |
 
 Inline Home Like and Save have a 3.5 second budget to start. A media viewer missing its Home article can wait up to 12 seconds for the individual post before dispatch. Quick toggles, prepared Reel controls and story controls wait at most 1.2 seconds for readiness after targeting. Other writes can wait up to 15 seconds. Allow time for confirmation after a click. A refusal offers recovery. A possible write stays pending review. Needs checking opens the matching website entry. Done reads the current like, save or follow control when proven. I checked applies that observation and clears the review. A dispatching or unread receipt still blocks another write.
@@ -717,6 +717,17 @@ Run 9 measured `04f7c99` on the phone. The changes below are local and have no n
 - **Accessibility and lists.** Decisions 0129 and 0130 name fields directly, add text alternatives to the Reel header and ask about discarding the draft in an applet sheet. Keep distinct usernames and suppress follow controls for conflicting IDs. A next cursor takes priority over the small-list flag. Compare `app.people.rows` with the visible rows. Run 9 showed 20 Following rows against 21 in the header.
 
 Typecheck, 73 existing tests, applet check, build and whitespace checks passed after each implementation group. The five-context warning remains. Synthetic checks covered Home offsets and growth, stale Reel players, missing articles, uncertain dispatch, story controls, a single photo handoff and a two-page connections list. These checks cannot establish live write delivery, Android names, return behavior or performance.
+
+### Native parity after phone run 10
+
+🦚 Peacock · Problem ID `instagram-native-parity` · Problem: "Build the Moksha Instagram applet to match the official Instagram app in speed, ease and intuitiveness"
+
+Run 10 measured `d5110bc`. Home reached 151 posts with two manual retries. A separate stall after six posts cleared only after scrolling up and back. Instagram showed Unlike after one Story tap, but the applet timed out without a visible notice. The outcome remains unknown. Do not repeat the tap.
+
+- **Home paging.** Decisions 0132 and 0133 retain the first four attempts. If the covered page moved up or the bottom moved beyond the viewport, recheck every two seconds and correct the scroll up to four more times within the original 20 seconds. A new last post lets the foreground observer ask again while the sentinel remains in range. An unchanged tail ends at Try again.
+- **Story likes.** Decision 0134 gives a matching response priority. Otherwise check the unique heart again on the same story, account and document. The `loaded` field records a full visit during preparation. It does not confirm a like. Keep Needs checking and Check inside the viewer after the short notice expires.
+
+Local checks passed, including 73 existing tests. Synthetic checks covered both measured offsets, a fixed scroll position, the retry limit, late delivery, heart changes and reversals, lost replies and review access. No device run followed these fixes. Live paging, Story confirmation and timing remain unverified.
 
 #### Phone verification still required
 
