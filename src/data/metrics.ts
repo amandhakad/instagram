@@ -72,7 +72,7 @@ export function tab(to: TabId, how: "back" | "push" | "replace" | "select", arri
     requestAnimationFrame(() => {
       const front = document.querySelector(".nv-stack > .stage:not([inert])");
       metric("tab", { to, how, ms: elapsed(start), kept: !!visit && (previous === visit || !!visit.kept),
-        mounted: !!front && mounted.has(front), interrupted: !arrived() });
+        mounted: !!front && mounted.has(front), top: front?.querySelector(".screen")?.scrollTop, interrupted: !arrived() });
     });
   };
   requestAnimationFrame(check);
@@ -110,6 +110,14 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
     if (visit) {
       visit.start = Date.now();
       metric("resume.screen", { screen: visit.screen, kept: visit.data !== undefined });
+      const started = performance.now();
+      const entry = visit;
+      requestAnimationFrame(() => {
+        if (visit !== entry) return;
+        const screen = document.querySelector(".stage:not([inert])");
+        metric("resume.frame", { screen: entry.screen, ms: elapsed(started), hidden: document.hidden,
+          mounted: !!screen, posts: screen?.querySelectorAll("[data-post]").length, top: screen?.querySelector(".screen")?.scrollTop });
+      });
     }
   });
   const off = routes.subscribe(observe);

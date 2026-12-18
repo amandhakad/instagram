@@ -439,3 +439,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0090: Resolve comment hearts against the published comment
 
 2026-12-18, native parity follow-up. A server comment may have no numeric link in its rendered row. Match a missing link only when the same author, creation time and full comment uniquely agree in the current post and document. Refuse conflicting identifiers and duplicate rows. Preserve decision 0074 for confirmation. Keep failure feedback inside the open dialog.
+
+## decision-0091: Keep the active Home position separate from launch restoration
+
+2026-12-18, native parity follow-up. The developer reported a mounted Home returning at the top with the mode row still hidden. Keep the offset in the mounted screen per feed variant and restore it before painting. Preserve usable lists during a context reset until content or a confirmed empty result arrives. Respect the existing account reset and keep website content off disk. Measure the first applet frame after resume separately from site data.

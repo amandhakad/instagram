@@ -1,9 +1,9 @@
 import { afterHome } from "../startup";
 import { watched } from "../data/watched.ts";
 import { REPLACE_MS } from "../data/refresh.ts";
-import { measuring, visible } from "../data/metrics.ts";
+import { measuring, metric, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreenActive, useStore, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS, POSTS_MAX } from "../shared/feeds";
@@ -58,17 +58,34 @@ export function HomeScreen() {
   const bar = useRef<HTMLElement>(null);
   const scroller = useCallback(() => bar.current?.closest<HTMLElement>(".screen") ?? null, []);
   const modes = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const place = useRef({ variant, top: 0, covered: false });
+  useLayoutEffect(() => {
+    if (place.current.variant !== variant) place.current = { variant, top: 0, covered: false };
+    const saved = place.current;
+    if (!active) { saved.covered = true; return; }
     const screen = scroller();
     const row = modes.current;
-    if (!screen || !row || !active) return;
+    if (!screen || !row) return;
+    // The stack can skip layout while covered. Ignore those scroll events.
+    // A tab return does not run ScrollMemory's mount callback again.
+    if (saved.covered) {
+      saved.covered = false;
+      const before = screen.scrollTop;
+      if (saved.top && before !== saved.top) screen.scrollTop = saved.top;
+      metric("home.return", { before, target: saved.top, top: screen.scrollTop });
+      row.classList.remove("away");
+    }
     let last = screen.scrollTop;
+    if (last <= 120) row.classList.remove("away");
     const scroll = () => {
+      if (document.hidden || screen.closest("[inert]")) return;
       const top = screen.scrollTop;
+      saved.top = top;
       if (top > 0 && Math.abs(top - last) < 8) return;
       row.classList.toggle("away", top > 120 && top > last);
       last = top;
     };
+    saved.top = last;
     screen.addEventListener("scroll", scroll, { passive: true });
     return () => screen.removeEventListener("scroll", scroll);
   }, [active, scroller, page.signedIn, page.status, variant]);

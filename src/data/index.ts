@@ -58,15 +58,19 @@ export interface HeldStore<R = unknown, V = unknown> extends FeedStore<R, V> {
 }
 
 /** `store` counting its outside subscribers; the data layer's own subscription goes to `store`. */
-export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
+export function held<R, V>(store: FeedStore<R, V>, keepList = false): HeldStore<R, V> {
   let holders = 0;
   let last: FeedSnapshot<R, V> | undefined;
   let stale: FeedSnapshot<R, V> | undefined;
   const read = () => {
     const next = store.getSnapshot();
-    if (last && (next.status === "loading" || next.status === "stale") &&
-        !next.items.length && next.value === null && !next.window?.keys.length) {
-      return stale ??= { ...last, status: "stale" };
+    const recovering = next.status === "loading" || next.status === "stale" ||
+      (keepList && (next.status === "error" || !next.complete));
+    if (last && recovering && !next.items.length && next.value === null && !next.window?.keys.length) {
+      // A reset can deliver an empty partial list before the first new rows.
+      // Preserve any refresh error alongside the last usable picture.
+      if (!stale || stale.error !== next.error) stale = { ...last, status: "stale", error: next.error };
+      return stale;
     }
     if (next !== last) {
       last = next.items.length || next.value !== null || next.window?.keys.length ? next : undefined;
@@ -246,7 +250,9 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid && key !== "explore" }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, {
+          key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid && key !== "explore",
+        }), name === FEEDS.home || name === FEEDS.grid);
         learn(id, name, store);
       }
       stores.set(id, store);
