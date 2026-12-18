@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
 
-/** A scrollable list needs fresh scroll progress before the next automatic request. */
+/** On Home a new tail can also rearm the observer without another swipe. */
 export function LoadMore({ context, keys, list, grid = false, after, complete = false, onRequest }: {
   onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
@@ -58,6 +58,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       running.current = null;
       report?.(outcome, now.keys.length, added);
       if (!retire) {
+        if (home && outcome === "ready") progressed.current = true;
         if (expired && outcome === failure) setStuck(after);
         setLoading(false);
       }
@@ -102,6 +103,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   useEffect(() => {
     running.current?.check();
     if (front && stuck && after && after !== stuck && !grid && !list) {
+      progressed.current = true;
       metric("home.recovered", { total: keys.length });
     }
     if (!front || after !== stuck) setStuck(null);
