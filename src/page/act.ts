@@ -63,7 +63,13 @@ export function articlesOf(doc: Document, code: string): Element[] {
   const proven = articles.filter(article => permalinkOf(article)?.code === code);
   if (proven.length) return proven;
   const main = [...doc.querySelectorAll("main article")];
-  return postRef(pathOf(doc))?.code === code && main.length === 1 ? main : [];
+  if (postRef(pathOf(doc))?.code !== code || main.length !== 1) return [];
+  // During a same-document navigation the previous article can outlive its URL.
+  for (const link of main[0].querySelectorAll("a[href]")) {
+    const ref = postRef(link.getAttribute("href"));
+    if (ref && ref.code !== code) return [];
+  }
+  return main;
 }
 
 /** The innermost buttons of `scope` around an icon labelled `label`. */
@@ -154,7 +160,21 @@ export function rememberAuthor(code: string, user: string, id?: string | null) {
   if (playerAuthors.size > 120) playerAuthors.delete(playerAuthors.keys().next().value!);
 }
 
-export function playerDistance(from: string | undefined, to: string) {
+export function playerDistance(doc: Document, to: string, swipe: number) {
+  const middle = doc.documentElement.clientHeight / 2;
+  let from: string | undefined;
+  for (const video of doc.querySelectorAll("video")) {
+    const rect = video.getBoundingClientRect();
+    if (rect.top >= middle || rect.bottom <= middle) continue;
+    const parent = video.closest("[data-media-id], [data-shortcode]");
+    const id = parent?.getAttribute("data-media-id")?.split("_")[0];
+    from = playerFiles.get(video.currentSrc || video.src) ?? playerPosters.get(video.poster)
+      ?? parent?.getAttribute("data-shortcode") ?? (id ? playerIds.get(id) : undefined);
+    break;
+  }
+  // A stale route must not turn the second and third swipes into jumps of two and three.
+  if (!from && swipe) return swipe;
+  from ??= postRef(pathOf(doc))?.code;
   const order = [...playerAuthors.keys()];
   const a = from ? order.indexOf(from) : -1;
   const b = order.indexOf(to);
@@ -296,6 +316,10 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
     groups = reelGroups(doc, args.reel, action);
     if (!groups.length) groups = [...doc.querySelectorAll("article")].filter(article => !article.querySelector("video") && permalinkOf(article)?.code === args.reel);
     if (groups.length !== 1) return { report: report({ ...base, status: groups.length ? "ambiguous" : "not-found", proven: groups.length }), control: null };
+  }
+  if (!groups && action !== "follow" && postRef(path)?.code === target && !doc.querySelector("article")) {
+    // Individual reel pages can have a standalone action rail instead of an article.
+    groups = reelGroups(doc, target, action);
   }
   if (action === "follow") {
     const found = groups ? reelFollows(groups[0], target) : followControls(doc, target);

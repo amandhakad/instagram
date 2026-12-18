@@ -532,7 +532,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 
 2026-12-18, native parity phone follow-up. Navigation to the editor can reject a pending command instead of returning a deadline result. Extend decision 0106 to inspect the destination in both cases. Lock the draft after completed attachment steps even if the result reports a failure. Never run the attachment again to resolve a missing reply.
 
-## decision-114: Align mounted viewers by media identity
+## decision-0114: Align mounted viewers by media identity
 
 2026-12-18, implementation choice after phone run 8. Extend decisions 0105 and 0112. The hidden tab can lag behind a swipe or run ahead while paging. Use a bounded scroll to the selected code, even for an already liked player. A route and the feed order can guide movement. Only the matching player may supply the final control. Keep refusals visible over the viewer and never retry an uncertain click.
 
@@ -567,3 +567,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0122: Keep each connections list separate
 
 2026-12-18, implementation choice after phone run 8. The first response can otherwise append to the previous tab’s DOM rows. Replace those rows and keep later pages of the same list. Prefer the requested connection, omit suggestions and deduplicate by username and account id. Never truncate a list to a possibly stale profile count.
+
+## decision-0123: Check the mounted player before using the URL
+
+2026-12-18, implementation choice after phone run 8. Follow up on decision 0114. A stale tab URL can exaggerate a later swipe. Prefer the centered video for scroll distance and use the gesture for an unrecognized player. On individual pages, reject articles that name another item. Keep a player-only permalink actionable if the player proves the requested code.

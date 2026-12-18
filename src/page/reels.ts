@@ -11,7 +11,7 @@
  * media in it matches), the captions file (`video_subtitles_uri`) and the audio page's reel count.
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { ORIGIN, postRef, validCode, videoUrl } from "../model.ts";
+import { ORIGIN, validCode, videoUrl } from "../model.ts";
 import { locate, playerDistance, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { commentSource, joined, settle, type ListState } from "./lists.ts";
@@ -312,8 +312,8 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
     const control = report.status === "satisfied" ? locate(doc, { ...args, on: !report.on }).control : wanted;
     const tab = isReelsTabPath(doc.location.pathname);
     if (!control && report.status === "not-found" && tab && validCode(args.reel)) {
-      const distance = playerDistance(postRef(doc.location.pathname)?.code, args.reel);
-      const advance = distance || (args.advance === 1 || args.advance === -1 ? args.advance : 0);
+      const swipe = args.advance === 1 || args.advance === -1 ? args.advance : 0;
+      const advance = playerDistance(doc, args.reel, swipe);
       if (advance && args.move !== false) return scrollPlayer(doc, advance);
     }
     if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length,
