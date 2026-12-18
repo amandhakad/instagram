@@ -146,12 +146,15 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
       <button type="button" className="avatar-button" aria-label={`Profile of ${post.user}`} {...tap(() => open(profileUrl(post.user)))}>
-        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} alternate={known.profile(post.user)?.avatar} size={32} name={post.user} />
+        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} alternate={known.profile(post.user)?.avatar} size={30} name={post.user} />
       </button>
       <div className="post-who">
         <a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>
           {post.user}{post.verified && <Verified />}
         </a>
+        {post.sponsored ? <span className="subtitle">Sponsored</span>
+          : post.suggested && post.subtitle !== "Suggested for you" && <span className="subtitle">Suggested for you</span>}
+        {post.repostedBy && <span className="subtitle">Reposted by {post.repostedBy}</span>}
         {post.subtitle && (post.subtitleUrl
           ? <a className="subtitle" href={post.subtitleUrl} {...tap(() => open(post.subtitleUrl!))}>{post.subtitle}</a>
           : <span className="subtitle">{post.subtitle}</span>)}

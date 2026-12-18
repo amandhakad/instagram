@@ -42,6 +42,8 @@ export interface PostView {
   subtitleUrl: string | null;
   following?: boolean | null;
   suggested: boolean;
+  sponsored?: boolean;
+  repostedBy?: string;
   /** Images the website has loaded, in slide order. */
   images: { src: string; alt: string }[];
   /** The number of slides of a carousel, 1 otherwise. */

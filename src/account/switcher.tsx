@@ -60,6 +60,7 @@ export function AccountSwitcher() {
       const url = profileUrl(account);
       if (primary.state.url?.toLowerCase() !== url) await primary.navigate(url);
       if (!current()) return;
+      if (!hacklet.limits.userActions) return reveal();
       const opened = await primary.command("accounts.open", { account }, { deadlineMs: 7000, onNavigate: "retry" });
       if (!current()) return;
       const result = await primary.command<List>("accounts.read", { account }, { deadlineMs: 2000 });
@@ -100,9 +101,9 @@ export function AccountSwitcher() {
       <span className="row-text">{name}</span>
       {name === owner ? <span aria-label="Active account">✓</span> : busy === name ? "…" : <Icon name="external" />}
     </button>)}
-    <button type="button" className="row" disabled={!!busy || !owner} onClick={() => void start(undefined, true)}>Check for other accounts</button>
+    {hacklet.limits.userActions && <button type="button" className="row" disabled={!!busy || !owner} onClick={() => void start(undefined, true)}>Check for other accounts</button>}
     <button type="button" className="row" disabled={!!busy || !owner} onClick={() => void start()}>
-      <Icon name="plus" /> Add Instagram account <Icon name="external" />
+      <Icon name="plus" /> {hacklet.limits.userActions ? "Add Instagram account" : "Switch accounts in website"} <Icon name="external" />
     </button>
     <p role="status" className="muted padded">{message || "Sign in or finish switching on Instagram."}</p>
   </BottomSheet>;

@@ -209,7 +209,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     <div className="cm-list" ref={list}>
       {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed"}
         onRetry={() => setAttempt(value => value + 1)}
-        loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>}
+        loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span className="sk" /><span className="sk" /></div>)}</div>}
         empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
         {caption && <CommentRow comment={caption} now={now} onReply={reply} onLike={like} onProfile={onProfile} />}
         <VirtualList id={"comments:" + code} estimateHeight={88} keys={comments.keys.filter(key => key !== caption?.id)} renderItem={key => {

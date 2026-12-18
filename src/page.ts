@@ -72,6 +72,7 @@ export default definePageModule({
     [FEEDS.grid]: feed({ keyed: true }),
     [FEEDS.people]: feed({ keyed: true }),
     [FEEDS.search]: feed({ shape: "value", keyed: true }),
+    "search.recent": feed({ shape: "value", keyed: true }),
     [FEEDS.activity]: feed(),
     requests: feed(),
     "ready.requests": value(onInstagram(doc => [...doc.querySelectorAll("h1, h2")].some(h => h.textContent?.trim() === "Message requests")), { root: "h1, h2" }),

@@ -57,6 +57,21 @@ export function HomeScreen() {
   // post Instagram dropped keeps drawing from the copy shown, so nothing jumps or blinks.
   const bar = useRef<HTMLElement>(null);
   const scroller = useCallback(() => bar.current?.closest<HTMLElement>(".screen") ?? null, []);
+  const modes = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const screen = scroller();
+    const row = modes.current;
+    if (!screen || !row || !active) return;
+    let last = screen.scrollTop;
+    const scroll = () => {
+      const top = screen.scrollTop;
+      if (top > 0 && Math.abs(top - last) < 8) return;
+      row.classList.toggle("away", top > 120 && top > last);
+      last = top;
+    };
+    screen.addEventListener("scroll", scroll, { passive: true });
+    return () => screen.removeEventListener("scroll", scroll);
+  }, [active, scroller, page.signedIn, page.status, variant]);
   const scope = variant || "foryou";
   const previous = useRef({ scope, at: feed.updatedAt, covered: false });
   if (!active) previous.current.covered = true;
@@ -116,9 +131,9 @@ export function HomeScreen() {
       {!signedOut && stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
     </header>
     {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : !variant && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
-    {!signedOut && <ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
+    {!signedOut && <div ref={modes} className="feed-modes"><ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
       ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
-    }))} />}
+    }))} /></div>}
     {body}
   </PageScroller>;
 }
@@ -140,7 +155,8 @@ function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
 function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
   const openStory = useOpenStory();
   useStore(watched);
-  const me = useStore(useData().session).value;
+  const { known, session } = useData();
+  const me = useStore(session).value;
   const { navigate } = useRouterActions();
   const arranged = useMemo(() => {
     const own = stories.find(story => story.own || me && reelKey(story.user) === reelKey(me.user));
@@ -154,7 +170,7 @@ function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
     </button>}
     {arranged.map(story => <button type="button" key={story.user} className="story" aria-label={story.label}
       data-viewer-source={`story:${reelKey(story.user)}`} {...tap(() => openStory({ user: story.user }, order))}>
-      <Avatar src={story.avatar} size={TRAY_AVATAR} ring seen={story.seen || watched.has(reelKey(story.user))} name={story.user} />
+      <Avatar src={story.avatar ?? known.profile(story.user)?.avatar ?? null} size={TRAY_AVATAR} ring seen={story.seen || watched.has(reelKey(story.user))} name={story.user} />
       <span className="story-name">{story.own ? "Your story" : story.user}</span>
     </button>)}
   </nav>;

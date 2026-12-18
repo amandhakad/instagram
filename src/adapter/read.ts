@@ -158,7 +158,9 @@ export function readPost(article: Element): PostView | null {
   const video = article.querySelector("video") !== null;
   const dots = article.querySelectorAll('button[aria-label^="Go to slide"]').length;
   const subtitleLink = article.querySelector('a[href^="/reels/audio/"], a[href^="/explore/locations/"]');
-  const header = [...article.querySelectorAll("span")].find(span => clean(span.textContent, 40) === "Suggested for you");
+  const labels = [...article.querySelectorAll("span")].filter(span => !section || before(span, section))
+    .map(span => clean(span.textContent, 60));
+  const reposter = labels.map(label => /^Reposted by @?([a-z0-9._]{1,30})$/i.exec(label)?.[1]).find(Boolean);
   const caption = captionOf(article, section);
   const after = (element: Element) => !section || before(section, element);
   const more = [...article.querySelectorAll("[role=button]")].some(button => after(button) && /^(… ?)?more$/i.test(clean(button.textContent, 10)));
@@ -174,10 +176,12 @@ export function readPost(article: Element): PostView | null {
       const mark = article.querySelector('svg[aria-label="Verified"]');
       return mark !== null && (!section || before(mark, section));
     })(),
-    subtitle: subtitleLink ? clean(subtitleLink.textContent, 80) || null : header ? "Suggested for you" : null,
+    subtitle: subtitleLink ? clean(subtitleLink.textContent, 80) || null : null,
     subtitleUrl: safeLink(subtitleLink?.getAttribute("href")),
     audio: audioOfLink(subtitleLink?.textContent, subtitleLink?.getAttribute("href")),
-    suggested: header !== undefined,
+    suggested: labels.includes("Suggested for you"),
+    sponsored: labels.includes("Sponsored"),
+    ...(reposter ? { repostedBy: reposter } : {}),
     images: video ? [] : unique.slice(0, 20),
     slides: Math.max(1, dots),
     video,
@@ -341,7 +345,7 @@ export function gridKey(link: Element): string {
 
 export function readGridItem(link: Element): GridItem | null {
   const ref = postRef(link.getAttribute("href"));
-  if (!ref) return null;
+  if (!ref || [...link.querySelectorAll("span")].some(span => clean(span.textContent, 30) === "Sponsored")) return null;
   const img = link.querySelector("img");
   const label = (name: string) => link.querySelector(`svg[aria-label="${name}"]`) !== null;
   const video = ref.kind === "reel" || label("Clip") || label("Reel") || label("Video");
@@ -586,6 +590,9 @@ export function accountOf(doc: Document): { user: string; avatar: string | null 
       }
     }
   }
+  // Adding another account opens a login dialog over the signed-in profile.
+  // Its form alone does not prove that the current account has signed out.
+  if (doc.querySelector('[role="dialog"] svg[aria-label="Instagram"]')) return null;
   const signIn = doc.querySelector('input[name="username"], input[name="email"]') && doc.querySelector('input[type="password"]');
   if (signIn || (!nav && doc.querySelector('a[href^="/accounts/login"]') && !doc.querySelector('a[href="/direct/new/"]'))) return false;
   if (!nav && doc.location?.pathname.startsWith("/direct/")) {

@@ -101,7 +101,7 @@ export function ProfileScreen() {
           ? <Grid id={"preview:" + user} keys={copy.tiles.map(tile => tile.code)} items={copy.tiles} />
           : content}
       </> : seed && <header className="profile">
-        <div className="profile-top"><Avatar src={seed.avatar} size={86} name={seed.user} /></div>
+        <div className="profile-top"><Avatar src={seed.avatar} size={84} name={seed.user} /></div>
         {seed.name && <p className="profile-name">{seed.name}</p>}
       </header>}
     </ScreenState>
@@ -118,7 +118,8 @@ function Header({ profile, context, actionable }: { profile: ProfileHeader; cont
   const open = useOpenUrl();
   const base = profileUrl(profile.user);
   const hacklet = useHacklet();
-  const { actions } = useData();
+  const { actions, known } = useData();
+  const alt = known.profile(profile.user)?.avatar;
   const front = useScreenActive();
   const editing = useRef(false);
   useEffect(() => {
@@ -129,7 +130,7 @@ function Header({ profile, context, actionable }: { profile: ProfileHeader; cont
   }, [front, context, hacklet]);
   return <header className="profile">
     <div className="profile-top">
-      <Avatar src={profile.avatar} size={86} name={profile.user} />
+      <Avatar src={profile.avatar ?? alt ?? null} alternate={alt} size={84} name={profile.user} />
       {(profile.posts ?? profile.followers ?? profile.following) !== null && <div className="stats">
         <Stat value={profile.posts} label="posts" />
         <Stat value={profile.followers} label="followers" url={`${base}followers/`} />

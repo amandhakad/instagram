@@ -81,7 +81,7 @@ export function audioPageOf(id: string, json: unknown): AudioPageValue {
     if (!reels) {
       const formatted = typeof node.formatted_clips_media_count === "string" ? node.formatted_clips_media_count.slice(0, 20) : null;
       const count = num(node.clips_count) ?? num(node.media_count);
-      if (formatted || count !== null) reels = `${formatted ?? compact(count)} reels`;
+      if (formatted || count !== null) reels = formatted && /\breels?$/i.test(formatted.trim()) ? formatted : `${formatted ?? compact(count)} reels`;
     }
     for (const child of Object.values(node)) if (typeof child === "object" && child !== null) walk(child, depth + 1);
   };

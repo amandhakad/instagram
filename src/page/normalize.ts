@@ -314,6 +314,7 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const user = stringAt(owner, "username");
   if (!validUser(user)) return null;
   if (isObject(media.injected) || stringAt(media, "ad_id")) return null;
+  const reposter = stringAt(objectAt(objectAt(media, "repost_info"), "reposter"), "username");
   const slides = arrayAt(media, "carousel_media").map(slideOf).filter((slide): slide is MediaItem => slide !== null);
   const own = slides.length ? slides : [slideOf(media)].filter((slide): slide is MediaItem => slide !== null);
   const kind = kindOf(media);
@@ -339,7 +340,9 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
     subtitle: location ? text(stringAt(location, "name"), 80) || null : audio ?? original,
     audio: audioOf(media),
     subtitleUrl: location && stringAt(location, "pk") ? `${ORIGIN}/explore/locations/${stringAt(location, "pk")}/` : null,
-    suggested: false,
+    suggested: boolAt(media, "is_suggested") || boolAt(raw, "is_suggested"),
+    sponsored: boolAt(media, "is_sponsored") || boolAt(media, "is_ad"),
+    ...(validUser(reposter) ? { repostedBy: reposter } : {}),
     images: own.filter(slide => slide.src).map(slide => ({ src: slide.src!, alt: slide.alt })),
     slides: Math.max(1, own.length, numberAt(media, "carousel_media_count") ?? 0),
     video,
@@ -361,6 +364,8 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
 export function gridItemOf(raw: unknown): GridItem | null {
   const media = mediaOfNode(raw);
   if (!media) return null;
+  // There is no sponsorship label on a grid tile.
+  if (isObject(media.injected) || stringAt(media, "ad_id") || boolAt(media, "is_sponsored") || boolAt(media, "is_ad")) return null;
   const code = media.code as string;
   const kind = kindOf(media);
   const cover = bestImage(media, 360) ?? bestImage(arrayAt(media, "carousel_media")[0], 360);

@@ -65,7 +65,7 @@ function Chats({ requests }: { requests: boolean }) {
           if (!row) return null;
           return <>
             <button type="button" className="row" disabled={opening !== undefined} data-unread={row.unread || undefined} onClick={() => select(row, key)}>
-              <Avatar src={row.avatar} size={56} name={row.title} />
+              <Avatar src={row.avatar} size={52} name={row.title} />
               <span className="row-text">
                 <span className="username">{row.title}{row.verified && <Verified />}</span>
                 <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
@@ -83,6 +83,7 @@ function Chats({ requests }: { requests: boolean }) {
 export function ThreadScreen() {
   const { page, context, here, key } = useScreenPage("thread");
   const thread = key(FEEDS.thread);
+  const { known } = useData();
   const [seed] = useState(() => selected?.context === context && selected.until > Date.now() &&
     (!selected.row.thread || selected.row.thread === thread) ? selected : null);
   useLayoutEffect(() => {
@@ -122,8 +123,8 @@ export function ThreadScreen() {
 
   return <div className="screen-with-composer">
     <PageScroller busy={refresh.busy} context={context} className="chat">
-      <TopBar title={here && header ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
-        <Avatar src={header.avatar} size={28} name={header.title} />{header.title}
+      <TopBar title={header && (here || seed) ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
+        <Avatar src={header.avatar ?? (header.user ? known.profile(header.user)?.avatar : null) ?? null} size={30} name={header.title} />{header.title}
       </button> : "Chat"} />
       <ScreenState name="messages" feed={messages} loading={<Skeleton label="Loading chat" kind="thread" />} empty={<Notice title="Say hi" />}>
         <VirtualList id={"messages:" + thread} keys={messages.keys} estimateHeight={48} renderItem={id => {

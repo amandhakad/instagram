@@ -1,6 +1,6 @@
 import type { CommandSteps } from "hacklet/sdk/page";
 import { accountEvidence } from "../adapter/pages.ts";
-import { validUser } from "../model.ts";
+import { ORIGIN, validUser } from "../model.ts";
 import { cssPath } from "../page/reels.ts";
 
 const control = 'button,[role="button"],[role="link"]';
@@ -28,9 +28,14 @@ export function readAccounts(doc: Document) {
 }
 
 export function accountDialog(doc: Document, operation: string, args?: Record<string, unknown>) {
+  if (doc.location.origin !== ORIGIN) return { status: "unverified" };
+  if (operation === "read") {
+    const { rows, summary } = readAccounts(doc);
+    if (summary.login) return { names: [], summary };
+    if (!ownsProfile(doc, args?.account)) return { status: "unverified" };
+    return { names: rows.map(row => row.user), summary };
+  }
   if (!ownsProfile(doc, args?.account)) return { status: "unverified" };
-  const result = readAccounts(doc);
-  if (operation === "read") return { names: result.rows.map(row => row.user), summary: result.summary };
   const target = args?.target;
   const button = () => {
     const { rows, add, summary } = readAccounts(doc);

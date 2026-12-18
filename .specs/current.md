@@ -83,9 +83,9 @@ Status is implementation status. Evidence is in **Verification**.
 | Other profile: follow, message | Follow state from the website; Message opens the chat | built |
 | Heart: notifications | Activity grouped by period; Follow Back | built |
 | Messages: inbox, chat, send text | Thread; sent message appears | built |
-| "+" create | Instagram's Post and Story menu as the website; from Following or Favorites the menu opens only within 15 seconds of the tap | built |
+| "+" create | Choose a JPEG, preview it and draft a caption. Finish in the website editor. Back asks before discarding a draft. | Partial. Native publishing lacks editor evidence. |
 | Unrouted page, Done | The website, then the previous screen | built |
-| Account change | No copy of the other account's pages | built (router `account`) |
+| Account change | Open Accounts from the profile, Messages, Settings or a long press on Profile. Add opens Instagram sign-in. A verified owner change resets the stack to Home. | Two-account row and switch need live verification. |
 | Music chip, add to playlist | The sheet finds the song (exact by provider id, else by "title artist"), lists the service's playlists, adds through the service's own add menu and shows "Added to <playlist>" | built, not yet verified on a device |
 | Connect a music service | That service's sign-in as the website in its own context; Done returns to the sheet | built, not yet verified on a device |
 
@@ -198,7 +198,11 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `profile` | user | `web_profile_info`, user query | the profile header |
 | `public.profile` | twenty slots, primary only | public header and up to eighteen explicitly public tiles | none |
 | `grid` | profile section, Explore or keyword, up to 150 tiles | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
+| `profile.links` | user | none | linked highlights and archive destination |
+| `people.search`, `people.results` | list, list and query | none | field availability and matching accounts |
+| `requests` | none | none | Direct request rows or confirmed empty state |
 | `people` | user and followers or following | `friendships` followers, following, `show_many` | rows |
+| `search.recent` | active account | none | up to 20 account and hashtag links under a Recent heading. No history on disk. |
 | `search` | normalized query | `topsearch` | account and hashtag rows |
 | `activity` | none | `news/inbox` (with each row's time) | notification rows |
 | `session` | none | none | the navigation bar: own user and picture, or signed out |
@@ -211,13 +215,15 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | Command | Does |
 | --- | --- |
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when one article, reel player, profile header or row proves the target and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
-| `loadMore` | `list` selects the comments container, people list or inbox. `people.search` reports a search field and `people.results` carries matches keyed by list and query. |
+| `accounts.open`, `accounts.read`, `accounts.add`, `accounts.switch` | Open the own profile dialog. Read unique rows and counts. Add opens login and Switch requests a matching account. The session feed establishes the owner. |
+| `create.attach` | Locate one JPEG input and attach the chosen photo only after proving the account and menu. |
+| `story.heart` | Read the heart on the current story. |
 | `comment` | `{ code, text, parent?, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
 | `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
 | `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
 | `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
-| `loadMore` | Scrolls once past the last measured item. Reports missing layout without scrolling. Home and grids wait for new visible keys |
+| `loadMore` | Scrolls once past the last measured item. The list selects the comments container, connections or inbox. Reports missing layout without scrolling. Home and grids wait for new visible keys |
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
 | `reels.go` | With a reel and action, locate the control and scroll it into view once. With a URL, take the page to a Reels page, a reel or a post's comments, only those |
 | `reels.more` | Checks the source key and scrolls once past the mounted players or tiles |
@@ -548,3 +554,29 @@ Videos start muted at 60 percent visibility. The viewer takes the current positi
 ### Advance stories only after playback, step 22
 
 Your story comes first. Video progression follows media events. A retry tile replaces failed media. The story.heart reader checks the item URL and the unique heart. The viewer can unlike, keeps failed replies, and shares the Reels sound preference. Adjacent faces warm available pictures and posters only. Phone checks remain open. Confirm five turns, timing, sound, likes and reply recovery. Identify the story mutation response and owner evidence if Instagram omits its navigation.
+
+## Native feel
+
+This build has no device evidence yet. Each unchecked item fails the acceptance gate until a phone check supplies evidence. These entries do not imply an observed runtime failure.
+
+- [ ] Cold start signed in and signed out: no website flash and no skeleton flash; kept rows show at once. Both launch states need a phone trace.
+- [ ] Every speed measure in [performance](../hacklet/factory/applets/guides/performance.md#budgets) meets its budget. Only bundle sizes are available for this build.
+- [ ] Every core journey's landing URLs are routed, or recorded as website pages on purpose. The request route and website returns need live navigation.
+- [ ] Every routed screen has its own destination-shaped, shimmering skeleton, an error with Retry and View website, a confirmed empty state, a stale state and a refresh-failed message. Check each feed with no connection and on refresh.
+- [ ] No screen shows "No results", "0" or a fallback text before its feed is `ready`. Inspect empty and delayed answers.
+- [ ] Loaders wait 250 ms before showing and stay at least 500 ms; spinners are centred in their area. Measure loader timing in a recording.
+- [ ] The shimmer moves on the device, animates only `transform` or `opacity`, and is painted from one class. Check the bounded shimmer on a slow load.
+- [ ] Opening a detail shows its screen at once, with the tapped record on its first frame. Check the seed on the first visible frame.
+- [ ] Every control shows a pressed state in the next frame, through `transform` or `opacity`. Measure touch to first feedback on every tab.
+- [ ] A whole list row opens its item; its inner controls do not. Check nested buttons during a fling.
+- [ ] Busy controls stay busy at least 800 ms; every action ends in a visible outcome; removals offer Undo; `unknown` is never shown as success. Check late confirmations and interrupted writes.
+- [ ] Back closes overlays first, restores the previous screen at once with its scroll position, and the system gesture works. Check system Back during entry and after a website return.
+- [ ] Screen changes push, pop, fade through, rise and grow as [motion](../hacklet/factory/applets/guides/native-feel.md#motion) describes; no leaving screen stays after rapid Back. Check rapid Back and dismissal during motion.
+- [ ] Where enabled, pull to refresh follows, arms, spins from its pulled angle and clears when the page is ready; a labeled Refresh control exists where the product has refresh. Check arming and release on a live feed.
+- [ ] Sheets keep Close, Cancel and the confirming action reachable with the keyboard open. Check the keyboard on comments, Create and Direct.
+- [ ] Controls that show the website carry the cue; the website appears nowhere else in the journeys. Check cues and returns for each website action.
+- [ ] Light and dark, 200% text, the narrowest width and Remove animations checked on the changed screens. System settings were outside this pass.
+
+### Match measured dimensions without changing the shell, step 23
+
+The header, tabs, avatars and targets use the Android sizes. The feed modes hide on downward scroll. Search uses recent links when Instagram labels the list. Tab changes fade and sheets share one grip. The account reader distinguishes Add from sign-out. Uncertain photo attachments require checking the website. Deferring notification code brings interactive Home to 436,767 JavaScript bytes. Phone checks remain open. Synthetic checks covered account rows, duplicate controls, attachments, story hearts and promotion flags. Check labels, gestures, keyboard, recent links and tap latency live. The shell controls the status bar.

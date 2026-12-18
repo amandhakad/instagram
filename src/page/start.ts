@@ -675,6 +675,26 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
       const key = normQuery(query);
+      // Only Instagram's labelled list can supply history. Never record what the person types.
+      if (!query && account) {
+        const region = doc.querySelector('input[placeholder="Search"]')?.closest('main, [role="dialog"]');
+        const heading = [...region?.querySelectorAll("h2,h3,h4,[role=heading]") ?? []]
+          .find(element => /^Recent( searches)?$/i.test(element.textContent?.trim() ?? ""));
+        const list = heading?.closest("section") ?? heading?.parentElement?.nextElementSibling;
+        const people = new Map<string, PersonRow>();
+        const tags = new Map<string, SearchValue["tags"][number]>();
+        if (list && region?.contains(list)) {
+          for (const link of list.querySelectorAll("a[href]")) {
+            if (people.size + tags.size >= 20) break;
+            const avatar = link.querySelector(AVATAR);
+            const person = avatar && readPerson(avatar);
+            if (person) people.set(person.user, { ...person, button: null });
+            const tag = readTag(link);
+            if (tag) tags.set(tag.tag, tag);
+          }
+        }
+        setFromDom("search.recent", account.user.toLowerCase(), { query: "", people: [...people.values()], tags: [...tags.values()] } satisfies SearchValue);
+      }
       if (query && !tapped.has(idOf(FEEDS.search, key))) {
         const nav = navOf(doc);
         const people = [...doc.querySelectorAll(`a[href] ${AVATAR}`)].filter(avatar => !nav?.contains(avatar)).map(readPerson).filter((row): row is PersonRow => row !== null);

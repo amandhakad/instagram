@@ -14,3 +14,4 @@ export { WriteFeedback } from "./components/write-feedback";
 export { PostMenus } from "./sheets/more";
 export { CreateScreen } from "./create/composer";
 export { AccountSwitcher } from "./account/switcher";
+export { createAlerts, prefsOf } from "./alerts/watch";

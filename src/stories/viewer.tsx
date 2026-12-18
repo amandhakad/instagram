@@ -84,6 +84,7 @@ export function StoryScreen() {
     return keys.length ? keys : [params.key ?? ""];
   }, [params.order, params.key]);
   const byKey = useMemo(() => new Map(reels.items.map(reel => [reel.key, reel])), [reels.items]);
+  const { known } = useData();
   const ringOf = useMemo(() => new Map(rings.items.map(ring => [ring.user.toLowerCase(), ring])), [rings.items]);
 
   const [reelIndex, setReelIndex] = useState(() => Math.max(0, order.indexOf(params.key ?? "")));
@@ -354,7 +355,7 @@ export function StoryScreen() {
           const faceReel = byKey.get(face.key) ?? null;
           const active = face.offset === 0;
           return <Face key={face.key} offset={face.offset} reel={faceReel} index={itemOf(faceReel)} active={active} paused={!active || paused}
-            name={nameOf(face.key)} avatar={faceReel?.avatar ?? ringOf.get(face.key)?.avatar ?? null}
+            name={nameOf(face.key)} avatar={faceReel?.avatar ?? ringOf.get(face.key)?.avatar ?? known.profile(nameOf(face.key))?.avatar ?? null}
             onEnd={forward} onClose={() => close()}
             missing={active && !faceReel && <ScreenState name="stories.media"
               feed={{ ...reels, items: [], complete: false }} loading={<RingSpinner light />} empty={null} onWebsite={toWebsite}>
@@ -528,7 +529,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
           </span>)}
         </div>
         <div className="sv-head">
-          <Avatar src={avatar} size={32} name={name} />
+          <Avatar src={avatar} size={36} name={name} />
           <span className="sv-name">{title}</span>
           {item && <span className="sv-time">{since(item.taken)}</span>}
           <span className="sv-spacer" />

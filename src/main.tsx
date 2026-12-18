@@ -4,7 +4,7 @@ import { installMetrics, elapsed, metric } from "./data/metrics.ts";
 import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
 import { createRouter } from "hacklet/sdk/router";
-import { createAlerts, prefsOf } from "./alerts/watch";
+import type { Alerts } from "./alerts/watch";
 import { CONTEXTS, createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
@@ -58,10 +58,13 @@ async function start() {
     }, SETTLE_MS);
   });
   // Notifications follow the settings: on, off and the kinds, from the stored document on.
-  const alerts = createAlerts({ hacklet, router, session: data.session });
+  let alerts: Alerts | undefined;
   const configure = () => {
+    const modules = viewers.getSnapshot();
+    if (!modules) return;
+    alerts ??= modules.createAlerts({ hacklet, router, session: data.session });
     const { settings, key, count } = data.settings.getSnapshot();
-    if (key && !data.actions.switching.getSnapshot()) alerts.configure(prefsOf(settings), key, count ?? 1);
+    if (key && !data.actions.switching.getSnapshot()) alerts.configure(modules.prefsOf(settings), key, count ?? 1);
     else alerts.close();
   };
   const flushDrafts = () => { if (document.visibilityState === "hidden") data.drafts.flush(); };
@@ -88,7 +91,7 @@ async function start() {
     stopWaiting();
     clearTimeout(fallback);
     unwatchSettings();
-    alerts.close();
+    alerts?.close();
     data.close();
     router.destroy();
   });

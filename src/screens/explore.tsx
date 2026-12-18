@@ -1,23 +1,28 @@
 import { ScreenState } from "../components/state";
-import { useEffect, useRef, useState } from "react";
-import { useCommand, useRouterActions } from "hacklet/sdk/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCommand, useRouterActions, useStore } from "hacklet/sdk/react";
 import { ORIGIN, tagUrl, type GridItem } from "../model";
 import { FEEDS, normQuery, type SearchValue } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { PeopleList } from "../components/people";
 import { Icon, Notice, PageScroller, Skeleton, TopBar } from "../components/ui";
-import { useFeed } from "../ui/data";
+import { useData, useFeed } from "../ui/data";
 import { tap } from "../ui/press";
 import { useRefresh, useScreenPage } from "../screen";
 
 /** A grid screen's body: the grid and its next pages, or its skeleton, empty or error state. */
 function GridBody({ screen, empty }: { screen: string; empty: string }) {
   const { page, context, here, key } = useScreenPage(screen);
+  const { navigate } = useRouterActions();
+  const openTile = useCallback((item: GridItem) => {
+    navigate({ url: item.video && !item.carousel ? `${ORIGIN}/reel/${item.code}/` : item.url });
+  }, [navigate]);
   const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
   return <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
-    empty={<Notice title={empty}><p>Try another word or hashtag.</p></Notice>}>
-    <Grid id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} />
+    empty={<Notice title={empty}><p>{screen === "explore" ? "Pull down to refresh." : "Try another word or hashtag."}</p></Notice>}>
+    <Grid onOpen={screen === "explore" ? openTile : undefined}
+      id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} />
     <LoadMore key={key(FEEDS.grid)} context={context} keys={grid.window?.keys ?? grid.keys} grid after={here && page.status === "ready" && !page.stale && grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </ScreenState>;
 }
@@ -47,6 +52,8 @@ export function SearchScreen() {
   const search = useCommand<{ q: string }>("search", context);
   const [q, setQ] = useState("");
   const query = normQuery(q);
+  const account = useStore(useData().session).value;
+  const recent = useFeed<never, SearchValue>("search.recent", here && account && !query ? account.user.toLowerCase() : null, context);
   const found = useFeed<never, SearchValue>(FEEDS.search, here && query ? query : null, context);
   const input = useRef<HTMLInputElement>(null);
   const ready = here && page.status === "ready";
@@ -57,7 +64,7 @@ export function SearchScreen() {
   const typed = useRef("");
   useEffect(() => {
     const text = q.trim();
-    if (!ready || !text || text === typed.current) return;
+    if (!ready || text === typed.current) return;
     const timer = setTimeout(() => {
       typed.current = text;
       void search({ q: text });
@@ -65,7 +72,7 @@ export function SearchScreen() {
     return () => clearTimeout(timer);
   }, [q, ready, search]);
 
-  const value = query ? found.value : null;
+  const value = query ? found.value : recent.value;
   const submit = () => {
     const text = q.trim();
     if (!text) return;
@@ -82,7 +89,8 @@ export function SearchScreen() {
     {query && <button type="button" className="row search-keyword" {...tap(submit)}>
       <span className="round-icon"><Icon name="search" /></span><span>Search posts for “{q.trim()}”</span>
     </button>}
-    {(query || !ready) && <ScreenState name="search" key={query} feed={found}
+    {!query && ready && <p className="muted padded">{value && (value.people.length || value.tags.length) ? "Recent searches" : "Search for accounts, hashtags or posts."}</p>}
+    {(query || !ready || value) && <ScreenState name="search" key={query} feed={query ? found : recent}
       onRetry={() => { typed.current = ""; }} loading={<Skeleton label="Searching" kind="search" rows={6} />} empty={null}>
       {value && value.tags.length > 0 && <div className="rows">
         {value.tags.map(row => <div key={row.tag} className="row" role="link" tabIndex={0} {...tap(() => navigate({ url: tagUrl(row.tag), context: "explore" }))}>

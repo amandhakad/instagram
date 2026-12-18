@@ -34,7 +34,14 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
-  const outline = name === "reels" || name === "grid" || name === "messages";
+  // Leave a transparent play triangle or lightning bolt in the selected tab.
+  if (filled && (name === "reels" || name === "messages")) {
+    const path = name === "reels"
+      ? "M5 2h14q3 0 3 3v14q0 3-3 3H5q-3 0-3-3V5q0-3 3-3zM9 7v10l8-5z"
+      : "M12 2a10 10 0 0 0-8.8 14.8L2 22l5-1.3A10 10 0 1 0 12 2zM5 15l5-7 4 3 5-3-5 7-4-3z";
+    return <svg viewBox="0 0 24 24" aria-hidden="true" className="icon"><path fill="currentColor" stroke="none" fillRule="evenodd" d={path} /></svg>;
+  }
+  const outline = name === "grid" || name === "search" || name === "tag";
   const style = !filled ? "icon" : outline ? "icon selected" : "icon filled";
   return <svg viewBox="0 0 24 24" aria-hidden="true" className={style}><path d={ICONS[name]} /></svg>;
 }

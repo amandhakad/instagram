@@ -42,7 +42,7 @@
 .skel-post .actions { display: flex; gap: 14px; padding: 12px 14px 8px; }
 .skel-post .text { display: flex; flex-direction: column; gap: 8px; padding: 2px var(--edge); }
 .skel > .skel-rows { padding: 4px 0; }
-.skel-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px var(--edge); }
+.skel-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 8px var(--edge); }
 .skel-row .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .skel > .skel-grid { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
 .skel-grid .sk { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 0; }
@@ -97,3 +97,5 @@ img.fade.in { opacity: 1; }
 
 /* Kept screens can retain a loading state until Back. */
 [inert] *, [inert] *::before, [inert] *::after { animation-play-state: paused !important; }
+
+.feed-modes { transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }

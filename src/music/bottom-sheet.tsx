@@ -36,6 +36,10 @@ export interface BottomSheetProps {
   className?: string;
 }
 
+const SHEET_IDS = new Map([
+  ["Comments", "comments"], ["Share", "share"], ["Reel options", "options"], ["More options", "options"],
+  ["Instagram accounts", "accounts"], ["Create", "create"], ["Profile menu", "profile"], ["Needs checking", "review"],
+]);
 const STIFFNESS = 420;
 const DAMPING = 38;
 const FLICK = 0.8; // px per ms
@@ -110,8 +114,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     const started = measuring() ? performance.now() : 0;
     settle(heights().lowY, () => {
       if (!started) return;
-      const id = label === "Comments" ? "comments" : label === "Share" ? "share" : label === "Reel options" ? "options"
-        : className === "review-sheet" ? "review" : className === "rl-sheet" ? "unfollow" : "playlist";
+      const id = SHEET_IDS.get(label) ?? (className === "rl-sheet" ? "unfollow" : "playlist");
       metric("sheet", { id, ms: elapsed(started) });
     });
     panel.current?.focus({ preventScroll: true });

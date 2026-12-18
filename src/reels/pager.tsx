@@ -559,12 +559,14 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
   const [open, setOpen] = useState(false);
   const own = !!me && reel.user.toLowerCase() === me;
   // Follow shows until the account follows; once the person follows here it says Following.
-  const showFollow = !!reel.user && !own && (reel.following !== true || follow.shown !== true);
+  const showFollow = !!reel.user && !own && reel.following != null && (reel.following !== true || follow.shown !== true);
   const likes = moved(reel.likes, reel.likeCount, like.shown, reel.liked);
   const read = useCallback(() => sessionComments.added(reel.code), [reel.code]);
   const posted = useSyncExternalStore(sessionComments.subscribe, read, read);
   const comments = posted && reel.commentCount !== null ? short(reel.commentCount + posted) : reel.comments ?? short(reel.commentCount);
-  const cover = reel.audio?.cover ?? reel.avatar;
+  const alt = data.known.profile(reel.user)?.avatar;
+  const avatar = reel.avatar ?? alt ?? null;
+  const cover = reel.audio?.cover ?? avatar;
   useEffect(() => { if (!current) setOpen(false); }, [current]);
 
   return <div className="rl-chrome">
@@ -593,7 +595,7 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
     <div className="rl-info">
       <div className="rl-author">
         <button type="button" className="rl-user" onClick={() => reel.user && onProfile(reel.user)} aria-label={`${reel.user}'s profile`}>
-          <Avatar src={reel.avatar} size={32} name={reel.user} />
+          <Avatar src={avatar} alternate={alt} size={36} name={reel.user} />
           <span className="rl-name">{reel.user}</span>
           {reel.verified && <Verified />}
         </button>
@@ -603,6 +605,8 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
           {follow.shown ? follow.requested ? "Requested" : "Following" : "Follow"}
         </button>}
       </div>
+      {reel.sponsored ? <span>Sponsored</span> : reel.suggested && <span>Suggested for you</span>}
+      {reel.repostedBy && <span>Reposted by {reel.repostedBy}</span>}
       {reel.caption.length > 0 && <div role="button" tabIndex={0} className={open ? "rl-caption open" : "rl-caption"} aria-expanded={open}
         onClick={event => { event.stopPropagation(); setOpen(value => !value); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(value => !value); } }}>
         <RichText parts={reel.caption} className="rl-caption-text" />

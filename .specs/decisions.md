@@ -351,3 +351,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0068: Advance stories only after playback
 
 2026-12-18, native parity step 22. Video time updates and the ended event determine playback progress. A failed picture cannot count as watched. Restore hearts from an exact story and its visible control. Prepare only media that Instagram already supplied, since visiting the next story can count a view.
+
+## decision-0069: Match measured dimensions without changing the shell
+
+2026-12-18, native parity step 23. Use the Android map for dimensions, including the inset beneath the tabs. Keep semantic account and promotion labels tied to website evidence. Use the stack's directional motion and reduced motion handling. The manifest offers a single shell accent and no per-screen status bar color.

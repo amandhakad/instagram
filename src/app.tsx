@@ -15,7 +15,7 @@ import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
 import { viewers, loadViewers } from "./startup";
 
 // Load the other screens only on demand or after Home paints.
-function deferred(name: keyof typeof import("./viewers"), kind: SkeletonKind = "rows"): ComponentType {
+function deferred(name: Exclude<keyof typeof import("./viewers"), "createAlerts" | "prefsOf">, kind: SkeletonKind = "rows"): ComponentType {
   return function Destination() {
     const modules = useStore(viewers);
     useEffect(loadViewers, []);
@@ -90,7 +90,7 @@ function AccountShell() {
   // The stack keeps the screens under the front one mounted and asleep, so a tap draws its
   // destination at once and Back shows the screen as it was.
   return <div className="app">
-    <main className="content"><ScreenStack motion={() => requestedTab.getSnapshot() ? "none" : undefined} screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
+    <main className="content"><ScreenStack motion={() => requestedTab.getSnapshot() ? "fade" : undefined} screens={SCREENS} presentations={PRESENTATIONS} screenClassName="stage" /></main>
 
     <Tabs />
     <MusicSheet />
@@ -143,9 +143,9 @@ function Tabs() {
   return <nav className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
       {TABS.map(tab => {
         const here = tab.id === (pending ?? current);
-        return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.label}
+        return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.id === "messages" && account && unread ? `Messages, ${unread} unread` : tab.label}
           aria-current={here ? "page" : undefined} {...(tab.id === "profile" ? { ...holdProfile, onClick: () => choose(tab.id) } : tap(() => choose(tab.id)))}>
-          {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={26} name={account.user} /></span>
+          {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={24} name={account.user} /></span>
             : <Icon name={tab.icon} filled={here} />}
           {account && tab.id === "messages" && !!unread && <span className="dm-count" aria-label={unread + " unread"}>{unread > 99 ? "99+" : unread}</span>}
         </button>;

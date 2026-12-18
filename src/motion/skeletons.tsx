@@ -33,7 +33,7 @@ function Body({ kind, rows }: { kind: SkeletonKind; rows?: number }) {
 /** A feed post: header, square media, the action row and two lines of caption. */
 function PostSkeleton() {
   return <div className="skel-post" aria-hidden="true">
-    <div className="head"><span className="sk circle" style={{ width: 32, height: 32 }} /><div className="lines"><span className="sk line mid" style={{ width: 110 }} /><span className="sk line short" style={{ width: 70 }} /></div></div>
+    <div className="head"><span className="sk circle" style={{ width: 30, height: 30 }} /><div className="lines"><span className="sk line mid" style={{ width: 110 }} /><span className="sk line short" style={{ width: 70 }} /></div></div>
     <span className="sk square" />
     <div className="actions">{range(3).map(index => <span key={index} className="sk circle" style={{ width: 24, height: 24 }} />)}</div>
     <div className="text"><span className="sk line long" /><span className="sk line mid" /></div>
@@ -42,7 +42,7 @@ function PostSkeleton() {
 
 /** One row: a picture and two lines; activity adds the post's thumbnail, people a button. */
 function RowSkeleton({ kind, index }: { kind: SkeletonKind; index: number }) {
-  const size = kind === "inbox" ? 56 : 44;
+  const size = kind === "activity" ? 36 : 52;
   const first = [62, 48, 70, 55][index % 4];
   return <div className="skel-row">
     <span className="sk circle" style={{ width: size, height: size }} />
@@ -56,7 +56,7 @@ function RowSkeleton({ kind, index }: { kind: SkeletonKind; index: number }) {
 export function ProfileSkeleton({ avatar = true }: { avatar?: boolean }) {
   return <div className="skel-profile" aria-hidden="true">
     <div className="top">
-      {avatar && <span className="sk circle" style={{ width: 86, height: 86 }} />}
+      {avatar && <span className="sk circle" style={{ width: 84, height: 84 }} />}
       <div className="stats">{range(3).map(index => <span key={index} className="stat"><span className="sk line" style={{ width: 28, height: 14 }} /><span className="sk line" style={{ width: 52 }} /></span>)}</div>
     </div>
     <div className="text"><span className="sk line" style={{ width: 120 }} /><span className="sk line long" /><span className="sk line mid" /></div>

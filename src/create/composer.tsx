@@ -53,6 +53,10 @@ export function CreateScreen() {
       if (turn !== epoch || !mounted.current) return;
       metric("create.attach", { outcome: result.outcome, status: result.value?.status, dryRun });
       if (result.value?.status === "located") return say("Dry run. Found the photo input. Nothing was attached.");
+      if (result.action.partial || String(result.action.outcome) === "unknown") {
+        lock(true);
+        return say("Check the editor on Instagram before trying again.");
+      }
       if (result.value?.status === "unavailable" || result.outcome === "failed") return say("Couldn't identify the photo input. Use Post on Instagram.");
       lock(true);
       say(result.outcome === "done" ? "Check your photo in the Instagram editor. Paste your caption there before sharing." : "Check the editor on Instagram before trying again.");
