@@ -12,7 +12,7 @@ import { tap } from "./ui/press";
 import { Avatar, Icon, Notice, type IconName } from "./components/ui";
 import { HomeScreen } from "./screens/home";
 import { guardMusic } from "./music/guard";
-import { clearLeaving } from "./reels/session";
+import { clearLeaving } from "./reels/navigation";
 import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
 import { viewers, loadViewers } from "./startup";
 
@@ -149,7 +149,9 @@ function Tabs() {
       hacklet.save({ app: { primary: lastPrimary.current, screen, top: Math.round(root.scrollTop) } });
     };
     const target = restoring?.screen === screen ? restoring.top ?? 0 : 0;
-    const stop = () => { position.current = undefined; observer.disconnect(); };
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const disconnect = () => { clearTimeout(timeout); observer.disconnect(); };
+    const stop = () => { position.current = undefined; disconnect(); };
     const restore = () => {
       if (!position.current || root.scrollHeight <= root.clientHeight || !root.querySelector(".feed, .tiles")) return;
       root.scrollTop = target;
@@ -160,13 +162,18 @@ function Tabs() {
     };
     const observer = new ResizeObserver(restore);
     if (target > 0 && root.firstElementChild) {
+      timeout = setTimeout(() => {
+        stop();
+        save();
+        metric("scroll.restore", { screen, matched: false });
+      }, 3000);
       observer.observe(root.firstElementChild);
       restore();
     } else { stop(); save(); }
     root.addEventListener("pointerdown", stop, { passive: true });
     root.addEventListener("scrollend", save);
     return () => {
-      observer.disconnect();
+      disconnect();
       root.removeEventListener("pointerdown", stop);
       root.removeEventListener("scrollend", save);
     };

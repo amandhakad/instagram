@@ -10,7 +10,7 @@ import { CONTEXTS, createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
 import { OVERLAY_SCREENS, ROUTES, signInUrl } from "./routes";
-import { bindReels, resuming } from "./reels/session";
+import { bindReels, resuming } from "./reels/navigation";
 import "./theme.css";
 
 /** Instagram's story and reels viewers add a history entry for each item, so Back from them may never leave. */

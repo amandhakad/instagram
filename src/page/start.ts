@@ -184,6 +184,10 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
     const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
     if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
+    // An empty final continuation releases any partial row held by the previous window.
+    else if (cursor && complete && !items.length && lists.get(idOf(FEEDS.grid, key))?.rows.length) {
+      merge(FEEDS.grid, key, [], { way: "append", complete, max: ROWS_MAX });
+    }
     // A first page that says there is nothing clears what an earlier answer left.
     else if (!cursor && complete === true) merge(FEEDS.grid, key, [], { way: "replace", complete, max: ROWS_MAX });
     return rows.length;

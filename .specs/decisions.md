@@ -415,3 +415,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0084: Start Home rendering alongside the connection
 
 2026-12-18, native parity follow-up. The supplied evidence separates seeded and network launches but omits individual chunk and delivery timestamps. Defer playlist setup until viewers load and overlap the renderer request with SDK connection. Read an embedded timeline as its script arrives and preserve the later document path for missing data. Report the interval after Home delivery.
+
+## decision-0085: Stop list work at an explicit end or an idle screen
+
+2026-12-18, native parity review. Refine decisions 0078 and 0080. Keep Instagram's end flag when the list drops older rows. Require interaction for each audio grid page and a changed query for connection searches. Allow three seconds for a saved offset to fit before accepting the closest position. Keep Reels navigation available at startup and load the pager's page commands with the viewer to stay within the Home budget.

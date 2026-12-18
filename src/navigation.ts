@@ -6,7 +6,7 @@ import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
 import { ORIGIN } from "./model";
-import { markLeaving, resolveHost, takeResume } from "./reels/session";
+import { markLeaving, resolveHost, takeResume } from "./reels/navigation";
 
 let story: { params: Record<string, string>; url: string } | null = null;
 export function rememberStory(params: Record<string, string>, url: string) {

@@ -636,3 +636,9 @@ Decision 0083. The message reader sorts bubbles by measured top position when ev
 ### Start the renderer and embedded feed sooner
 
 Decision 0084. Renderer loading overlaps connection. Music setup moves to the viewer module. A parser observer reads new timeline scripts until the first usable feed or interactive state. The normal document and response readers remain available. Interactive Home now needs 433,769 JavaScript bytes. Compare app.boot, app.chunk, app.home.delivery and app.first.data delivery_ms and visit_ms on cold opens. The prior summary did not report each interval. First-post latency, network waits and startup contention need live measurement.
+
+### Native parity review verification
+
+No change after `404a063` has been verified on a device. The following results are local only.
+
+Decision 0085. A sliding list keeps the end reported by Instagram and shows the last incomplete grid row. A connection search sends only a changed query. A short audio grid waits for a pointer or scroll event for each page. Returning to a shorter list stops restoration on touch or after three seconds. The initial split build for this change uses 427,718 JavaScript bytes through interactive Home. Check Back, the final tiles and idle page activity on a device.

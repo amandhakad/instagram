@@ -44,23 +44,32 @@ export function AudioScreen() {
 
   // The sentinel under the grid asks for the next reels, as the website's scroll would.
   const sentinel = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  const more = useReelPaging(params, rows, complete, active && place === "here" && near);
+  const tail = rows.at(-1)?.code;
+  const [near, setNear] = useState<string>();
+  const more = useReelPaging(params, rows, complete, active && place === "here" && near === tail);
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !active || complete || !rows.length || typeof IntersectionObserver !== "function") return;
+    if (!element || !active || complete || !tail || typeof IntersectionObserver !== "function") return;
     const root = element.closest(".au-scroll");
     if (!root) return;
     let visible = false;
-    const check = () => setNear(visible && (root.scrollTop > 0 || root.scrollHeight <= root.clientHeight + 1));
+    let interacted = false;
+    const check = () => setNear(visible && interacted ? tail : undefined);
+    const interact = () => { interacted = true; check(); };
     const observer = new IntersectionObserver(entries => {
       visible = entries.some(entry => entry.isIntersecting);
       check();
     }, { root, rootMargin: "400px" });
-    root.addEventListener("scroll", check, { passive: true });
+    root.addEventListener("scroll", interact, { passive: true });
+    root.addEventListener("pointerup", interact);
     observer.observe(element);
-    return () => { root.removeEventListener("scroll", check); observer.disconnect(); };
-  }, [active, complete, !!rows.length]);
+    return () => {
+      root.removeEventListener("scroll", interact);
+      root.removeEventListener("pointerup", interact);
+      observer.disconnect();
+      setNear(undefined);
+    };
+  }, [active, complete, tail, params]);
 
   const line = [audio?.durationMs ? durationText(audio.durationMs) : null, count].filter(Boolean).join(" · ");
   return <div className="au-screen">

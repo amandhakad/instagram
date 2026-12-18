@@ -1,7 +1,7 @@
 import { LoadMore } from "../components/more";
 import { ScreenState } from "../components/state";
-import { useEffect, useMemo, useState } from "react";
-import { useCommand, useRouterActions } from "hacklet/sdk/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCommand, useRouterActions, useScreenActive } from "hacklet/sdk/react";
 import { profileUrl, type PersonRow } from "../model";
 import { FEEDS, normQuery } from "../shared/feeds";
 import { PeopleList } from "../components/people";
@@ -19,12 +19,17 @@ export function FollowsScreen() {
   const [query, setQuery] = useState("");
   const q = searchable ? normQuery(query) : "";
   const people = useFeed<PersonRow>(q ? "people.results" : FEEDS.people, q && scope ? scope + ":" + q : scope, context);
-  useEffect(() => setQuery(""), [scope]);
+  const active = useScreenActive();
+  const typed = useRef("");
+  useEffect(() => { typed.current = ""; setQuery(""); }, [scope]);
   useEffect(() => {
-    if (!here || !searchable) return;
-    const timer = setTimeout(() => void search({ q, people: true }), 300);
+    if (!active || !here || !searchable || q === typed.current) return;
+    const timer = setTimeout(() => {
+      typed.current = q;
+      void search({ q, people: true });
+    }, 300);
     return () => clearTimeout(timer);
-  }, [q, here, searchable, search]);
+  }, [active, scope, q, here, searchable, search]);
   const user = page.params.user ?? "";
   const which = page.routeId === "following" ? "following" : "followers";
   // The website takes a while to switch lists, so the tab moves at once and the other list's skeleton shows.

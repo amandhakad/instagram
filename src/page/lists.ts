@@ -87,7 +87,10 @@ export function settle(state: ListState, max: number, bytes: number, keepTail = 
     texts.set(row.key, entry);
   }
   if (keepTail) kept.reverse();
-  if (kept.length < state.rows.length) { state.rows = kept; state.complete = false; }
+  if (kept.length < state.rows.length) {
+    state.rows = kept;
+    if (!keepTail) state.complete = false;
+  }
   const shape = `${state.complete}\u0000${kept.map(row => row.key).join("\u0000")}`;
   if (shape !== state.shape) changed = true;
   state.shape = shape;
