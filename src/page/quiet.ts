@@ -53,13 +53,15 @@ export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   revealed.delete(doc);
   coverMedia.get(doc)?.();
   const reels = /^\/reels?(?:\/|$)/.test(doc.location.pathname);
-  if (previous?.isConnected && previous.dataset.reels === String(reels)) return true;
+  const mode = reels ? "reels" : doc.location.pathname === "/" ? "home" : "other";
+  if (previous?.isConnected && previous.dataset.mode === mode) return true;
   previous?.remove();
   if (!doc.head) return false;
   const style = doc.createElement("style");
   const spinner = '[role="progressbar"] svg:is([aria-label="Loading..."],[aria-label="Loading…"])';
   style.textContent = spinner + ", " + spinner + " * { animation: none !important; visibility: hidden !important; }";
-  style.dataset.reels = String(reels);
+  style.dataset.mode = mode;
+  if (mode === "home") style.textContent += " main article * { animation-play-state: paused !important; }";
   // CSS also covers audio marquees added after the document was parsed.
   if (reels) style.textContent += " * , *::before, *::after { animation-play-state: paused !important; filter: none !important; backdrop-filter: none !important; }";
   doc.head.append(style);

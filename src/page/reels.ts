@@ -53,6 +53,8 @@ export function reelOf(raw: unknown): ReelView | null {
     url: `${ORIGIN}/reel/${post.code}/`,
     // A reel's chrome shows its own caption; the carousel's other slides are none of its business.
     media: post.media.slice(0, 1),
+    // The pager already has the poster and the first slide.
+    images: [],
     following,
     likeCount: post.likes === null ? null : num(media.like_count),
     commentCount: post.comments === null ? null : num(media.comment_count),

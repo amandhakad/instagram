@@ -447,3 +447,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0092: Prefer a working image family and wait for idle scrolling
 
 2026-12-18, native parity follow-up. Every observed Facebook CDN avatar failed, including distinct variants. The image event cannot identify a network or policy error. Prefer Instagram sources for the same author and try anonymous CORS once after a failed Facebook image when no Instagram source is available. Keep signed URLs intact and never copy session credentials. Defer retries until scrolling pauses.
+
+## decision-0093: Choose one settled feed video before allocating a player
+
+2026-12-18, native parity follow-up. The developer requested lower scrolling and decoding cost. The prior observer paused players but every mounted video still had a source. Observe posters together, pause the outgoing player at the visibility threshold, and allocate a single player after scrolling settles. Preserve the selected slide and playback position. Keep website loading controls and its media requests intact.

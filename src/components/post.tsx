@@ -1,13 +1,14 @@
 import { loadViewers } from "../startup";
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouterActions, type PendingInput } from "hacklet/sdk/react";
-import { commentsUrl, preferredAvatar, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
+import { commentsUrl, preferredAvatar, profileUrl, type MediaItem, type PostView } from "../model";
 import { useData, useVisibleScreen } from "../ui/data";
 import { tap } from "../ui/press";
 import { openWebsite } from "../navigation";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
-import { claim, posterOf, useReleased } from "../ui/video.ts";
+import { InlineVideo } from "./inline-video";
+import { posterOf } from "../ui/video.ts";
 import { SwipeMedia } from "../gestures/media";
 import { useBounce } from "../gestures/bounce";
 import { FadeImage } from "../motion/loader";
@@ -50,44 +51,6 @@ export function ratioOf(item: MediaItem | undefined): string | undefined {
   if (!item?.width || !item.height) return undefined;
   const ratio = Math.min(1.91, Math.max(0.8, item.width / item.height));
   return String(ratio);
-}
-
-/** Only a visible slide can claim the decoder. Covering the feed releases it. */
-function InlineVideo({ item, position }: { item: MediaItem; position: { current: number } }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [muted, mute] = useState(true);
-  const [blocked, block] = useState(false);
-  const front = useVisibleScreen();
-  const src = videoUrl(item.video);
-  useReleased(video);
-  useEffect(() => {
-    const player = video.current;
-    if (!front || !player || !src) return;
-    let live = true;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!live) return;
-      if (entry.intersectionRatio < 0.6) {
-        player.pause();
-        return;
-      }
-      claim(player);
-      void player.play().catch(() => { if (live && player.paused) block(true); });
-    }, { threshold: [0.6] });
-    observer.observe(player);
-    return () => { live = false; observer.disconnect(); player.pause(); };
-  }, [front, src]);
-  return <>
-    <video ref={video} src={front ? src ?? undefined : undefined} poster={posterOf(item.src)} playsInline preload="none" loop muted={muted}
-      onTimeUpdate={event => { position.current = event.currentTarget.currentTime; }}
-      onPlay={event => { if (!front) return event.currentTarget.pause(); claim(event.currentTarget); block(false); }}
-      aria-label={item.alt || "Video"} />
-    <button type="button" className="video-sound" aria-label={blocked ? "Play video" : muted ? "Turn sound on" : "Mute"}
-      onClick={event => {
-        event.stopPropagation();
-        if (blocked) void video.current?.play().catch(() => block(true));
-        else mute(!muted);
-      }}>{blocked ? "Play" : muted ? "Sound" : "Mute"}</button>
-  </>;
 }
 
 /**
@@ -171,7 +134,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       slide={at => {
         const item = slides[at];
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
-        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} position={position} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo front={visible} key={`${post.code}:${at}`} item={item} position={position} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
           {item.src ? <FadeImage retryContext={context} src={item.src} alt={item.alt} loading={(eager || focus) && at === index ? "eager" : "lazy"} width={item.width ?? undefined} height={item.height ?? undefined} fetchPriority={at === index ? eager ? "high" : "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
