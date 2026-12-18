@@ -780,12 +780,10 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     }, { once: true });
   }
 
-  let firstDocument = true;
   let teardown: (() => void) | undefined;
   page.onDocument(doc => {
     teardown?.();
-    if (firstDocument) quietMotion(doc);
-    firstDocument = false;
+    quietMotion(doc);
     try { seed(doc); } catch { console.warn("Instagram applet: could not read the first posts"); }
     const path = doc.location.pathname;
     const direct = path.startsWith("/direct/");

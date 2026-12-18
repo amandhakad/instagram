@@ -349,7 +349,7 @@ export function ReelsScreen() {
           loading={<div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
           empty={<div className="rl-empty">No reels yet</div>}>
           {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index}
-            playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
+            playing={playing && i === index} current={active && i === index} muted={muted} rate={rate} captions={captions} context={params.context}
             footer={i === index && atEnd && !sheet && !fullscreen && (complete
               ? <span className="rl-more" role="status">No more reels right now</span>
               : more.footer)}
@@ -427,7 +427,7 @@ const Slot = memo(function Slot(props: SlotProps) {
     aria-hidden={current ? undefined : true} inert={current ? undefined : true} aria-label={`Reel by ${reel.user || "Instagram"}`}>
     {current ? <ReelVideo {...props} /> : <img className="rl-poster" src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" referrerPolicy="no-referrer" decoding="async" />}
     <div className="rl-shade" aria-hidden="true" />
-    <Chrome {...props} />
+    {current && <Chrome {...props} />}
   </section>;
 });
 
@@ -536,6 +536,7 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
         setWaiting(false);
         if (settled.current) metric("reels.play", { ms: elapsed(settled.current), prepared: prepared.current,
           width: element.videoWidth, height: element.videoHeight,
+          players: document.querySelectorAll(".rl-slot video").length,
           playing: [...document.querySelectorAll("video")].filter(item => !item.paused).length });
         settled.current = 0;
       }}

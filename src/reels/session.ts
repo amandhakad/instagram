@@ -250,7 +250,7 @@ async function go(context: string, url: string, here: (path: string) => boolean,
   return waitFor(context, status => here(pathOf(status.url)) && status.status === "ready", timeout);
 }
 
-interface AlignmentReport { status: string; players?: number; proven?: number }
+interface AlignmentReport { status: string; playing?: number; animations?: number; players?: number; proven?: number }
 
 /** Follow one settled swipe. A later write always proves its control afresh. */
 export function alignPlayer(context: string, code: string, advance: number) {
@@ -263,7 +263,7 @@ export function alignPlayer(context: string, code: string, advance: number) {
     if (!cancelled && (result.value?.status === "aligned" || result.value?.status === "satisfied")) {
       alignment = { context, code, generation: hacklet.context(context).state.generation, at: performance.now() };
     }
-    if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance, players: result.value?.players, proven: result.value?.proven });
+    if (measuring()) hacklet.debug("reels.align", { status: result.value?.status ?? result.outcome, advance, animations: result.value?.animations, playing: result.value?.playing, players: result.value?.players, proven: result.value?.proven });
   }, undefined).catch(() => undefined);
   return () => { cancelled = true; };
 }

@@ -403,3 +403,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0081: Keep story reveal separate from Back
 
 2026-12-18, native parity follow-up. The SDK invokes the leave guard before opening a website from an overlay. Treating it as Back first left the story. Handle Android Back directly while the viewer is frontmost and preserve the current item for website return.
+
+## decision-0082: Pause covered Reel animations
+
+2026-12-18, native parity follow-up. Prior profiling isolated running marquee animations on the covered site. Spinner rules alone miss them. Pause CSS animation and omit filters only on covered Reel pages. Remove the rules on reveal and render neighbors as posters without action controls.

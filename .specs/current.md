@@ -624,3 +624,7 @@ Decision 0080. Each held feed can show its last usable snapshot as stale during 
 ### Reveal the current story
 
 Decision 0081. The viewer handles Android Back only while visible. View website leaves the story page in place, switches to its primary context when needed and aligns a missing item. Done can restore the overlay even when Instagram stays on a website-only story route. Restored parameters identify the current person and item. Compare app.story.reveal and app.navigation on a later item and a later account. Check Done, Android Back and swipe dismissal. Story viewing can mark an item seen on Instagram.
+
+### Pause hidden Reels animation and release inactive slots
+
+Decision 0082. Covered Reel pages pause CSS motion and remove filters, including on newly mounted marquees. Same-document route changes update the rules. Revealing the website restores normal styles. Only the foreground slot mounts video and interactive controls. Neighboring posters keep their drag positions. Compare app.reels.align animations and playing with app.reels.play players. Measure CPU and frame times after five swipes. Confirm playback on reveal and the return to the viewer. Browser-managed media buffers remain outside applet control.

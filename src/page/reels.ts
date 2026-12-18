@@ -287,7 +287,12 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
       const box = el.getBoundingClientRect();
       return box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;
     };
-    if (visible(control)) return { status: "aligned" };
+    if (visible(control)) return {
+      status: "aligned",
+      playing: [...doc.querySelectorAll("video")].filter(video => !video.paused).length,
+      animations: doc.getAnimations?.().filter(animation => animation.playState === "running" &&
+        animation.effect?.getTiming().iterations === Infinity).length,
+    };
     return {
       steps: [{ op: "scroll", target: { css: cssPath(control), strict: true }, to: "intoView" }],
       guard: (element: Element | null) => element === control && locate(doc, args).control === control,

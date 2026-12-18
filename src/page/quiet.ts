@@ -52,11 +52,16 @@ export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   }
   revealed.delete(doc);
   coverMedia.get(doc)?.();
-  if (previous?.isConnected) return true;
+  const reels = /^\/reels?(?:\/|$)/.test(doc.location.pathname);
+  if (previous?.isConnected && previous.dataset.reels === String(reels)) return true;
+  previous?.remove();
   if (!doc.head) return false;
   const style = doc.createElement("style");
   const spinner = '[role="progressbar"] svg:is([aria-label="Loading..."],[aria-label="Loading…"])';
   style.textContent = spinner + ", " + spinner + " * { animation: none !important; visibility: hidden !important; }";
+  style.dataset.reels = String(reels);
+  // CSS also covers audio marquees added after the document was parsed.
+  if (reels) style.textContent += " * , *::before, *::after { animation-play-state: paused !important; filter: none !important; backdrop-filter: none !important; }";
   doc.head.append(style);
   styles.set(doc, style);
   return true;
