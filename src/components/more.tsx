@@ -41,7 +41,8 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     running.current = job;
     let timer: ReturnType<typeof setTimeout>;
     let failure = "stalled";
-    const deadline = setTimeout(() => finish(false, true), 10_000);
+    const home = !grid && !list;
+    const deadline = setTimeout(() => finish(false, true), home ? 20_000 : 10_000);
     function finish(retire: boolean, expired = false) {
       if (running.current !== job) return;
       const now = current.current;
@@ -65,15 +66,15 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
         if (running.current !== job) return;
         const result = await scroll({ grid, list }, { deadlineMs: 1200 });
         if (running.current !== job) return;
-        if (result.value?.layout === false && attempt < 2) {
+        if (home && attempt < 3) {
+          // A quiet last viewport may need another scroll after the spacer grows.
+          timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
+        } else if (result.value?.layout === false && attempt < 2) {
           timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
         } else if (result.outcome === "failed" || result.value?.layout === false) {
           failure = "failed";
           finish(false, true);
-        } else if (!grid && !list && attempt === 0 && result.outcome === "done") {
-          // Virtual spacers may grow after the initial scroll. Never chase a
-          // moving tail indefinitely or start a new job without user input.
-          timer = setTimeout(() => measure(1), 2500);
+
         }
       }, undefined);
     };

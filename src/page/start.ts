@@ -14,7 +14,7 @@ import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
-  connections, directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
+  connections, connectionsRoot, directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
   storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
@@ -579,7 +579,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     }
     const href = doc.location.href;
     const path = doc.location.pathname;
-    const main = doc.querySelector("main");
+    const follows = /\/(followers|following)\/?$/.test(path);
+    const main = follows ? connectionsRoot(doc) : doc.querySelector("main");
     const index = listIndex(doc, main);
     /**
      * A list the page shows and no answer filled: its rows join the list's state, merged in place
@@ -701,11 +702,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
           }
           continue;
         }
-        if (tapped.has(idOf(name, key))) continue;
-        const keys = index.people();
-        if (suggested && !avatars.length) {
+        const id = idOf(name, key);
+        const owner = path.split("/")[1]?.toLowerCase();
+        // A partial response can contain only the profile itself. Let mounted
+        // rows fill such a list, but preserve richer IDs from a real response.
+        const old = lists.get(id)?.rows ?? [];
+        if (tapped.has(id) && old.some(row => (row.value as PersonRow).user.toLowerCase() !== owner)) continue;
+        const rows = avatars.map(readPerson).filter((row): row is PersonRow => !!row && row.user.toLowerCase() !== owner);
+        if (rows.length) {
+          merge(name, key, rows.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: suggested });
+        } else if (/No (followers|users)|isn't following anyone/i.test(main.textContent ?? "")) {
           merge(name, key, [], { way: "replace", max: ROWS_MAX, dom: true, complete: true });
-        } else domList<PersonRow>(name, key, () => avatars, readPerson, avatar => keys.get(avatar)!, false, suggested);
+        }
       }
     }
     if (/^\/(notifications|accounts\/activity)\/?$/.test(path)) {
@@ -848,6 +856,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         add(doc.querySelector('[role="textbox"]')?.parentElement?.parentElement);
       } else if (!viewer) {
         add(doc.querySelector("main, [role=main]"));
+        if (/\/(followers|following)\/?$/.test(path)) add(connectionsRoot(doc));
         if (path.startsWith("/explore/search/")) add(doc.querySelector('input[placeholder="Search"]')?.parentElement);
       }
       return [...nodes];
@@ -903,7 +912,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       if (blocked) return;
       if (attach() || missing() || (navNode && !navNode.isConnected)) batch.schedule();
       const age = Date.now() - pageAt;
-      if (missing() && age < 15_000) fallback = setTimeout(check, age < 3000 ? 500 : 2000);
+      if (missing() && age < 45_000) fallback = setTimeout(check, age < 3000 ? 500 : 2000);
     };
     let fallback = missing() ? setTimeout(check, 100) : undefined;
     teardown = () => {

@@ -252,7 +252,8 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
         store = held(feedStore<R, V>(hacklet.context(context), name, {
           key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid && key !== "explore",
-        }), name === FEEDS.home || name === FEEDS.grid);
+        }), name === FEEDS.home || name === FEEDS.grid || name === FEEDS.threads || name === "requests" ||
+          name === FEEDS.comments || name === FEEDS.messages || name === FEEDS.people || name === FEEDS.profile);
         learn(id, name, store);
       }
       stores.set(id, store);

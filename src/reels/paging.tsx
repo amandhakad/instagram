@@ -32,12 +32,29 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
         setStalled(tail);
       }
     };
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    const timeout = () => {
       void atReelLimit(params).then(limit => stop(limit ? "bottom" : "stalled"), () => stop("stalled"));
-    }, manual ? 12_000 : params.source === "tab" ? 9000 : 4000);
-    void moreReels(params, () => live, manual).catch(() => false).then(ok => {
-      if (!ok) stop("failed");
-    });
+    };
+    const request = (restart: boolean) => {
+      const turn = ++attempt;
+      const currentTurn = () => live && turn === attempt;
+      const retry = () => {
+        if (!currentTurn()) return;
+        clearTimeout(timer);
+        if (restart || params.source !== "tab") return timeout();
+        // The site often stops at the last mounted player without an end
+        // marker. Retire the old scroller before replacing the source once.
+        attempt++;
+        timer = setTimeout(() => request(true), 900);
+      };
+      timer = setTimeout(retry, restart ? 12_000 : params.source === "tab" ? 6500 : 4000);
+      void moreReels(params, currentTurn, restart).catch(() => false).then(ok => {
+        if (!ok && currentTurn()) retry();
+      });
+    };
+    request(manual);
     return () => stop("retired");
   }, [enabled, params, tail, stalled]);
 

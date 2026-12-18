@@ -91,7 +91,7 @@ export default definePageModule({
     "ready.post": value(onInstagram(postReady), { root: 'main' }),
     "ready.comments": value(onInstagram(commentsReady), { root: 'main' }),
     "ready.profile": value(onInstagram(profileReady), { root: 'main' }),
-    "ready.follows": value(onInstagram(followsReady), { root: 'main' }),
+    "ready.follows": value(onInstagram(followsReady), { root: "body" }),
     "ready.explore": value(onInstagram(exploreReady), { root: 'main' }),
     "ready.search": value(onInstagram(searchReady), { root: 'input[placeholder="Search"]' }),
     "ready.keyword": value(onInstagram(keywordReady), { root: 'main' }),

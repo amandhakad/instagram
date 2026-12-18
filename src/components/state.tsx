@@ -1,7 +1,7 @@
 import { useData } from "../ui/data";
 import { elapsed, measuring, metric, visible } from "../data/metrics.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useRevealed, useRouterActions, useScreenActive } from "hacklet/sdk/react";
+import { useContextState, useRevealed, useRouterActions, useScreenActive } from "hacklet/sdk/react";
 import type { FeedSnapshot } from "../data";
 import { stateOf, watchdog } from "../data/state";
 import { usePageStatus, useScreenContext } from "../screen";
@@ -36,6 +36,7 @@ interface Props {
 export function ScreenState({ name, feed, loading, empty, children, seeded, replay, failed, returning, onRetry, onWebsite }: Props) {
   const context = useScreenContext();
   const page = usePageStatus();
+  const { bound, generation, loading: navigating } = useContextState(context);
   const active = useScreenActive();
   const revealed = useRevealed();
   const { reload } = useRouterActions();
@@ -68,13 +69,15 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, repl
       visible(name, feed, phase === "seeded" || (phase === "refresh-failed" && !!seeded && !feed.items.length && !feed.value), false, replay);
     }
   }, [active, revealed, phase, name, feed, seeded, replay]);
-  const waiting = phase === "loading" || phase === "seeded" || (phase === "refreshing" && page.status === "loading");
+  const waiting = phase === "loading" || phase === "seeded";
   useEffect(() => {
     setStalled(false);
     if (!active || revealed || !waiting) return;
     if (measuring()) start.current = performance.now();
-    return watchdog(context, () => setStalled(true));
-  }, [context, name, page.url, active, revealed, waiting, attempt, published, forced]);
+    // Re-arm on real progress. A slow connection can take longer than
+    // a bound document to produce even its first byte.
+    return watchdog(context, () => setStalled(true), forced ? undefined : navigating || !bound ? 35_000 : 20_000);
+  }, [context, name, page.url, active, revealed, waiting, attempt, published, forced, bound, generation, navigating, page.status, page.stale, page.signedIn]);
   useEffect(() => {
     if (!busy) return;
     const timer = setTimeout(() => { lock.current = false; setBusy(false); }, 800);
@@ -104,7 +107,7 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, repl
   };
 
   if (phase === "signed-out") return <SignInPrompt reason="Sign in to see this page." />;
-  const message = late ? attempt ? "Instagram still isn't answering. You may need to reopen the app." : "Instagram isn't answering."
+  const message = late ? "Still waiting for Instagram. This page will update when it loads."
     : phase === "refresh-failed" ? "Couldn't refresh. Showing the last copy." : "Couldn't load this page.";
   return <>
     {problem && <div className="load-error" role="alert">
@@ -113,6 +116,6 @@ export function ScreenState({ name, feed, loading, empty, children, seeded, repl
       {onWebsite ? <button type="button" className="secondary" onClick={onWebsite}>View website ↗</button>
         : <OpenOnWebsite label="View website" />}
     </div>}
-    {phase === "empty" ? empty : phase === "error" ? null : phase === "loading" ? !late && loading : children}
+    {phase === "empty" ? empty : phase === "error" ? null : phase === "loading" ? loading : children}
   </>;
 }

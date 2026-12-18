@@ -392,12 +392,20 @@ export const GRID = 'a[href*="/p/"], a[href*="/reel/"]';
 export function connections(main: Element) {
   const avatars: Element[] = [];
   for (const node of main.querySelectorAll(AVATAR + ', h1,h2,h3,h4,[role="heading"],span,div[dir="auto"]')) {
-    if (node.matches(AVATAR)) avatars.push(node);
-    else if (/^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
+    if (node.closest('nav, [role="navigation"], [hidden], [aria-hidden="true"]')) continue;
+    if (node.matches(AVATAR)) {
+      if (!node.closest("header")) avatars.push(node);
+    }
+    else if (!node.childElementCount && /^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
       return { avatars, suggested: true };
     }
   }
   return { avatars, suggested: false };
+}
+
+export function connectionsRoot(doc: Document) {
+  return doc.querySelector('[role="dialog"]:has(input[aria-label="Search input"]), [role="dialog"]:has(a[href$="/followers/"])')
+    ?? doc.querySelector('main, [role="main"]');
 }
 
 export const personRow = (avatar: Element) => rowOf(avatar, AVATAR, avatar.closest("main"));
@@ -506,11 +514,16 @@ export function directList(doc: Document, requests: boolean) {
   const rows = [...doc.querySelectorAll(THREAD)].filter(row => !row.querySelector(THREAD));
   const heading = [...doc.querySelectorAll('h1, h2, h3, [role="heading"], header span')]
     .find(node => /^(message requests|requests)$/i.test(clean(node.textContent, 80)));
+  const chats = /^chats will appear here(?: after you send or receive a message)?[.!]?$/i;
   const empty = requests
     ? /^(?:no (?:new )?(?:message )?requests(?: yet)?|you (?:don['’]t have (?:any )?|have no )(?:message )?requests(?: right now)?|(?:new )?message requests (?:will )?(?:appear|show up) here)[.!]?$/i
-    : /^(?:chats will appear here|no messages(?: yet)?)[.!]?$/i;
+    : /^no messages(?: yet)?[.!]?$/i;
   const blank = (requests || !rows.length) && [...doc.querySelectorAll('h1,h2,h3,h4,[role="heading"],span,p,div[dir="auto"]')]
-    .some(node => !node.closest('button, [role="button"], [role="article"], a') && empty.test(clean(node.textContent, 120)));
+    .some(node => {
+      if (node.closest('button, [role="button"], [role="article"], a, [hidden], [aria-hidden="true"]')) return false;
+      const text = clean(node.textContent, 120);
+      return empty.test(text) || chats.test(text) && !rows.some(row => !row.closest('[role="navigation"]'));
+    });
   if (requests && blank) return { rows: [], empty: true };
   if (requests && !heading || !requests && heading && !rows.length) return { rows: [], empty: false };
   const shown = requests ? rows.filter(row => !row.closest('[role="navigation"]') || heading?.closest('[role="navigation"]')?.contains(row)) : rows;

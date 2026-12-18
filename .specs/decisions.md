@@ -491,3 +491,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0103: Finish the website return even when timing differs
 
 2026-12-18, native parity phone follow-up. Done can run while the editor still owns the website address. Restore the Create overlay without issuing a second Back. A quick acknowledgment can also beat the profile read. Wait for that bounded read and ignore a stale result. Hide relationship actions until the session distinguishes another person. These refine decisions 0094 and 0098.
+
+## decision-0104: Keep late lists and retry a quiet tail once
+
+2026-12-18, native parity phone follow-up. A slow document and a quiet list need different handling. Restart the wait on binding and readiness changes. Keep delivered rows ahead of route timeouts. Accept an explicit Direct empty state and distinguish a connection list from the profile header left during navigation. After one quiet page, repeat the read with backoff. Only a still active Reels tab may restart its source. This extends decisions 0088, 0089, 0096 and 0097.

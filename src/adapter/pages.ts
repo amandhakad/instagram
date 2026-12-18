@@ -2,7 +2,7 @@ import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  connections, directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  connections, connectionsRoot, directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
@@ -58,8 +58,10 @@ export function profileReady(doc: Document) {
 }
 
 /** Followers and following, once a row or the empty text shows. */
-export const followsReady = (doc: Document) =>
-  check(doc) && (doc.querySelector(`main ${AVATAR}`) !== null || !!doc.querySelector("main") && connections(doc.querySelector("main")!).suggested || /No (followers|users)|isn't following anyone/i.test(doc.querySelector("main")?.textContent ?? ""));
+export function followsReady(doc: Document) {
+  const root = connectionsRoot(doc);
+  return check(doc) && !!root && (connections(root).avatars.length > 0 || /No (followers|users)|isn't following anyone/i.test(root.textContent ?? ""));
+}
 
 /** Explore, once the grid shows. */
 export const EXPLORE_TILES = 'a[href^="/p/"], a[href^="/reel/"]';

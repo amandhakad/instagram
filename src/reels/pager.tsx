@@ -258,7 +258,7 @@ export function ReelsScreen() {
   // ---- More reels -----------------------------------------------------------------------------
 
   // Leave an individual link on its own page until that page supplies its video.
-  const near = (wantsNext || autoScroll) && rows.length - index <= 4 &&
+  const near = (wantsNext || autoScroll) && rows.length - index <= (params.source === "tab" ? 6 : 4) &&
     (params.source !== "code" || !!videoOf(rows[0]));
   const more = useReelPaging(params, rows, complete, active && !sheet && near);
   const atEnd = rows.length > 0 && index === rows.length - 1;

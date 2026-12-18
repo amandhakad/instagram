@@ -6,11 +6,15 @@ export type ScreenPhase = "signed-out" | "error" | "empty" | "loading" | "seeded
 export function stateOf(feed: FeedSnapshot, page: RouteStatus, seeded = false, failed = false): ScreenPhase {
   if (page.status === "auth" || page.signedIn === false) return "signed-out";
   const has = feed.items.length > 0 || !!feed.window?.keys.length || feed.value !== null;
+  // The route's readiness deadline can expire before a successful delivery.
+  if (!failed && feed.status === "ready" && !feed.error) {
+    if (has) return "content";
+    if (feed.complete) return "empty";
+  }
   if (failed || page.status === "error" || feed.status === "error" || feed.error) {
     return has || seeded ? "refresh-failed" : "error";
   }
-  if (has) return feed.status === "ready" ? "content" : "refreshing";
-  if (page.status === "ready" && !page.stale && feed.status === "ready" && feed.complete) return "empty";
+  if (has) return "refreshing";
   return seeded ? "seeded" : "loading";
 }
 
@@ -18,7 +22,7 @@ export const STALL_MS = 12_000;
 
 // One timer per context. A header and grid may start waiting at different times.
 const deadlines = new Map<string, { timer?: ReturnType<typeof setTimeout>; pending: Map<() => void, number> }>();
-export function watchdog(context: string, stalled: () => void) {
+export function watchdog(context: string, stalled: () => void, delay = STALL_MS) {
   let entry = deadlines.get(context);
   if (!entry) {
     entry = { pending: new Map() };
@@ -41,7 +45,7 @@ export function watchdog(context: string, stalled: () => void) {
       schedule();
     }, Math.max(0, next - Date.now()));
   }
-  queue.pending.set(stalled, Date.now() + STALL_MS);
+  queue.pending.set(stalled, Date.now() + delay);
   schedule();
   return () => { if (queue.pending.delete(stalled)) schedule(); };
 }
