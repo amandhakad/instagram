@@ -14,7 +14,7 @@
  */
 import type { CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, userOf, validCode, validUser } from "../model.ts";
-import { buttonLabel, clean, permalinkOf, personRow } from "../adapter/read.ts";
+import { buttonLabel, commentKey, commentRow, replyButton, clean, permalinkOf, personRow } from "../adapter/read.ts";
 import { expect, resultOf, takeRoots } from "./mutations.ts";
 import { feedOrderOf } from "./lists.ts";
 
@@ -222,7 +222,7 @@ function reelFollows(group: Element, user: string) {
   });
 }
 
-interface ActArgs { reel?: unknown; write?: unknown; action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
+interface ActArgs { parent?: unknown; reel?: unknown; write?: unknown; action?: unknown; code?: unknown; user?: unknown; on?: unknown; id?: unknown; dryRun?: unknown; text?: unknown }
 
 const report = (base: Partial<ActReport> & Pick<ActReport, "status" | "dryRun" | "path">): ActReport => ({
   action: null, target: null, on: null, proven: 0, controls: 0, state: "unknown", wouldClick: [], ...base,
@@ -370,7 +370,7 @@ export function confirmUnfollow(doc: Document, user?: unknown, write?: unknown):
   };
 }
 
-const BOX = 'textarea[aria-label^="Add a comment"]';
+const BOX = ':is(textarea[aria-label^="Add a comment"], form textarea[placeholder^="Add a comment"])';
 
 /**
  * The comment box for post `code`: the one inside the one article that proves by its permalink
@@ -410,19 +410,25 @@ export function comment(doc: Document, args: ActArgs): ActReport | CommandSteps 
   // comments page puts its Post button beside the form, not in it.
   const holder = boxes[0]!.closest("section") ?? boxes[0]!.closest("form");
   if (!holder) return report({ ...base, status: "no-control", proven: 1, controls: 1, matched: found.matched, reason: "the comment box has no section or form" });
+  const parents = args.parent ? [...doc.querySelectorAll("main time")].filter(time => commentKey(time) === args.parent) : [];
+  const reply = parents.length === 1 ? replyButton(commentRow(parents[0]!)) : null;
+  if (args.parent && !reply) return report({ ...base, status: "no-control", reason: "Reply is unavailable. Choose a mention instead." });
   const out = report({ ...base, status: "would-click", proven: 1, controls: 1, matched: found.matched, wouldClick: [BOX, 'section button "Post"'] });
   if (dryRun) return out;
   clearMark(doc);
   const token = lastToken = tokenOf(args.write) ?? `act.${++tokens}`;
   holder.setAttribute(MARK, token);
+  reply?.setAttribute(MARK, token + ".reply");
   setTimeout(() => clearMark(doc, token), 15_000);
   const id = typeof args?.id === "string" && /^\d{1,30}$/.test(args.id) ? args.id : null;
   expect({ token, action: "comment", on: true, id });
   const scope = `[${MARK}="${token}"]`;
   return {
-    guard: element => !!element && holder.isConnected && holder.contains(element) &&
+    guard: (element, completed) => !!element && holder.isConnected &&
+      (reply && !completed ? element === reply && commentKey(parents[0]!) === args.parent : holder.contains(element)) &&
       postRef(doc.location.pathname.replace(/comments\/$/, ""))?.code === code,
     steps: [
+      ...(reply ? [{ op: "click" as const, target: { css: '[' + MARK + '="' + token + '.reply"]', strict: true } }] : []),
       { op: "fill", target: { css: `${scope} ${BOX}`, strict: true }, value: text },
       { op: "click", target: { css: `${scope} :is(button, [role=button])`, text: "Post", exact: true }, timeoutMs: 3000 },
     ],

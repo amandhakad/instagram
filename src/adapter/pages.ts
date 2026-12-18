@@ -1,3 +1,4 @@
+import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
@@ -121,6 +122,25 @@ export function stepTo(doc: Document, selector: string): number | null {
 
 /** A missing layout permits a later measurement. Only the feed proves growth. */
 export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false } {
+  if (args?.list) {
+    const route = path(doc);
+    const list = args.list;
+    const matches = list === "comments" ? /\/comments\/?$/.test(route)
+      : list === "people" ? /\/(followers|following)\/?$/.test(route)
+      : list === "threads" && /^\/direct\/inbox\/?$/.test(route);
+    if (!matches) return { layout: false };
+    if (list === "comments") {
+      let box = [...doc.querySelectorAll("main time")].at(-1)?.parentElement;
+      while (box && box !== doc.body) {
+        if (box.scrollHeight > box.clientHeight && /auto|scroll/.test(doc.defaultView?.getComputedStyle(box).overflowY ?? "")) {
+          return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: box.scrollHeight } }] };
+        }
+        box = box.parentElement;
+      }
+    }
+    const page = doc.scrollingElement;
+    return page ? { steps: [{ op: "scroll", to: { y: page.scrollHeight } }] } : { layout: false };
+  }
   // Instagram can leave a gap after its last mounted article. Bring the
   // loading indicator itself into view without scrolling past it.
   if (!args?.grid && path(doc) === "/") {
@@ -192,7 +212,8 @@ export function openCreate(doc: Document): CommandResult {
 /** Types a search into the website's search box; the results follow the box. */
 export function search(doc: Document, args?: Record<string, unknown>): CommandResult {
   const text = typeof args?.q === "string" ? args.q.slice(0, 100) : "";
-  const box = 'input[placeholder="Search"]';
+  if (args?.people && !/\/(followers|following)\/?$/.test(path(doc))) throw new Error("Not on a connections list");
+  const box = args?.people ? 'input[aria-label="Search input"]' : 'input[placeholder="Search"]';
   if (!doc.querySelector(box)) throw new Error("This page has no search box");
   return { steps: [{ op: "fill", target: { css: box }, value: text }], until: now => now.querySelector<HTMLInputElement>(box)?.value === text };
 }

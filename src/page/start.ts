@@ -107,7 +107,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     state.rows = joined(state.rows, rows, way);
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
-    const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid);
+    const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid || name === FEEDS.comments || name === FEEDS.people || name === FEEDS.threads);
     const count = state.rows.length;
     if (!settle(state, options.max, BYTES_MAX, tail)) return;
     // Drop whole grid rows to keep the columns of the remaining tiles stable.
@@ -188,7 +188,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   };
   const people = (json: unknown, userId: string | null, which: "followers" | "following" | null, params?: URLSearchParams) => {
     const found = peopleOf(json, me);
-    if (!found.people.length) return;
+    if (params?.get("query") || params?.get("search_surface") || !found.people.length && found.more !== false) return;
     for (const person of found.people) if (person.id) remember(users, person.id, person.user);
     const here = keyHere(FEEDS.people);
     const owner = userId ? users.get(userId) : null;
@@ -614,6 +614,11 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const post = [...main.querySelectorAll("article")].map(readPost).find(item => item?.code === key);
         if (post && post.code === key) setFromDom(name, key, post);
       } else if (name === FEEDS.comments) {
+        if (key && /\/comments\/?$/.test(path)) {
+          const first = main.querySelector("time");
+          const caption = first && readComment(first);
+          if (caption?.readOnly && caption.parts.length) setFromDom("caption", key, caption);
+        }
         domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
       } else if (name === FEEDS.profile && key && !tapped.has(idOf(name, key))) {
         const header = main.querySelector("header");
@@ -624,21 +629,35 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const keys = index.grid();
         domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, link => keys.get(link)!);
       } else if (name === FEEDS.people) {
+        const input = main.querySelector<HTMLInputElement>('input[aria-label="Search input"]');
+        if (key) setFromDom("people.search", key, !!input);
+        if (input?.value.trim() && key) {
+          const query = normQuery(input.value);
+          const results = [...main.querySelectorAll(AVATAR)].map(readPerson).filter(row => row !== null);
+          if (results.length || /No results|No users/i.test(main.textContent ?? "")) {
+            merge("people.results", key + ":" + query, results.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: true });
+          }
+          continue;
+        }
         if (tapped.has(idOf(name, key))) continue;
         const keys = index.people();
         domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, avatar => keys.get(avatar)!, false);
       }
     }
-    if (/^\/notifications\/?$/.test(path)) {
-      if (!tapped.has(FEEDS.activity)) {
+    if (/^\/(notifications|accounts\/activity)\/?$/.test(path)) {
+      if (main || !tapped.has(FEEDS.activity)) {
         const activity = index.activity();
-        domList(FEEDS.activity, undefined, () => activity.rows, activity.read, activity.key, false);
+        const rows = activity.rows.flatMap(anchor => {
+          const value = activity.read(anchor);
+          return value?.parts.length ? [{ key: value.id, value }] : [];
+        });
+        if (rows.length) merge(FEEDS.activity, undefined, rows, { way: "replace", dom: true, max: ROWS_MAX });
       }
     }
     if (/^\/direct\/inbox\/?$/.test(path)) {
       const rows = [...doc.querySelectorAll(THREAD)];
       const keys = threadKeys(rows);
-      domList(FEEDS.threads, undefined, () => rows, readThread, row => keys.get(row)!, false);
+      domList(FEEDS.threads, undefined, () => rows, readThread, row => keys.get(row)!);
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();

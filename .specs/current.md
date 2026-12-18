@@ -69,7 +69,7 @@ Status is implementation status. Evidence is in **Verification**.
 | Launch signed out | Instagram's sign-in as the website; Home after signing in | built |
 | Home: scroll, open a post, Back | Feed returns | built |
 | Like, double-tap like, save | The website's state changes; the icon follows it; failure restores the previous state. On a feed post Instagram has taken off its page, Like and Save open the post's page | built |
-| Comments on a post | A sheet over the post at half height, drags to full; reply prefills "@user"; a comment shows "Posting…" then posted, or Retry; a heart likes a comment; posting goes through the website's box | built, sheet not yet verified on a device |
+| Comments on a post | A sheet over the post at half height, drags to full; Reply selects the parent, with an explicit mention fallback; a comment shows "Posting…" then posted, or Retry; a heart likes a comment; posting goes through the website's box | built, sheet not yet verified on a device |
 | Feed tabs | The matching instagram.com feed; an empty one says so | built |
 | Story ring | The native story viewer grows from the ring and plays the person's stories, then the next people's; Back or a swipe down shrinks it into the ring | built, not yet verified on a device |
 | Feed gestures | Carousel swipe, double tap heart, pinch zoom, media viewer swipe down | built, not yet verified on a device |
@@ -193,7 +193,7 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `stories` | none | `reels_tray` | story rings |
 | `stories.media` | reel (16 kept) | `reels_media` | none |
 | `post` | shortcode | media info, `web_info` | the post page's article |
-| `comments` | shortcode | v1 comments, GraphQL comments | comment rows |
+| `comments` | shortcode | v1 comments, GraphQL comments | comment rows and a separate `caption` value |
 | `profile` | user | `web_profile_info`, user query | the profile header |
 | `public.profile` | twenty slots, primary only | public header and up to eighteen explicitly public tiles | none |
 | `grid` | profile section, Explore or keyword, up to 150 tiles | `user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags | tiles |
@@ -210,7 +210,8 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | Command | Does |
 | --- | --- |
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when one article, reel player, profile header or row proves the target and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
-| `comment` | `{ code, text, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
+| `loadMore` | `list` selects the comments container, people list or inbox. `people.search` reports a search field and `people.results` carries matches keyed by list and query. |
+| `comment` | `{ code, text, parent?, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
 | `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
 | `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
@@ -514,3 +515,7 @@ Decision 0059. Run npm run build to package relative ES modules. The first stage
 ### Return playback to the revealed website
 
 Decision 0060. View website can advance through Reels and stories beyond the initial touch. Done silences that document even when another context becomes active. Check app.page.motion around a reveal, a page change and Back. Keep the loading sentinel in layout.
+
+### Page each list through its own scroller, step 14
+
+Comments and chats now use virtual lists. Load more follows the visible tail. Connections expose search when the page has the field. Both activity URLs show the website's periods. A reply keeps its parent on retry. Phone checks remain open. Check deep paging, the last group, search and reply nesting on a post.

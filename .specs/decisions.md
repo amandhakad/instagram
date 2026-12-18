@@ -319,3 +319,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0060: Return playback to the revealed website
 
 2026-12-18, native parity phone follow-up. A review of decision 0051 found that the play listener always treated the website as covered. Track the actual revealed context across navigation. Honor a reveal that arrives before document parsing finishes. Leave Instagram in control of its viewer while revealed and silence the previous context on cover.
+
+## decision-0061: Page each list through its own scroller
+
+2026-12-18, native parity step 14. The phone showed a separate comments scroller and document scrolling for connections and Direct. Keep the response cursor and use the document for the caption and notification groups. Only a unique matching Reply control can start a thread. Identify a mention explicitly when it is the only option.

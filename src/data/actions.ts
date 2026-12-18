@@ -30,7 +30,7 @@ export interface WriteInput {
   storyUrl?: string;
   prepare?: (clock: WriteClock, remaining: number) => Promise<"here" | "individual" | "busy" | false>;
 }
-type Decision = Omit<WriteInput, "action"> & { action: Kind; text?: string };
+type Decision = Omit<WriteInput, "action"> & { action: Kind; parent?: string; text?: string };
 type Job = {
   input: Decision; key: string; account: string; epoch: number; started: number; clock: WriteClock;
   locked?: boolean; code: string; dry: boolean; submission?: string; message?: string; requested?: boolean;
@@ -254,7 +254,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       return pages.schedule(context, false, run, cancelled);
     },
     async write(input: WriteInput) { return (await submit({ ...input })).outcome; },
-    async comment(input: { code: string; text: string; id?: string | null; context: string }) {
+    async comment(input: { parent?: string; code: string; text: string; id?: string | null; context: string }) {
       return (await submit({ ...input, action: "comment", target: input.code, on: true })).outcome;
     },
     send(input: { thread: string; text: string; context: string }) {
@@ -285,7 +285,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const command = action === "send" ? "sendMessage" : action === "comment.like" ? "comments.like"
     : action === "story.like" ? "storyLike" : action === "story.reply" ? "storyReply" : action === "comment" ? "comment" : "act";
   const args = {
-    account: job.account, receipt: submission, write: submission, dryRun: dry, action, on, text, reel,
+    account: job.account, ...(input.parent ? { parent: input.parent } : {}), receipt: submission, write: submission, dryRun: dry, action, on, text, reel,
     ...(action === "follow" ? { user: target, id } : action === "send" ? { thread: target }
       : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
   };

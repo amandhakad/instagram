@@ -237,6 +237,11 @@ function replyCount(text: string) {
   return count === "1" ? "1 reply" : `${count} replies`;
 }
 
+export function replyButton(row: Element) {
+  const buttons = [...row.querySelectorAll('button,[role=button]')].filter(b => clean(b.textContent) === "Reply");
+  return buttons.length === 1 ? buttons[0] : null;
+}
+
 export function readComment(time: Element): CommentView | null {
   const row = commentRow(time);
   const userLink = [...row.querySelectorAll("a[href]")].find(link => userOf(link.getAttribute("href")) && link.textContent?.trim());
@@ -250,6 +255,7 @@ export function readComment(time: Element): CommentView | null {
   const replies = [...row.querySelectorAll("[role=button], span")].map(element => clean(element.textContent, 40))
     .find(value => /^View (all )?\d[\d,.KM]* repl/i.test(value)) ?? null;
   return {
+    mentionOnly: !replyButton(row),
     readOnly: !commentHeart(row),
     id: commentId(row) ?? `c${hash(clean(row.textContent, 400))}`,
     user,
@@ -404,7 +410,7 @@ const TRAILING_TIME = /\s*\b(\d+[smhdw]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|O
 export function activityAnchors(doc: Document): Element[] {
   const times = [...doc.querySelectorAll("abbr[aria-label]")];
   if (times.length) return times;
-  const suggested = [...doc.querySelectorAll("span[dir=auto], h2, h3, h4")].find(heading => /^Suggested for you$/i.test(clean(heading.textContent, 30)));
+  const suggested = [...doc.querySelectorAll("span, h2, h3, h4")].find(heading => /^Suggested for you$/i.test(clean(heading.textContent, 30)));
   return [...doc.querySelectorAll("[data-pressable-container]")]
     .filter(row => !row.parentElement?.closest("[data-pressable-container]") && !(suggested && before(suggested, row)))
     .map(row => row.querySelector("span[dir=auto]"))
@@ -419,7 +425,7 @@ function activityBase(time: Element): string {
 /** An activity row's key: a hash of its text, with a place for rows that read the same ("alice liked your post."). */
 export const activityKey = (time: Element) => placed(time, activityAnchors(time.ownerDocument), activityBase);
 
-export function readActivity(time: Element, id = activityKey(time), headings = time.ownerDocument.querySelectorAll("span[dir=auto], h2, h3, h4")): ActivityRow | null {
+export function readActivity(time: Element, id = activityKey(time), headings = time.ownerDocument.querySelectorAll("span, h2, h3, h4")): ActivityRow | null {
   const row = activityRow(time);
   // The heading the row is under: the last period heading before it.
   let period: string | null = null;
@@ -428,7 +434,7 @@ export function readActivity(time: Element, id = activityKey(time), headings = t
     const text = clean(heading.textContent, 30);
     if (PERIODS.test(text) && !row.contains(heading)) period = text;
   }
-  const textRoot = time.closest("span[dir=auto]");
+  const textRoot = time.closest("span[dir=auto]") ?? row.querySelector("span:has(a)") ?? row;
   const parts = textParts(textRoot, 600, "abbr, button, svg, [role=button]");
   // A time written as plain text ends the row's text: it moves to `time`.
   const plain = time.tagName === "ABBR" ? null : TRAILING_TIME.exec(clean(textRoot?.textContent, 600))?.[1] ?? null;
@@ -635,7 +641,7 @@ export function listIndex(doc: Document, main: Element | null) {
     activity() {
       const rows = activityAnchors(doc);
       const keys = indexRows(rows, activityBase);
-      const headings = doc.querySelectorAll("span[dir=auto], h2, h3, h4");
+      const headings = doc.querySelectorAll("span, h2, h3, h4");
       return { rows, key: (row: Element) => keys.get(row)!, read: (row: Element) => readActivity(row, keys.get(row), headings) };
     },
     messages() {

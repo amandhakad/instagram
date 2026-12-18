@@ -10,7 +10,8 @@
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useHacklet } from "hacklet/sdk/react";
+import { LoadMore } from "../components/more";
+import { VirtualList, useHacklet } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { BottomSheet } from "../music/bottom-sheet.tsx";
@@ -70,6 +71,7 @@ interface Pending {
   text: string;
   typed: string;
   before: Set<string>;
+  parent?: string;
   phase: "posting" | "posted" | "failed" | "unsure";
 }
 
@@ -92,6 +94,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const { actions, known } = useData();
   const hacklet = useHacklet();
   const comments = useFeed<CommentView>(FEEDS.comments, code, context);
+  const caption = useFeed<never, CommentView>("caption", code, context).value;
   const answered = useFeed<never, number>(FEEDS.commentCount, code, context).value;
   // Comments confirmed here since Instagram last gave a count: its next count holds them.
   const [added, setAdded] = useState(0);
@@ -105,8 +108,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const [expanded, setExpanded] = useState(false);
   const draft = useDraft("post." + code);
   const [submitted, setSubmitted] = useState<string | null>(null);
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const prefix = replyTo ? "@" + replyTo + " " : "";
+  const [replyTo, setReplyTo] = useState<CommentView | null>(null);
+  const prefix = replyTo ? "@" + replyTo.user + " " : "";
   const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
@@ -148,11 +151,11 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     if (left.length !== pending.length) setPending(left);
   }, [comments.items, pending]);
 
-  const post = useCallback((value: string, typed: string, id = "p" + Date.now()) => {
+  const post = useCallback((value: string, typed: string, parent?: string, id = "p" + Date.now()) => {
     const turn = epoch;
     const before = new Set(comments.items.map(item => item.id));
-    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, typed, phase: "posting", before }]);
-    const run = () => actions.comment({ code, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
+    setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, parent, typed, phase: "posting", before }]);
+    const run = () => actions.comment({ code, parent, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
     void run().then(outcome => {
       if (turn !== epoch) return;
       const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
@@ -168,10 +171,10 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     if (!value || !draft.text.trim() || submitted === draft.text) return;
     setSubmitted(draft.text);
     setReplyTo(null);
-    post(value, draft.text);
+    post(value, draft.text, replyTo?.mentionOnly ? undefined : replyTo?.id);
   };
 
-  const reply = useCallback((user: string) => {
+  const reply = useCallback((user: CommentView) => {
     setReplyTo(user);
     input.current?.focus();
   }, []);
@@ -184,12 +187,12 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
     {replyTo && <div className="cm-replying">
-      <span>Replying to @{replyTo}</span>
+      <span>{replyTo.mentionOnly ? "Mention only, no Reply button for" : "Replying to"} @{replyTo.user}</span>
       <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><Icon name="close" /></button>
     </div>}
     {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
-      <input ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo}…` : "Add a comment…"} value={text} maxLength={2200}
+      <input ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
         disabled={draft.loading} enterKeyHint="send" onChange={event => {
           const next = event.target.value;
           setSubmitted(null);
@@ -202,15 +205,20 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   </form>;
 
   return <BottomSheet open={open} onClose={onClose} onClosed={onClosed} label="Comments" header={title} tone={tone}
-    low={0.6} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
+    low={0.67} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
     <div className="cm-list" ref={list}>
       {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed"}
         onRetry={() => setAttempt(value => value + 1)}
         loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span /><span /></div>)}</div>}
         empty={!pending.length && <div className="cm-note"><p className="cm-big">No comments yet</p><p>Start the conversation.</p></div>}>
-        {comments.items.map(comment => <CommentRow key={comment.id} comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} />)}
+        {caption && <CommentRow comment={caption} now={now} onReply={reply} onLike={like} onProfile={onProfile} />}
+        <VirtualList id={"comments:" + code} estimateHeight={88} keys={comments.keys.filter(key => key !== caption?.id)} renderItem={key => {
+          const comment = comments.items[comments.keys.indexOf(key)];
+          return comment && comment.parts.length ? <CommentRow comment={comment} now={now} onReply={reply} onLike={like} onProfile={onProfile} /> : null;
+        }} />
+        {place === "here" && <LoadMore list="comments" context={context} keys={comments.keys} complete={comments.complete} after={comments.keys.at(-1) ?? null} />}
       </ScreenState>}
-      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.typed, row.id)} onDrop={() => { draft.clear(row.typed); setPending(rows => rows.filter(item => item.id !== row.id)); }} />)}
+      {pending.map(row => <PendingRow key={row.id} row={row} onRetry={() => post(row.text, row.typed, row.parent, row.id)} onDrop={() => { draft.clear(row.typed); setPending(rows => rows.filter(item => item.id !== row.id)); }} />)}
     </div>
   </BottomSheet>;
 }
@@ -219,7 +227,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   comment: CommentView;
   /** The minute tick the times count from. */
   now: number;
-  onReply: (user: string) => void;
+  onReply: (user: CommentView) => void;
   onLike: (comment: CommentView, on: boolean) => void;
   onProfile?: (user: string) => void;
 }) {
@@ -239,7 +247,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
       <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>
       <RichText parts={comment.parts} className="cm-text" />
       {!comment.readOnly && <p className="cm-actions">
-        <button type="button" onClick={() => onReply(comment.user)}>Reply</button>
+        <button type="button" onClick={() => onReply(comment)}>Reply</button>
         {comment.replies && <span>{comment.replies}</span>}
       </p>}
     </div>

@@ -28,6 +28,7 @@ export const ROUTES: RouterRoute[] = [
   { id: "reels-audio", pattern: "/reels/audio/:id", screen: "audio-host", context: "primary", ...ACCOUNT },
   { id: "reels-tab", pattern: "/reels", screen: "reels-host", context: "primary", ...ACCOUNT },
   { id: "reels-code", pattern: "/reels/:code", screen: "reels-host", context: "primary", ...ACCOUNT },
+  { id: "account-activity", pattern: "/accounts/activity", screen: "activity", context: "primary", ready: { reader: "ready.activity" }, ...ACCOUNT },
   ...WEBSITE.map((pattern, index) => ({ id: `website-${index}`, pattern, website: true })),
   // Home asks for no account: signed out, it shows its own Sign in prompt, so Done on the sign-in
   // page returns to it instead of leaving the applet (the router leaves an auth-pinned start page).

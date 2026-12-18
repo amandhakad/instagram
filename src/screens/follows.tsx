@@ -1,8 +1,9 @@
+import { LoadMore } from "../components/more";
 import { ScreenState } from "../components/state";
 import { useEffect, useMemo, useState } from "react";
-import { useRouterActions } from "hacklet/sdk/react";
+import { useCommand, useRouterActions } from "hacklet/sdk/react";
 import { profileUrl, type PersonRow } from "../model";
-import { FEEDS } from "../shared/feeds";
+import { FEEDS, normQuery } from "../shared/feeds";
 import { PeopleList } from "../components/people";
 import { ModeTabs, Notice, PageScroller, Skeleton, TopBar } from "../components/ui";
 import { useFeed } from "../ui/data";
@@ -12,7 +13,18 @@ import { useRefresh, useScreenPage } from "../screen";
 export function FollowsScreen() {
   const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("follows");
-  const people = useFeed<PersonRow>(FEEDS.people, key(FEEDS.people), context);
+  const scope = key(FEEDS.people);
+  const searchable = useFeed<never, boolean>("people.search", scope, context).value;
+  const search = useCommand<{ q: string; people: boolean }>("search", context);
+  const [query, setQuery] = useState("");
+  const q = searchable ? normQuery(query) : "";
+  const people = useFeed<PersonRow>(q ? "people.results" : FEEDS.people, q && scope ? scope + ":" + q : scope, context);
+  useEffect(() => setQuery(""), [scope]);
+  useEffect(() => {
+    if (!here || !searchable) return;
+    const timer = setTimeout(() => void search({ q, people: true }), 300);
+    return () => clearTimeout(timer);
+  }, [q, here, searchable, search]);
   const user = page.params.user ?? "";
   const which = page.routeId === "following" ? "following" : "followers";
   // The website takes a while to switch lists, so the tab moves at once and the other list's skeleton shows.
@@ -28,8 +40,10 @@ export function FollowsScreen() {
         navigate({ url: `${profileUrl(user)}${id}/`, context, mode: "replace" });
       },
     }))} />
-    <ScreenState name="people" feed={people} loading={<Skeleton label={`Loading ${asked ?? which}`} kind="people" />} empty={<Notice title={which === "followers" ? "No followers yet" : "Not following anyone yet"} />}>
+    {searchable && <label className="search-field"><input type="search" placeholder="Search" aria-label="Search connections" maxLength={80} value={query} onChange={event => setQuery(event.target.value)} /></label>}
+    <ScreenState name="people" feed={people} loading={<Skeleton label={`Loading ${asked ?? which}`} kind="people" />} empty={<Notice title={q ? "No results" : which === "followers" ? "No followers yet" : "Not following anyone yet"} />}>
       <PeopleList id={`people:${key(FEEDS.people) ?? ""}`} people={rows} context={context} />
+      {!q && <LoadMore list="people" context={context} keys={people.keys} after={people.keys.at(-1) ?? null} complete={people.complete} />}
     </ScreenState>
   </PageScroller>;
 }

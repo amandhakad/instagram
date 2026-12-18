@@ -1,7 +1,8 @@
+import { LoadMore } from "../components/more";
 import { ScreenState } from "../components/state";
 import { openWebsite } from "../navigation";
 import { useEffect, useRef, useState } from "react";
-import { useCommand, usePending } from "hacklet/sdk/react";
+import { VirtualList, useCommand, usePending } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -29,10 +30,10 @@ export function InboxScreen() {
     </header>
     <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests <Icon name="external" /></button></div>
     <ScreenState name="threads" feed={threads} loading={<Skeleton label="Loading messages" kind="inbox" />} empty={<Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>}>
-      <ul className="rows">
-        {threads.items.map((row, index) => {
-          const key = threads.keys[index]!;
-          return <li key={key}>
+      <VirtualList id="inbox" className="rows" keys={threads.keys} estimateHeight={72} renderItem={key => {
+          const row = threads.items[threads.keys.indexOf(key)];
+          if (!row) return null;
+          return <>
             <button type="button" className="row" disabled={opening !== undefined} onClick={() => void open({ key })}>
               <Avatar src={row.avatar} size={56} name={row.title} />
               <span className="row-text">
@@ -40,9 +41,9 @@ export function InboxScreen() {
                 <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
               </span>
             </button>
-          </li>;
-        })}
-      </ul>
+          </>;
+        }} />
+      <LoadMore list="threads" context={context} keys={threads.keys} after={threads.keys.at(-1) ?? null} complete={threads.complete} />
     </ScreenState>
   </PageScroller>;
 }

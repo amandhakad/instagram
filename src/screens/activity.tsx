@@ -28,6 +28,7 @@ export function ActivityScreen() {
     <TopBar title="Notifications" />
     <ScreenState name="activity" feed={rows} loading={<Skeleton label="Loading notifications" kind="activity" />} empty={<Notice title="No notifications"><p>Likes, comments and follows show up here.</p></Notice>}>
       <VirtualList id="activity" className="rows" keys={keys} estimateHeight={64} renderItem={render} />
+      <p className="muted padded">End of notifications shown by Instagram.</p>
     </ScreenState>
   </PageScroller>;
 }
