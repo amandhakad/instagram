@@ -48,7 +48,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | --- | --- | --- | --- | --- |
 | 1 Onboarding | Signed-in detection, sign-in prompt, account switcher | | Log in, sign up, forgot password, profile setup, sign in to another account | Teen Account creation flow |
 | 2 Home | Share and More sheets, top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, muted autoplay with sound control, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Instagram recipients, report, playback without a media URL | GIF comments |
-| 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020), Your story ring | | Camera, editor and highlight replies | |
+| 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video that starts muted with a sound toggle), replies, reactions and like through the story page (decision-0020), Your story ring | | Camera, editor and highlight replies | |
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
 | 5 Creation | Create sheet, JPEG picker, preview and caption draft | | Editing and final Share | Reel timeline editor, Live from the web |
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
@@ -216,11 +216,11 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | --- | --- |
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when one article, reel player, profile header or row proves the target and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
 | `accounts.open`, `accounts.read`, `accounts.add`, `accounts.switch` | Open the own profile dialog. Read unique rows and counts. Add opens login and Switch requests a matching account. The session feed establishes the owner. |
-| `create.attach` | Locate one JPEG input and attach the chosen photo only after proving the account and menu. |
-| `story.heart` | Read the heart on the current story. |
+| `create.attach` | Verify the account, menu and single JPEG input. Select Post, attach once and wait for the editor preview and Next. |
+| `story.heart` | Check the current story for a viewer gate or a heart outside feed articles. |
 | `comment` | `{ code, text, parent?, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
-| `confirmUnfollow` | After an unfollow's click, clicks the confirm dialog's Unfollow when the dialog asks; withdrawing a request often has none |
+| `follow.state` | Read the relationship on the matching profile for a checked follow. The original `act` grant covers both Unfollow clicks. A withdrawal can answer without a dialog. |
 | `reveal` | `{ code }`: scrolls toward a post the site took off its page, by the feed's order, until its article shows; `act` is tried once more after it |
 | `locate` | `act` as a dry run: reports what a write would click, clicking nothing |
 | `loadMore` | Scrolls once past the last measured item. The list selects the comments container, connections or inbox. Reports missing layout without scrolling. Home and grids wait for new visible keys |
@@ -415,7 +415,7 @@ Step 6. An account change replaces the old screens with Home, so Back cannot reo
 | Comment and story hearts | Run a guarded command through the same journal. Only a matching answer confirms a click. A comment heart waits 1.2 seconds for the answer on the page. W2 remains open. The earlier phone run failed before a click. Verify the live row identity and control before changing the selector. |
 | Comment, message and story reply | Keep typed drafts for comments and Direct. Show a local row during submission. Match a posted comment to a new row by the current author and text. Keep the list in place. |
 
-Writes wait up to 15 seconds for readiness. A refused toggle rolls back with Retry. Account refusal offers Reload. A website dialog offers View website. An uncertain tap keeps its state with a question mark. Check opens Needs checking. Back closes the sheet. Visit the matching website item before using I checked. A pending journal receipt resurfaces on the next attempt after restart. A receipt without a check callback stays unresolved.
+Writes wait up to 15 seconds for readiness. A refused toggle rolls back with Retry. Account refusal offers Reload. A website dialog offers View website. An uncertain tap keeps its state with a question mark. Check opens Needs checking. Back closes the sheet. Visit the matching website item before using I checked. A pending journal receipt resurfaces on the next attempt after restart. I checked clears the review and reconciles a proven follow state. When the callback is missing, look up the same submission. A dispatching or unread receipt still blocks another write.
 
 With detailed logging and instagram.dryRun set to 1, set instagram.forceUnknown to 1 in foreground local storage to simulate an uncertain outcome after locating a control. Remove both flags afterwards. Compare app.write, app.reels.target, app.sheet and app.review. Local checks and synthetic queue checks passed. Timing, delivery, website dialogs and the sheet return still need phone verification.
 
@@ -541,7 +541,7 @@ The profile menu opens Settings, Saved, Archive, Close friends and Instagram set
 
 ### Hand the selected photo to the website editor, step 18
 
-The create overlay protects a local photo and caption draft. Next opens the header menu and create.attach requires one matching file input and a verified account. The user can copy the draft and finish on Instagram. The picker releases files on removal or exit. Phone checks remain open. Verify input uniqueness and capture editor stages, the final Share control and confirmation. Native publishing remains blocked.
+The Create overlay keeps the photo handle and caption in memory through Finish in Instagram and Done. Next chooses Post in the verified menu and attaches one JPEG to the matching input. A preview and Next in the editor confirm handoff. An uncertain attachment stays locked. The person can copy the caption and finish editing and publishing on Instagram. Discard or account change releases the file. App closure or the SDK time limit can expire the handle. Check handoff and cancellation on a phone without publishing.
 
 ### Switch through Instagram's own account dialog, step 19
 
@@ -659,4 +659,16 @@ Decision 0091. Home remembers the active feed position while covered and reveals
 
 Decisions 0092 and 0093. Prefer Instagram images for the same author and defer retries until scrolling settles. Check app.media by family and request mode. The network cause remains unknown. Feed cards show posters during scrolling, then mount one player for the most visible eligible card. Verify app.feed.play, viewer handoff, frame times, idle CPU and memory after repeated reel swipes.
 
-Interactive Home uses 431,348 JavaScript bytes across the entry, renderer and shared chunks. The viewer chunk loads separately. Local checks passed with the existing five-context warning. The byte count does not measure launch time.
+### Second phone follow-up
+
+Decisions 0094, 0095 and 0103. Reel Unfollow opens the author's profile. A new website dialog must match the original tap. The mutation confirms the outcome. Check app.unfollow and app.write, then app.review on an uncertain follow. Follow and Message require a different signed-in person. A mounted reel can use a centered video with margins and matching author evidence. Check all four Like and Save directions for app.reels.target here, app.write navigated false and at most 1,200 ms. A missing match can still require a permalink.
+
+Decisions 0096 and 0097. Direct waits for rows or an explicit empty message. A short inbox can finish without paging. Leaving the inbox clears an open error. Check cold delivery, chat return and empty Requests. The earlier long delay needs a live timing trace. Connections stop at suggested accounts. Check a short list and a filtered one. The page heading reader decodes entity references. Profile shares supply a plain title. Check the preview Android generates.
+
+Decisions 0098, 0099 and 0103. Verify app.create.attach and app.create.return with a caption and photo, including Done after a redirect. Each story video starts muted. Progress follows playback. A heart tap waits for the viewer and can reload the document once before dispatch. Check app.story.play and app.story.target, pause, sound and the next item. Compare the same Home post's counts before and after dismissal. Code inspection found no reset on close.
+
+Decisions 0100 through 0102. Back from an Explore detail keeps the originating context. Search restores the Explore address and excludes stale profile grids. Verify Back during a Reels transition too. Check the front dialog, viewer, tabs, review row, link targets, spoken labels and focus return with the keyboard open and closed. The own profile root omits Back. On restart, Home follows feed growth for up to twelve seconds. Touch ends restoration. Verify app.scroll.restore against the available feed.
+
+These changes passed local checks. The phone journeys and latency targets remain unverified.
+
+Interactive Home uses 432,790 JavaScript bytes across the entry, renderer and shared chunks. The viewer chunk loads separately. Local checks passed with the existing five-context warning. The byte count does not measure launch time.
