@@ -1,5 +1,5 @@
 import { useData } from "../ui/data";
-import { paging } from "../data/metrics.ts";
+import { metric, paging } from "../data/metrics.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
@@ -70,6 +70,10 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
         } else if (result.outcome === "failed" || result.value?.layout === false) {
           failure = "failed";
           finish(false, true);
+        } else if (!grid && !list && attempt === 0 && result.outcome === "done") {
+          // Virtual spacers may grow after the initial scroll. Never chase a
+          // moving tail indefinitely or start a new job without user input.
+          timer = setTimeout(() => measure(1), 2500);
         }
       }, undefined);
     };
@@ -79,8 +83,11 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   useEffect(() => () => running.current?.retire(), []);
   useEffect(() => {
     running.current?.check();
+    if (front && stuck && after && after !== stuck && !grid && !list) {
+      metric("home.recovered", { total: keys.length });
+    }
     if (!front || after !== stuck) setStuck(null);
-  }, [keys, front, complete, after, stuck]);
+  }, [keys, front, complete, after, stuck, grid, list]);
 
   useEffect(() => {
     const element = sentinel.current;

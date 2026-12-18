@@ -30,7 +30,7 @@ import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./m
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietMotion, quietVideos } from "./quiet.ts";
-import { emptyVariant } from "../adapter/pages.ts";
+import { emptyVariant, pastHomeStep } from "../adapter/pages.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -635,11 +635,11 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
           const kept = new Set(byCode.keys());
           let at = articles.length - 1;
           while (at >= 0 && !kept.has(postKey(articles[at]))) at--;
-          if (at >= 0 && at + 1 < articles.length) {
+          if (at + 1 < articles.length && (at >= 0 || pastHomeStep(doc))) {
             const extra = articles.slice(at + 1).flatMap(article => {
               if (article.querySelector('[aria-label="Sponsored"]') || /\bSponsored\b/.test(article.textContent ?? "")) return [];
               const post = readPost(article);
-              if (!post || kept.has(post.code)) return [];
+              if (!post || kept.has(post.code) || existing.retired?.has(post.code)) return [];
               return [{ key: post.code, value: post }];
             });
             if (extra.length) merge(name, key, extra, { way: "append", max: POSTS_MAX, dom: true });

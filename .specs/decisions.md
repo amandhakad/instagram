@@ -427,3 +427,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0087: Keep website returns and notifications with their owners
 
 2026-12-18, native parity review. Refine decisions 0075 and 0076. A covered document may update a post field only for the active view and its own context. Evict only completed fields at the shared limit. Protect uncertain receipts even if the overlay was cleared on account change. After a definite failure, an explicit Reel retry uses the latest tap and its targeting callback. Recreate the notification detector when the account key changes even if all switches match.
+
+## decision-0088: Follow the measured Home tail through delayed deliveries
+
+2026-12-18, native parity follow-up. The developer reported a stalled list with more than one loader. A loader may belong to an earlier article. Use a single measured scroll per command and remeasure once if the tail stays put. Allow the mounted articles to continue the same Home window after virtualisation removes its overlap. Keep the retry attached to the old tail and retain the existing limits on idle work.

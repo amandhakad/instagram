@@ -99,12 +99,7 @@ export const query = value(doc => doc.querySelector<HTMLInputElement>('input[pla
 
 // ---- Commands ---------------------------------------------------------------------------------
 
-/**
- * Where `loadMore` scrolls: just past the last item, so it leaves the view, as does every item
- * above it, and Instagram's loader below it comes in. Never the document's very end, where
- * Instagram keeps autoplaying a video for nobody. Null (the end) when the page has no layout to
- * measure or already stands past its last item.
- */
+/** A grid can stop at its last tile. Home has virtual spacers after mounted articles. */
 export function stepTo(doc: Document, selector: string): number | null {
   const items = doc.querySelectorAll(selector);
   const last = items[items.length - 1];
@@ -118,6 +113,14 @@ export function stepTo(doc: Document, selector: string): number | null {
   // Already there, and nothing came: the end it is, as before.
   if (view.scrollY >= below - 1) return null;
   return Math.max(0, Math.min(below, end));
+}
+
+const homeSteps = new WeakMap<Document, { href: string; y: number }>();
+
+/** A late delivery can replace every mounted article after a paging step. */
+export function pastHomeStep(doc: Document) {
+  const step = homeSteps.get(doc);
+  return !!step && step.href === doc.location.href && step.y > 0 && (doc.defaultView?.scrollY ?? 0) >= step.y - 2;
 }
 
 /** A missing layout permits a later measurement. Only the feed proves growth. */
@@ -141,19 +144,15 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
     const page = doc.scrollingElement;
     return page ? { steps: [{ op: "scroll", to: { y: page.scrollHeight } }] } : { layout: false };
   }
-  // Instagram can leave a gap after its last mounted article. Bring the
-  // loading indicator itself into view without scrolling past it.
   if (!args?.grid && path(doc) === "/") {
-    const last = [...doc.querySelectorAll("main article")].at(-1);
-    const indicator = [...doc.querySelectorAll('main [role="progressbar"]')].find(node =>
-      last && !last.contains(node) && (last.compareDocumentPosition(node) & 4) &&
-      node.querySelector('svg[aria-label="Loading..."], svg[aria-label="Loading…"]'));
     const view = doc.defaultView;
-    const rect = indicator?.getBoundingClientRect();
-    if (view && rect && rect.height > 0 && rect.bottom > view.innerHeight) {
-      const y = Math.ceil(view.scrollY + rect.bottom - view.innerHeight / 2);
-      return { steps: [{ op: "scroll", to: { y } }] };
-    }
+    const page = doc.scrollingElement;
+    if (!page || !view?.innerHeight || !doc.querySelector("main article")) return { layout: false };
+    // The first progress bar can belong to an earlier batch. Measure once per
+    // command, even when the last mounted article is above the viewport.
+    const y = Math.max(0, page.scrollHeight - view.innerHeight);
+    homeSteps.set(doc, { href: doc.location.href, y });
+    return { steps: [{ op: "scroll", to: { y } }] };
   }
   const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
   if (y === null) return { layout: false };
