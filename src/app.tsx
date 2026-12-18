@@ -15,31 +15,35 @@ import { HomeScreen } from "./screens/home";
 import { guardMusic } from "./music/guard";
 import { clearLeaving } from "./reels/navigation";
 import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
-import { viewers, loadViewers } from "./startup";
+import { viewers, extras, type chunk } from "./startup";
 
 // Load the other screens only on demand or after Home paints.
-function deferred(name: Exclude<keyof typeof import("./viewers"), "createAlerts" | "prefsOf" | "installMusic">, kind: SkeletonKind = "rows"): ComponentType {
-  return function Destination() {
-    const modules = useStore(viewers);
-    useEffect(loadViewers, []);
+function destinations<T>(source: ReturnType<typeof chunk<T>>) {
+  type ScreenName = { [K in keyof T]: T[K] extends ComponentType ? K : never }[keyof T];
+  return (name: ScreenName, kind: SkeletonKind = "rows"): ComponentType => function Destination() {
+    const modules = useStore(source);
+    useEffect(source.load, []);
     if (modules === false) return <div className="screen" role="alert">
       <p>Couldn't open this screen.</p>
-      <button className="secondary" type="button" onClick={loadViewers}>Try again</button>
+      <button className="secondary" type="button" onClick={source.load}>Try again</button>
     </div>;
     if (!modules) return <SkeletonView label="Loading" kind={kind} />;
-    const Screen = modules[name];
+    const Screen = modules[name] as ComponentType;
     return <Screen />;
   };
 }
 
+const deferred = destinations(viewers);
+const extra = destinations(extras);
+
 const SCREENS = guardMusic({
-  accounts: deferred("AccountSwitcher"), create: deferred("CreateScreen"), home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
+  accounts: extra("AccountSwitcher"), create: extra("CreateScreen"), home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
   search: deferred("SearchScreen", "search"), keyword: deferred("KeywordScreen", "grid"),
   "feed-post": deferred("FeedPostScreen", "posts"), post: deferred("PostScreen", "posts"),
   comments: deferred("CommentsScreen"), profile: deferred("ProfileScreen", "profile"),
   follows: deferred("FollowsScreen", "people"), inbox: deferred("InboxScreen", "inbox"),
   requests: deferred("RequestsScreen", "inbox"), thread: deferred("ThreadScreen", "thread"), media: deferred("MediaScreen", "viewer"),
-  story: deferred("StoryScreen", "viewer"), settings: deferred("SettingsScreen"),
+  story: extra("StoryScreen", "viewer"), settings: deferred("SettingsScreen"),
   reels: deferred("ReelsScreen", "viewer"), audio: deferred("AudioScreen"),
   "reels-host": deferred("ReelsHost", "viewer"), "reel-host": deferred("ReelHost", "viewer"),
   "audio-host": deferred("AudioHost", "viewer"),

@@ -515,3 +515,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0109: Limit inline playback to active reading
 
 2026-12-18, native parity phone follow-up. The phone kept decoding Home video at rest. This refines decision 0093. Begin on posters, allow the most visible card to play after input and stop after eight seconds without input or when covered. Keep full viewers under their existing controls. Prefer a validated 720 pixel short edge for playback where available, keep Instagram's first usable fallback and avoid React updates on every decoded grid image.
+
+## decision-0110: Preload the renderer and separate optional screens and write execution
+
+2026-12-18, native parity phone follow-up. The interactive graph already excluded the viewer entry, but that one import loaded every destination together. Split Create, stories and account switching away from the common destinations. Warm these groups on separate idle turns. Keep the write queue, account and uncertainty guards and optimistic feedback synchronous. Load execution at idle or on demand inside the existing queue. Hint only the renderer and its static dependencies at startup. Personalized Home rows remain in memory under the same account.

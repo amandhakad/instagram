@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { useScreen } from "hacklet/sdk/react";
-import { MUSIC_CONTEXT_IDS } from "../shared/music.ts";
+import { MUSIC_CONTEXT_IDS } from "../shared/music-contexts.ts";
 
 /**
  * The screens with a guard: a music context's page matches Instagram's routes by path (its "/" is

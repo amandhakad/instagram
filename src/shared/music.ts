@@ -4,12 +4,8 @@
  * framework: the page modules, the data layer and the screens all read it.
  */
 
-/** A music service the applet adds songs to, and its context id. */
-export type ServiceId = "spotify" | "ytmusic";
-
-export const SERVICE_IDS: readonly ServiceId[] = ["spotify", "ytmusic"];
-/** The contexts of the music services, which never show an applet screen. */
-export const MUSIC_CONTEXT_IDS: readonly string[] = SERVICE_IDS;
+import type { ServiceId } from "./music-contexts.ts";
+export { SERVICE_IDS, MUSIC_CONTEXT_IDS, type ServiceId } from "./music-contexts.ts";
 
 export interface ServiceInfo {
   id: ServiceId;

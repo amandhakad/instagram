@@ -1,6 +1,6 @@
 import { checkpoint } from "./checkpoint.ts";
 import type { RouterOptions } from "hacklet/sdk/router";
-import { MUSIC_CONTEXT_IDS } from "../shared/music.ts";
+import { MUSIC_CONTEXT_IDS } from "../shared/music-contexts.ts";
 
 export const storyReturn = { pending: false };
 
