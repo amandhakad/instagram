@@ -1,5 +1,5 @@
 import { useData } from "../ui/data";
-import { measuring, metric, paging } from "../data/metrics.ts";
+import { metric, paging } from "../data/metrics.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
 import { InlineError } from "./ui";
@@ -9,7 +9,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
   const scroll = useBoundedCommand<{ grid: boolean; list?: string }, { layout?: boolean; reason?: string }>("loadMore", context);
-  const position = useBoundedCommand<undefined, { measured: boolean; offsetDelta?: number; bottomDelta?: number }>("home.position", context);
+  const position = useBoundedCommand<undefined, { measured: boolean; drifted?: boolean; offsetDelta?: number; bottomDelta?: number }>("home.position", context);
   const [loading, setLoading] = useState(false);
   const front = useScreenActive();
   const { actions } = useData();
@@ -71,17 +71,22 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
           timer = setTimeout(() => measure(attempt), 500);
           return;
         }
-        if (home && attempt === 3 && measuring()) {
+        let drifted = false;
+        if (home && attempt >= 3) {
           const result = await position(undefined, { deadlineMs: 500 });
           metric("home.position", { outcome: result.outcome, ...result.value });
           job.check();
           if (running.current !== job) return;
+          drifted = result.value?.drifted === true;
+          if (attempt > 3 && !drifted) return;
         }
         const result = await scroll({ grid, list }, { deadlineMs: 1200 });
         if (running.current !== job) return;
         if (home) metric("home.step", { attempt, outcome: result.outcome, reason: result.value?.reason, code: result.code });
         if (home && attempt < 3) {
           timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
+        } else if (drifted && attempt < 7 && result.outcome === "done" && result.value?.layout !== false) {
+          timer = setTimeout(() => measure(attempt + 1), 2000);
         } else if (!home && result.value?.layout === false && attempt < 2) {
           timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
         } else if (result.outcome === "failed" || result.value?.layout === false) {

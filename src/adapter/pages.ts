@@ -127,13 +127,14 @@ export function stepTo(doc: Document, selector: string): number | null {
 
 const homeSteps = new WeakMap<Document, { href: string; y: number }>();
 
-/** Debug only. Distinguish a moving bottom from an offset below the last requested one. */
+/** Compare both offsets with the last target, and the current viewport with the live bottom. */
 export function homePosition(doc: Document) {
   const previous = homeSteps.get(doc);
   const view = doc.defaultView;
   if (!previous || previous.href !== doc.location.href || path(doc) !== "/" || !view || !doc.scrollingElement) return { measured: false };
-  const bottom = Math.max(0, doc.scrollingElement.scrollHeight - view.innerHeight);
-  return { measured: true, offsetDelta: Math.round(view.scrollY - previous.y), bottomDelta: bottom - previous.y };
+  const bottom = Math.max(0, doc.scrollingElement.scrollHeight - (doc.scrollingElement.clientHeight || view.innerHeight));
+  const offsetDelta = Math.round(view.scrollY - previous.y);
+  return { measured: true, offsetDelta, bottomDelta: bottom - previous.y, drifted: bottom - view.scrollY > 2 || offsetDelta < -2 };
 }
 
 /** A late delivery can replace every mounted article after a paging step. */
@@ -180,10 +181,12 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
     if (!doc.querySelector("main article")) return { layout: false, reason: "articles" };
     // Virtual spacers can grow after the last article mounts. Measure again
     // on each quiet boundary, without ever stepping away from the spinner.
-    const y = Math.max(0, page.scrollHeight - view.innerHeight);
+    // Let the browser clamp the scroll to its limit. Remember the reachable offset.
+    const height = page.scrollHeight;
+    const y = Math.max(0, height - (page.clientHeight || view.innerHeight));
     const href = doc.location.href;
     homeSteps.set(doc, { href, y });
-    return { steps: [{ op: "scroll", to: { y } }], guard: () => doc.location.href === href && !blocked() };
+    return { steps: [{ op: "scroll", to: { y: height } }], guard: () => doc.location.href === href && !blocked() };
   }
   const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
   if (y === null) return { layout: false };

@@ -603,3 +603,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0131: Measure drift before the final Home scroll
 
 2026-12-18, implementation choice after phone run 9. Extend decision 0124. Run 9 captured a large gap at a stall but lacked the previous target. On the last automatic attempt in debug mode, compare the current scroll offset and bottom with the previous target. Report only signed pixel differences and whether that target still exists. Do no background polling.
+
+## decision-0132: Follow a moving Home bottom during a pending request
+
+2026-12-18, requested after phone run 10. Extend decisions 0124 and 0131. Both stalls showed a growing document and an upward offset before the fourth scroll. Check the actual gap even with logging off. If the page moved, recheck every two seconds for up to four more downward corrections within the same 20 seconds. Stop on delivery, completion or retirement. Leave foreground scrolling and Back alone.
