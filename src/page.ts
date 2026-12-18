@@ -76,7 +76,7 @@ export default definePageModule({
     "search.recent": feed({ shape: "value", keyed: true }),
     [FEEDS.activity]: feed(),
     requests: feed(),
-    "ready.requests": value(onInstagram(doc => [...doc.querySelectorAll("h1, h2")].some(h => h.textContent?.trim() === "Message requests")), { root: "h1, h2" }),
+    "ready.requests": value(onInstagram(inboxReady), { root: "body" }),
     [FEEDS.threads]: feed(),
     [FEEDS.messages]: feed({ keyed: true }),
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
@@ -96,7 +96,7 @@ export default definePageModule({
     "ready.search": value(onInstagram(searchReady), { root: 'input[placeholder="Search"]' }),
     "ready.keyword": value(onInstagram(keywordReady), { root: 'main' }),
     "ready.activity": value(onInstagram(activityReady), { root: 'main, [role="main"]' }),
-    "ready.inbox": value(onInstagram(inboxReady), { root: '[role="navigation"], main' }),
+    "ready.inbox": value(onInstagram(inboxReady), { root: "body" }),
     "ready.thread": value(onInstagram(threadReady), { root: 'div[role="textbox"][contenteditable="true"]', dependsOn: ["h2"] }),
     account: value(onInstagram(doc => challenged(doc) ? null : accountEvidence(doc)), {
       root: 'nav, [role="navigation"], a[href="/explore/"], form, a[href^="/accounts/login"]',

@@ -459,3 +459,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0095: Match controls inside the active reel
 
 2026-12-18, native parity phone follow-up. Keep decision 0053's author and reel evidence. Instagram can mount the action rail beside the player and leave margins around the video. Use the visible single-player group, tolerate markup differences in accessible labels, and reject conflicting links. Allow a matching poster and author to identify the player on the uncoded tab. Keep navigation as the fallback for an absent player.
+
+## decision-0096: Use the same Direct evidence for readiness and rows
+
+2026-12-18, native parity phone follow-up. A navigation header can mount before the socket delivers a list. Continue bounded startup checks until Direct has rows or an explicit empty message. Measure the actual inbox scroller for the end of a short list. An open attempt owns an error only while its list remains visible.

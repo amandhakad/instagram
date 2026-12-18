@@ -29,6 +29,16 @@ function Chats({ requests }: { requests: boolean }) {
   const threads = useList<ThreadRow>(requests ? "requests" : FEEDS.threads, context, here);
   const [failed, setFailed] = useState(false);
   const [preview, setPreview] = useState<ThreadRow | null>(null);
+  const visible = useVisibleScreen();
+  const attempt = useRef(0);
+  useLayoutEffect(() => {
+    if (!visible) {
+      attempt.current++;
+      setFailed(false);
+      setPreview(null);
+    }
+    return () => { attempt.current++; };
+  }, [visible]);
   const select = (row: ThreadRow, key: string) => {
     selected = { row, request: requests, context, until: Date.now() + 12000 };
     setFailed(false);
@@ -36,10 +46,14 @@ function Chats({ requests }: { requests: boolean }) {
       navigate({ context, url: ORIGIN + "/direct/t/" + row.thread + "/" });
       return;
     }
+    const current = ++attempt.current;
     setPreview(row);
     void open({ key }).then(result => {
+      if (current !== attempt.current) return;
       setPreview(null);
-      if (result.outcome !== "observed") { selected = null; setFailed(true); }
+      const refused = result.outcome === "failed" && !result.partial && !result.completedSteps;
+      setFailed(refused);
+      if (refused) selected = null;
     });
   };
   const open = useCommand<{ key: string }>("openThread", context);

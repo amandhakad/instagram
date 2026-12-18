@@ -14,7 +14,7 @@ import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
-  accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
+  directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
   storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
@@ -582,7 +582,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
      * comes later joins them rather than replacing them.
      */
-    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true) => {
+    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true, complete?: boolean) => {
       // Before any query: a list an answer filled is the answer's.
       if (tapped.has(idOf(name, key))) return;
       const rows: Row[] = [];
@@ -601,7 +601,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const head = rows.findIndex(row => row.key === kept[0].key);
         if (head > 0) rows.splice(0, head);
       }
-      merge(name, key, rows, { way: merging && kept?.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true });
+      merge(name, key, rows, { way: merging && kept?.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true, complete });
     };
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
@@ -712,13 +712,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     }
     if (/^\/direct\/(inbox|requests)\/?$/.test(path)) {
       const requests = path.includes("/requests");
-      if (requests && ![...doc.querySelectorAll("h1, h2")].some(h => h.textContent?.trim() === "Message requests")) return;
       const name = requests ? "requests" : FEEDS.threads;
-      const rows = [...doc.querySelectorAll(THREAD)];
-      const keys = threadKeys(rows);
-      if (!rows.length && /Chats will appear here|No messages|No message requests/i.test(doc.body?.textContent ?? "")) {
+      const { rows, empty } = directList(doc, requests);
+      const last = rows.at(-1);
+      if (empty) {
         merge(name, undefined, [], { way: "replace", max: ROWS_MAX, complete: true, dom: true });
-      } else domList(name, undefined, () => rows, readThread, row => keys.get(row)!, !requests);
+      } else if (last) {
+        const keys = threadKeys(rows);
+        const box = inboxScroller(doc, last);
+        const fits = !!box && box.clientHeight > 0 && box.scrollHeight <= box.clientHeight + 1 &&
+          last.getBoundingClientRect().height > 0 && !box.querySelector('[role="progressbar"], [aria-busy="true"], [aria-label="Loading"]');
+        domList(name, undefined, () => rows, readThread, row => keys.get(row)!, !requests, fits);
+      }
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
@@ -882,7 +887,9 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     run();
     // Give late roots a bounded startup window. After that, respond to
     // mutations and network answers instead of scanning healthy roots.
-    const missing = () => !blocked && (session === null || (!viewer && !observed.length));
+    const awaitingList = () => /^\/direct\/(inbox|requests)\/?$/.test(path) &&
+      !lists.get(idOf(path.includes("/requests") ? "requests" : FEEDS.threads, undefined))?.shape;
+    const missing = () => !blocked && (session === null || awaitingList() || (!viewer && !observed.length));
     const check = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
       if (blocked) return;

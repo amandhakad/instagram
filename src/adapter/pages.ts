@@ -2,7 +2,7 @@ import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
@@ -77,8 +77,11 @@ export const activityReady = (doc: Document) =>
     || doc.querySelector("h4") !== null);
 
 /** The inbox, once it shows a chat or Instagram's empty text. */
-export const inboxReady = (doc: Document) =>
-  check(doc) && (doc.querySelector(THREAD) !== null || /Chats will appear here|No messages/i.test(doc.body?.textContent ?? ""));
+export function inboxReady(doc: Document) {
+  if (!check(doc) || !/^\/direct\/(inbox|requests)\/?$/.test(path(doc))) return false;
+  const list = directList(doc, path(doc).includes("/requests"));
+  return list.empty || list.rows.length > 0;
+}
 
 /** A chat, once its message box shows. */
 export const threadReady = (doc: Document) => check(doc) && !!doc.querySelector("h2") && !!doc.querySelector(BOX + ", " + MESSAGE);
@@ -132,6 +135,13 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
       : list === "people" ? /\/(followers|following)\/?$/.test(route)
       : list === "threads" && /^\/direct\/inbox\/?$/.test(route);
     if (!matches) return { layout: false };
+    if (list === "threads") {
+      const last = directList(doc, false).rows.at(-1);
+      const box = last && inboxScroller(doc, last);
+      if (box && box !== doc.scrollingElement) {
+        return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: box.scrollHeight } }] };
+      }
+    }
     if (list === "comments") {
       let box = [...doc.querySelectorAll("main time")].at(-1)?.parentElement;
       while (box && box !== doc.body) {
@@ -217,12 +227,13 @@ const BOX = 'div[role="textbox"][contenteditable="true"]';
 /** Opens a chat from the inbox by its row key (`threadKey`). */
 export function openThread(doc: Document, args?: Record<string, unknown>): CommandResult {
   const key = typeof args?.key === "string" ? args.key : "";
-  const rows = [...doc.querySelectorAll(THREAD)];
+  const requests = path(doc).includes("/requests");
+  const rows = directList(doc, requests).rows;
   const keys = threadKeys(rows);
   const index = rows.findIndex(row => keys.get(row) === key);
   if (!key || index < 0) throw new Error("This chat isn't in the inbox");
-  return { steps: [{ op: "click", target: { css: THREAD, nth: index } }],
-    guard: element => element === rows[index] && threadKeys([...doc.querySelectorAll(THREAD)]).get(element!) === key,
+  return { steps: [{ op: "click", target: { css: cssPath(rows[index]), strict: true } }],
+    guard: element => element === rows[index] && threadKeys(directList(doc, requests).rows).get(element!) === key,
     navigates: true };
 }
 

@@ -489,7 +489,29 @@ export function readActivity(time: Element, id = activityKey(time), headings = t
 // ---- Messages -------------------------------------------------------------------------------
 
 /** An inbox row: a button holding the chat's title (`span[title]`) and its last activity (`abbr`). */
-export const THREAD = 'div[role="button"]:has(span[title]):has(abbr)';
+export const THREAD = ':is(div[role="button"], button, a[href^="/direct/t/"]):has(span[title]):is(:has(abbr), :has(time), [href^="/direct/t/"])';
+
+export function directList(doc: Document, requests: boolean) {
+  const rows = [...doc.querySelectorAll(THREAD)].filter(row => !row.querySelector(THREAD));
+  const heading = [...doc.querySelectorAll('h1, h2, h3, [role="heading"], header span')]
+    .find(node => /^(message requests|requests)$/i.test(clean(node.textContent, 80)));
+  const empty = requests
+    ? /^(?:no (?:new )?(?:message )?requests(?: yet)?|you (?:don['’]t have (?:any )?|have no )(?:message )?requests(?: right now)?|(?:new )?message requests (?:will )?(?:appear|show up) here)[.!]?$/i
+    : /^(?:chats will appear here|no messages(?: yet)?)[.!]?$/i;
+  const blank = (requests || !rows.length) && [...doc.querySelectorAll('h1,h2,h3,h4,[role="heading"],span,p,div[dir="auto"]')]
+    .some(node => !node.closest('button, [role="button"], [role="article"], a') && empty.test(clean(node.textContent, 120)));
+  if (requests && blank) return { rows: [], empty: true };
+  if (requests && !heading || !requests && heading && !rows.length) return { rows: [], empty: false };
+  const shown = requests ? rows.filter(row => !row.closest('[role="navigation"]') || heading?.closest('[role="navigation"]')?.contains(row)) : rows;
+  return { rows: shown, empty: !shown.length && blank };
+}
+
+export function inboxScroller(doc: Document, last: Element) {
+  for (let box = last.parentElement; box && box !== doc.body; box = box.parentElement) {
+    if (box.clientHeight && /auto|scroll/.test(doc.defaultView?.getComputedStyle(box).overflowY ?? "")) return box;
+  }
+  return doc.scrollingElement;
+}
 
 export function threadId(row: Element) {
   const link = row.closest('a[href^="/direct/t/"]') ?? row.querySelector('a[href^="/direct/t/"]');
