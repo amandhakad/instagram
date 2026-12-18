@@ -147,7 +147,7 @@ export default definePageModule({
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
     "reels.limit": ({ document }) => reelLimit(document),
-    "reels.more": ({ document }, args) => moreReels(document, args?.key),
+    "reels.more": ({ document }, args) => moreReels(document, args?.key, args?.back === true),
     "reels.go": ({ document }, args) => goReels(document, args),
     "comments.like": ({ document }, args) => likeComment(document, args),
     "comments.likeResult": ({ document }, args) => likeCommentResult(document, args),

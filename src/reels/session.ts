@@ -272,31 +272,56 @@ export async function atReelLimit({ context, source }: PagerParams) {
 }
 
 /** Leave the queue free for writes as soon as the scroll has run. */
-export function moreReels(params: PagerParams, current: () => boolean, retry: boolean): Promise<boolean> {
-  const { context } = params;
-  return serial(context, async () => {
-    const { hacklet, router } = binding();
-    if (!current() || router.state.active !== context || router.revealed()) return false;
-    const page = sourcePage(params);
-    if (!page.here(pathOf(router.status(context).url))) return go(context, page.url, page.here);
-    const site = hacklet.context(context);
-    // Reloading /reels/<code>/ can return the same exhausted clip set.
-    // Only an explicit retry may request a fresh tab entry.
-    if (retry && params.source === "tab") {
+export async function moreReels(params: PagerParams, current: () => boolean, retry: boolean): Promise<boolean> {
+  const { context, source } = params;
+  const { hacklet, router } = binding();
+  const site = hacklet.context(context);
+  const page = sourcePage(params);
+  const turn = accountEpoch;
+  const active = () => current() && turn === accountEpoch && !checkpoint.getSnapshot() &&
+    router.state.active === context && !router.revealed();
+  if (!active()) return false;
+  if (!page.here(pathOf(router.status(context).url))) {
+    return serial(context, async () => active() && go(context, page.url, page.here), false);
+  }
+  if (retry && source === "tab") {
+    await serial(context, async () => {
+      if (!active()) return;
       if (measuring()) hacklet.debug("reels.page", { reason: "restart" });
       await site.navigate(page.url, { mode: "replace", sameDocument: false });
-      return current();
+    }, undefined);
+  }
+
+  // A restarted tab may publish its seed well before mounting a video.
+  // Wait outside the context queue so alignment and writes can proceed.
+  let moves = 0;
+  let crossed = false;
+  let back = false;
+  const started = performance.now();
+  for (let attempt = 0; active() && attempt < 12; attempt++) {
+    const result = await serial(context, async () => {
+      if (!active() || !page.here(pathOf(router.status(context).url))) return null;
+      return site.command<{ reason?: string; count?: number }>("reels.more",
+        { key: feedKeyOf(params), back }, { deadlineMs: 900 });
+    }, null);
+    if (!result || !active()) return false;
+    const reason = result.value?.reason ?? result.action.code ?? result.outcome;
+    if (measuring()) hacklet.debug("reels.page", { attempt, reason, count: result.value?.count, back, moves });
+    if (reason === "layout" || result.outcome === "retry") {
+      if (performance.now() - started > (source === "tab" ? 5000 : 1500)) return false;
+    } else if (result.outcome !== "done") return false;
+    else if (reason === "bottom") {
+      if (crossed) return true;
+      back = crossed = true;
+    } else if (result.value?.reason) return false;
+    else {
+      if (source !== "tab") return true;
+      if (!back && (++moves >= 4 || crossed)) return true;
+      back = false;
     }
-    for (let attempt = 0; attempt < 3 && current() && !checkpoint.getSnapshot(); attempt++) {
-      const result = await site.command<{ reason?: string; count?: number }>("reels.more", { key: feedKeyOf(params) }, { deadlineMs: 900 });
-      const reason = result.value?.reason ?? result.action.code ?? result.outcome;
-      if (measuring()) hacklet.debug("reels.page", { attempt, reason, count: result.value?.count });
-      if (reason !== "layout" || attempt === 2) return result.outcome === "done" &&
-        (!result.value?.reason || reason === "bottom");
-      await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt));
-    }
-    return false;
-  }, false);
+    await new Promise(resolve => setTimeout(resolve, reason === "bottom" ? 900 : 500));
+  }
+  return moves > 0;
 }
 
 /** Takes the page to an audio's page, for its reels. */

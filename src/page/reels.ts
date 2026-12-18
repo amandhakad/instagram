@@ -224,8 +224,8 @@ function reelsScroller(doc: Document): Element | null {
       const style = view?.getComputedStyle(node);
       if (!style || !/(auto|scroll)/.test(style.overflowY)) continue;
       const extra = node.scrollHeight - node.clientHeight;
-      if (extra > room) { best = node; room = extra; }
-      break;
+      if (extra > room && node.clientHeight > 0) { best = node; room = extra; }
+      if (extra > 0) break;
     }
   }
   return best;
@@ -241,7 +241,7 @@ export function reelLimit(doc: Document) {
 }
 
 /** Scroll past the last mounted player or tile. The foreground observes actual feed growth. */
-export function moreReels(doc: Document, key?: unknown) {
+export function moreReels(doc: Document, key?: unknown, back = false) {
   const source = sourceOfPath(doc.location.pathname);
   if (!source || source !== key) return { reason: "source" };
   if (doc.querySelector('[role="dialog"]')) return { reason: "dialog" };
@@ -255,9 +255,14 @@ export function moreReels(doc: Document, key?: unknown) {
     const rect = item.getBoundingClientRect();
     if (rect.height > 0) bottom = Math.max(bottom, rect.bottom - top);
   }
-  if (bottom <= 0) return { reason: "layout", count: items.length };
-  if (box && box.scrollTop + box.clientHeight >= box.scrollHeight - 2)
-    return { reason: "bottom", count: items.length };
+  if (box) {
+    const end = box.scrollHeight - box.clientHeight;
+    if (offset >= end - 2 && !back) return { reason: "bottom", count: items.length };
+    // Skipping directly to the last mounted video can miss the site's
+    // penultimate snap point. Cross it once more if already at the bottom.
+    bottom = back && offset >= end - 2 ? -Math.min(offset, box.clientHeight)
+      : Math.min(end - offset, box.clientHeight);
+  } else if (bottom <= 0 || back) return { reason: "layout", count: items.length };
   // Use a short, stable selector even when React nests the player deeply.
   for (const old of doc.querySelectorAll("[data-applet-reels]")) old.removeAttribute("data-applet-reels");
   box?.setAttribute("data-applet-reels", "");

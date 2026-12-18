@@ -431,3 +431,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0088: Follow the measured Home tail through delayed deliveries
 
 2026-12-18, native parity follow-up. The developer reported a stalled list with more than one loader. A loader may belong to an earlier article. Use a single measured scroll per command and remeasure once if the tail stays put. Allow the mounted articles to continue the same Home window after virtualisation removes its overlap. Keep the retry attached to the old tail and retain the existing limits on idle work.
+
+## decision-0089: Give the Reels scroller time to mount and cross its loading boundary
+
+2026-12-18, native parity follow-up. The phone reached a quiet last player with no confirmed end. Move the website one viewport at a time. Allow one return through the last viewport per paging request. Keep the context queue available between measurements, stop on delivery or departure and reserve a new tab document for Check again.

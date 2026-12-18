@@ -34,7 +34,7 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
     };
     const timer = setTimeout(() => {
       void atReelLimit(params).then(limit => stop(limit ? "bottom" : "stalled"), () => stop("stalled"));
-    }, manual ? 8000 : 4000);
+    }, manual ? 12_000 : params.source === "tab" ? 9000 : 4000);
     void moreReels(params, () => live, manual).catch(() => false).then(ok => {
       if (!ok) stop("failed");
     });
