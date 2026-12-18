@@ -14,7 +14,7 @@ const KEYWORD = { screen: "keyword", context: "explore", ready: { reader: "ready
  * Instagram's checks and starting a new chat. Reels pages the native Reels does not know stay the
  * website too. Paths that `/:user` would match but that are Instagram pages also stay the website.
  */
-const WEBSITE = ["/reels/*", "/stories/*", "/accounts/*", "/create/*", "/challenge/*", "/direct/new", "/direct/requests"];
+const WEBSITE = ["/reels/*", "/stories/*", "/accounts/*", "/create/*", "/challenge/*", "/direct/new"];
 const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct", "notifications"].includes(path) && !WEBSITE.includes("/" + path + "/*"));
 
 /**
@@ -38,6 +38,7 @@ export const ROUTES: RouterRoute[] = [
   { id: "search", pattern: "/explore/search", screen: "search", context: "explore", ready: { reader: "ready.search" }, ...ACCOUNT },
   { id: "tag", pattern: "/explore/tags/:tag", ...KEYWORD },
   { id: "explore", pattern: "/explore", screen: "explore", context: "explore", ready: { reader: "ready.explore" }, ...ACCOUNT },
+  { id: "requests", pattern: "/direct/requests", screen: "requests", context: "direct", ready: { reader: "ready.requests" }, ...ACCOUNT },
   { id: "inbox", pattern: "/direct/inbox", screen: "inbox", context: "direct", ready: { reader: "ready.inbox" }, ...ACCOUNT },
   { id: "thread", pattern: "/direct/t/:thread", screen: "thread", ready: { reader: "ready.thread" }, ...ACCOUNT },
   { id: "comments", pattern: "/p/:code/comments", screen: "comments", ready: { reader: "ready.comments" }, ...ACCOUNT },

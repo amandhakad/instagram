@@ -35,7 +35,7 @@ const SCREENS = guardMusic({
   "feed-post": deferred("FeedPostScreen", "posts"), post: deferred("PostScreen", "posts"),
   comments: deferred("CommentsScreen"), profile: deferred("ProfileScreen", "profile"),
   follows: deferred("FollowsScreen", "people"), inbox: deferred("InboxScreen", "inbox"),
-  thread: deferred("ThreadScreen", "thread"), media: deferred("MediaScreen", "viewer"),
+  requests: deferred("RequestsScreen", "inbox"), thread: deferred("ThreadScreen", "thread"), media: deferred("MediaScreen", "viewer"),
   story: deferred("StoryScreen", "viewer"), settings: deferred("SettingsScreen"),
   reels: deferred("ReelsScreen", "viewer"), audio: deferred("AudioScreen"),
   "reels-host": deferred("ReelsHost", "viewer"), "reel-host": deferred("ReelHost", "viewer"),
@@ -137,6 +137,7 @@ function Tabs() {
     chooseTab(tab);
   };
   const pending = useStore(requestedTab);
+  const unread = useStore(data.feed<never, { dm: number | null }>("badges", undefined, "primary")).value?.dm;
 
   return <nav className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
       {TABS.map(tab => {
@@ -145,6 +146,7 @@ function Tabs() {
           aria-current={here ? "page" : undefined} {...tap(() => choose(tab.id))}>
           {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={26} name={account.user} /></span>
             : <Icon name={tab.icon} filled={here} />}
+          {account && tab.id === "messages" && !!unread && <span className="dm-count" aria-label={unread + " unread"}>{unread > 99 ? "99+" : unread}</span>}
         </button>;
       })}
   </nav>;

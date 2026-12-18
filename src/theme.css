@@ -292,3 +292,10 @@ button[data-unconfirmed]::after { content: "?"; font-size: 14px; font-weight: 70
   .write-toast { animation: write-in 180ms ease-out; }
   @keyframes write-in { from { opacity: 0; transform: translateY(16px); } }
 }
+
+.composer-row textarea { flex: 1; min-width: 0; background: none; border: 0; resize: none; font: inherit; color: inherit; padding: 8px 0; }
+.app:has(.composer textarea:focus) .tabs { display: none; }
+.row[data-unread] .muted { font-weight: 700; color: var(--text); }
+.unread-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.tab.center { position: relative; }
+.dm-count { position: absolute; left: 53%; top: 3px; padding: 2px 5px; font-size: 11px; border-radius: 12px; color: white; background: #c32346; }

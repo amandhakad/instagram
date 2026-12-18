@@ -193,6 +193,7 @@ export interface ActivityRow {
 
 /** A chat in the inbox. Instagram's rows carry no link, so a chat opens by clicking its row by title. */
 export interface ThreadRow {
+  thread?: string;
   title: string;
   avatar: string | null;
   verified: boolean;
@@ -203,6 +204,7 @@ export interface ThreadRow {
 }
 
 export interface MessageView {
+  unsupported?: string;
   id: string;
   /** True for the account's own messages, which Instagram aligns to the right. */
   mine: boolean;

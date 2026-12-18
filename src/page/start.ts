@@ -654,10 +654,15 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         if (rows.length) merge(FEEDS.activity, undefined, rows, { way: "replace", dom: true, max: ROWS_MAX });
       }
     }
-    if (/^\/direct\/inbox\/?$/.test(path)) {
+    if (/^\/direct\/(inbox|requests)\/?$/.test(path)) {
+      const requests = path.includes("/requests");
+      if (requests && ![...doc.querySelectorAll("h1, h2")].some(h => h.textContent?.trim() === "Message requests")) return;
+      const name = requests ? "requests" : FEEDS.threads;
       const rows = [...doc.querySelectorAll(THREAD)];
       const keys = threadKeys(rows);
-      domList(FEEDS.threads, undefined, () => rows, readThread, row => keys.get(row)!);
+      if (!rows.length && /Chats will appear here|No messages|No message requests/i.test(doc.body?.textContent ?? "")) {
+        merge(name, undefined, [], { way: "replace", max: ROWS_MAX, complete: true, dom: true });
+      } else domList(name, undefined, () => rows, readThread, row => keys.get(row)!, !requests);
     }
     if (/^\/explore\/search\/?$/.test(path)) {
       const query = (doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? "").trim();
@@ -724,6 +729,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       };
       if (direct) {
         add(doc.querySelector('[role="navigation"]'));
+        add(doc.querySelector("h1")?.parentElement?.parentElement);
         const rows = doc.querySelectorAll(path.startsWith("/direct/t/") ? MESSAGE : THREAD);
         let list = rows[0]?.parentElement;
         while (list && !list.contains(rows[rows.length - 1])) list = list.parentElement;

@@ -466,6 +466,11 @@ export function readActivity(time: Element, id = activityKey(time), headings = t
 /** An inbox row: a button holding the chat's title (`span[title]`) and its last activity (`abbr`). */
 export const THREAD = 'div[role="button"]:has(span[title]):has(abbr)';
 
+export function threadId(row: Element) {
+  const link = row.closest('a[href^="/direct/t/"]') ?? row.querySelector('a[href^="/direct/t/"]');
+  return /^\/direct\/t\/([A-Za-z0-9_-]{1,80})\/?$/.exec(link?.getAttribute("href") ?? "")?.[1];
+}
+
 const threadTitle = (row: Element) => clean(row.querySelector("span[title]")?.getAttribute("title"), 120) || hash(clean(row.textContent));
 
 /** The file name of a row's picture: stable for one chat while the CDN's signed query changes. */
@@ -510,6 +515,7 @@ export function readThread(row: Element): ThreadRow | null {
     verified: row.querySelector('svg[aria-label="Verified"]') !== null,
     preview,
     time: clean(row.querySelector("abbr")?.textContent, 20) || null,
+    thread: threadId(row),
     unread: unreadMark(row),
   };
 }
@@ -531,12 +537,12 @@ export function readMessage(message: Element, id = messageKey(message), mine?: b
   const bubble = message.querySelector('[id^="double_tappable_id"]') ?? message;
   const text = [...bubble.querySelectorAll("div[dir=auto]")].map(div => clean(div.textContent, 2000)).find(Boolean) ?? null;
   const image = imageUrl([...bubble.querySelectorAll("img")].find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))?.getAttribute("src"));
-  if (!text && !image) return null;
+  const unsupported = !text && !image ? (bubble.querySelector('audio,[aria-label*="Voice"]') ? "Voice message" : "Message") : undefined;
   if (mine === undefined) {
     const rect = bubble.getBoundingClientRect();
     mine = rect.width > 0 && rect.left + rect.width / 2 > message.ownerDocument.documentElement.clientWidth / 2;
   }
-  return { id, mine, text, image };
+  return { id, mine, text, image, ...(unsupported ? { unsupported } : {}) };
 }
 
 /** The chat's header: the `h2` title and, for a one-to-one chat, the profile link next to it. */
@@ -661,7 +667,7 @@ export function listIndex(doc: Document, main: Element | null) {
 
 export function threadKeys(rows: Element[]) {
   const counts = new Map<string, number>();
-  const titles = rows.map(row => threadTitle(row));
+  const titles = rows.map(row => threadId(row) ? "thread:" + threadId(row) : threadTitle(row));
   for (const title of titles) counts.set(title, (counts.get(title) ?? 0) + 1);
   const places = new Map<string, number>();
   return new Map(rows.map((row, i) => {

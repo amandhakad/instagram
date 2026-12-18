@@ -327,3 +327,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0062: Keep link sharing on the original tap
 
 2026-12-18, native parity step 15. Android sharing requires a fresh tap. Use the same menu for posts and reels, retain the pager controls and leave recipient selection and account or content changes to the website. Keep the sheet host out of the first Home render.
+
+## decision-0063: Keep requests read only
+
+2026-12-18, native parity step 16. The phone showed an empty requests inbox and button rows without links. Prefer a thread link when present. Never enable sending in a request thread. Keep New message on Instagram because the recipient field, result and confirmation controls have no verified structure.

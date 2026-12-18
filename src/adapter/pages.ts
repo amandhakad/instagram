@@ -81,7 +81,7 @@ export const inboxReady = (doc: Document) =>
   check(doc) && (doc.querySelector(THREAD) !== null || /Chats will appear here|No messages/i.test(doc.body?.textContent ?? ""));
 
 /** A chat, once its message box shows. */
-export const threadReady = (doc: Document) => check(doc) && doc.querySelector(BOX) !== null && doc.querySelector("h2") !== null;
+export const threadReady = (doc: Document) => check(doc) && !!doc.querySelector("h2") && !!doc.querySelector(BOX + ", " + MESSAGE);
 
 /** The account evidence, as the router wants it: the username, `false` signed out, `null` unknown. */
 export function accountEvidence(doc: Document): string | false | null {
@@ -227,7 +227,9 @@ export function openThread(doc: Document, args?: Record<string, unknown>): Comma
   const keys = threadKeys(rows);
   const index = rows.findIndex(row => keys.get(row) === key);
   if (!key || index < 0) throw new Error("This chat isn't in the inbox");
-  return { steps: [{ op: "click", target: { css: THREAD, nth: index } }], navigates: true };
+  return { steps: [{ op: "click", target: { css: THREAD, nth: index } }],
+    guard: element => element === rows[index] && threadKeys([...doc.querySelectorAll(THREAD)]).get(element!) === key,
+    navigates: true };
 }
 
 /** What `sendMessage` reports instead of sending: a dry run, or a refusal. Ids and counts, never text. */

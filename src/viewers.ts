@@ -3,7 +3,7 @@ export { CommentsScreen } from "./screens/comments";
 export { ExploreScreen, KeywordScreen, SearchScreen } from "./screens/explore";
 export { FollowsScreen } from "./screens/follows";
 export { MediaScreen } from "./screens/media";
-export { InboxScreen, ThreadScreen } from "./screens/messages";
+export { InboxScreen, RequestsScreen, ThreadScreen } from "./screens/messages";
 export { FeedPostScreen, PostScreen } from "./screens/post";
 export { ProfileScreen } from "./screens/profile";
 export { SettingsScreen } from "./screens/settings";

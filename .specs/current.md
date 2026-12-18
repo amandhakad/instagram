@@ -54,7 +54,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
 | 7 Profiles | Own and other profile header, Posts / Reels / Tagged / Saved (own) grids, follow and unfollow, Message, followers and following with row follow, post screen, comments screen with posting | Highlights row, saved collections | Edit profile, share profile, close friends, archive | Reposts tab, grid reorder |
 | 8 Notifications | Activity rows grouped by period, Follow Back | | Notification settings | |
-| 9 Messages | Inbox, chat (text, shared posts, images), send text | Notes tray, unread badge on the tab | Requests, new chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
+| 9 Messages | Inbox, chat (text, shared posts, images), send text, unread badge and read-only requests | Notes tray | New chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
 | 10 Shopping and business | | | Professional dashboard, insights | Plus, gifts |
 | 11 Settings and safety | | Profile menu sheet | Settings, Accounts Center, privacy, report | Family Center supervision |
 | 4b Music (added, not in the PRD) | Music chip on posts, the media viewer and Reels, add the song to a Spotify or YouTube Music playlist (or Liked Songs) through that service's own page (decision-0017) |  | The service's sign-in; Open on a playlist | Instagram's original audio (not a released song) |
@@ -136,12 +136,13 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 | --- | --- | --- | --- |
 | reels-audio (`/reels/audio/:id`) | audio-host, which opens the `audio` overlay | primary | |
 | reels-tab, reels-code (`/reels`, `/reels/:code`) | reels-host, which opens the `reels` overlay | primary | |
-| `website-*` (other Reels pages, stories, accounts, create, challenge, new chat, requests) | website | | |
+| `website-*` (other Reels pages, stories, accounts, create, challenge, new chat) | website | | |
 | home | home | primary | `ready.feed` |
 | activity | activity | primary | `ready.activity` |
 | keyword, tag | keyword | explore | `ready.keyword` |
 | search | search | explore | `ready.search` |
 | explore | explore | explore | `ready.explore` |
+| requests | requests | direct | `ready.requests` |
 | inbox | inbox | direct | `ready.inbox` |
 | thread | thread | | `ready.thread` |
 | comments | comments (presented as a sheet) | | `ready.comments` |
@@ -153,7 +154,7 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 
 Overlay screens (`OVERLAY_SCREENS`): `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
 
-Back and Done leave New message, Requests and Edit profile through their website routes without a user pin. A website opened for Share or More from a feed post returns to the feed. View website from a Reels viewer remembers the overlay. Back closes the top layer first. At Messages, Explore, the own profile or the Reels tab it goes Home. On a Home variant it restores For you. On scrolled Home it returns to the top before leaving. The five duplicate reserved paths now use only the earlier website routes.
+Back and Done leave New message and Edit profile through their website routes without a user pin. A website opened for Share or More from a feed post returns to the feed. View website from a Reels viewer remembers the overlay. Back closes the top layer first. At Messages, Explore, the own profile or the Reels tab it goes Home. On a Home variant it restores For you. On scrolled Home it returns to the top before leaving. The five duplicate reserved paths now use only the earlier website routes.
 
 The routes are Instagram's. On a music context's page `signInUrl` is null and no account or ready evidence applies; those pages never draw a screen.
 
@@ -523,3 +524,7 @@ Comments and chats now use virtual lists. Load more follows the visible tail. Co
 ### Keep link sharing on the original tap, step 15
 
 Feed captions expand in place. Reel captions scroll independently. Share and More offer Copy link, Android sharing and website destinations. Save uses the current post and Unfollow asks for confirmation when the follow state is known. Phone checks remain open. Check Android sharing, copy feedback, scroll position on return and website menus. Website actions open the target for manual completion.
+
+### Keep requests read only, step 16
+
+The Requests route reads its own list and empty state. Chats use the tapped row as a preview, show unsupported media links, and keep the multiline composer available during a send. A bottom observer protects the reading position. The Messages tab uses the primary unread badge. Phone checks remain open. Check the keyboard, consecutive sends, the new messages button and a populated request list. Capture the recipient picker and a selected result before replacing New message.

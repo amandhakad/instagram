@@ -1,8 +1,9 @@
 import { LoadMore } from "../components/more";
 import { ScreenState } from "../components/state";
-import { openWebsite } from "../navigation";
-import { useEffect, useRef, useState } from "react";
-import { VirtualList, useCommand, usePending } from "hacklet/sdk/react";
+import { scoped } from "../data/account";
+import { openWebsite, reviewWebsite } from "../navigation";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useRouterActions, VirtualList, useCommand, usePending } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -12,38 +13,68 @@ import { useRefresh, useScreenPage } from "../screen";
 
 /**
  * The inbox, read from Instagram's page (its chats come over a socket, not an answer the page
- * module can tap). A new chat starts on Instagram's page; requests stay there too.
+ * module can tap). Instagram handles new chats and request decisions.
  */
-export function InboxScreen() {
-  const { page, context, here } = useScreenPage("inbox");
-  const threads = useList<ThreadRow>(FEEDS.threads, context, here);
+const requestsSeen = new Set<string>();
+let selected: { row: ThreadRow; request: boolean; context: string; until: number } | null = null;
+scoped(() => { selected = null; requestsSeen.clear(); });
+
+export function InboxScreen() { return <Chats requests={false} />; }
+export function RequestsScreen() { return <Chats requests />; }
+
+function Chats({ requests }: { requests: boolean }) {
+  const { navigate } = useRouterActions();
+  const { page, context, here } = useScreenPage(requests ? "requests" : "inbox");
+  const threads = useList<ThreadRow>(requests ? "requests" : FEEDS.threads, context, here);
+  const [failed, setFailed] = useState(false);
+  const [preview, setPreview] = useState<ThreadRow | null>(null);
+  const select = (row: ThreadRow, key: string) => {
+    selected = { row, request: requests, context, until: Date.now() + 12000 };
+    setFailed(false);
+    if (row.thread) {
+      navigate({ context, url: ORIGIN + "/direct/t/" + row.thread + "/" });
+      return;
+    }
+    setPreview(row);
+    void open({ key }).then(result => {
+      setPreview(null);
+      if (result.outcome !== "observed") { selected = null; setFailed(true); }
+    });
+  };
   const open = useCommand<{ key: string }>("openThread", context);
   const opening = usePending(undefined, context).map(input => invoked<{ key: string }>(input, "openThread")?.key).find(Boolean);
   const refresh = useRefresh(page, context);
   const website = (path: string) => openWebsite(ORIGIN + path);
 
+  if (preview) return <PageScroller busy context={context}>
+    <TopBar title={<span className="chat-title"><Avatar src={preview.avatar} size={30} name={preview.title} />{preview.title}</span>} />
+    <Skeleton label="Opening chat" kind="thread" />
+  </PageScroller>;
   return <PageScroller busy={refresh.busy} context={context}>
-    <header className="home-bar">
+    {requests ? <TopBar title="Message requests" /> : <header className="home-bar">
       <span className="icon-button" />
       <h1>Messages</h1>
       <button type="button" className="icon-button website-cue" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><Icon name="external" /></button>
-    </header>
-    <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => website("/direct/requests/")}>Requests <Icon name="external" /></button></div>
-    <ScreenState name="threads" feed={threads} loading={<Skeleton label="Loading messages" kind="inbox" />} empty={<Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>}>
-      <VirtualList id="inbox" className="rows" keys={threads.keys} estimateHeight={72} renderItem={key => {
+    </header>}
+    {failed && <InlineError>Couldn't open this chat. Refresh the list and try again.</InlineError>}
+    {requests ? <button type="button" className="row" onClick={() => reviewWebsite(page.url, context)}>Hidden requests in website <Icon name="external" /></button>
+      : <div className="section-head"><h2>Chats</h2><button type="button" className="link" onClick={() => navigate({ context, url: ORIGIN + "/direct/requests/" })}>Requests</button></div>}
+    <ScreenState name="threads" feed={threads} loading={<Skeleton label="Loading messages" kind="inbox" />} empty={requests ? <Notice title="No message requests yet" /> : <Notice title="No messages yet"><p>Message someone from their profile.</p></Notice>}>
+      <VirtualList id={requests ? "requests" : "inbox"} className="rows" keys={threads.keys} estimateHeight={72} renderItem={key => {
           const row = threads.items[threads.keys.indexOf(key)];
           if (!row) return null;
           return <>
-            <button type="button" className="row" disabled={opening !== undefined} onClick={() => void open({ key })}>
+            <button type="button" className="row" disabled={opening !== undefined} data-unread={row.unread || undefined} onClick={() => select(row, key)}>
               <Avatar src={row.avatar} size={56} name={row.title} />
               <span className="row-text">
                 <span className="username">{row.title}{row.verified && <Verified />}</span>
                 <span className="muted">{row.preview}{row.time && ` · ${row.time}`}</span>
               </span>
+              {row.unread && <span className="unread-dot" aria-label="Unread" />}
             </button>
           </>;
         }} />
-      <LoadMore list="threads" context={context} keys={threads.keys} after={threads.keys.at(-1) ?? null} complete={threads.complete} />
+      {!requests && <LoadMore list="threads" context={context} keys={threads.keys} after={threads.keys.at(-1) ?? null} complete={threads.complete} />}
     </ScreenState>
   </PageScroller>;
 }
@@ -51,14 +82,43 @@ export function InboxScreen() {
 /** A chat: its messages, read from the page, and a box that sends through Instagram's own message box. */
 export function ThreadScreen() {
   const { page, context, here, key } = useScreenPage("thread");
-  const header = useFeed<never, ThreadHeader>(FEEDS.thread, key(FEEDS.thread), context).value;
+  const thread = key(FEEDS.thread);
+  const [seed] = useState(() => selected?.context === context && selected.until > Date.now() &&
+    (!selected.row.thread || selected.row.thread === thread) ? selected : null);
+  useLayoutEffect(() => {
+    if (seed?.request && thread) requestsSeen.add(thread);
+    if (selected === seed) selected = null;
+  }, [seed, thread]);
+  const request = seed?.request || !!thread && requestsSeen.has(thread);
+  const header = useFeed<never, ThreadHeader>(FEEDS.thread, thread, context).value ?? (seed ? { ...seed.row, user: null } : null);
   const messages = useFeed<MessageView>(FEEDS.messages, key(FEEDS.messages), context);
   const openUrl = useOpenUrl();
   const rows = here ? messages.items : [];
   const refresh = useRefresh(page, context);
   const [pending, setPending] = useState<{ text: string; count: number; thread: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [rows.length, pending]);
+  const pinned = useRef(true);
+  const [newer, showNewer] = useState(false);
+  const bottom = () => {
+    end.current?.scrollIntoView({ block: "end" });
+    pinned.current = true;
+    showNewer(false);
+  };
+  useEffect(() => {
+    const target = end.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      pinned.current = !!entry?.isIntersecting;
+      if (pinned.current) showNewer(false);
+    }, { root: target.closest(".screen"), rootMargin: "60px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+  const tail = rows.at(-1)?.id;
+  useLayoutEffect(() => {
+    if (pinned.current) bottom();
+    else if (tail) showNewer(true);
+  }, [tail, pending]);
 
   return <div className="screen-with-composer">
     <PageScroller busy={refresh.busy} context={context} className="chat">
@@ -66,18 +126,23 @@ export function ThreadScreen() {
         <Avatar src={header.avatar} size={28} name={header.title} />{header.title}
       </button> : "Chat"} />
       <ScreenState name="messages" feed={messages} loading={<Skeleton label="Loading chat" kind="thread" />} empty={<Notice title="Say hi" />}>
-        <ol className="messages">
-          {rows.map(message => <li key={message.id} className={message.mine ? "bubble mine" : "bubble"}>
+        <VirtualList id={"messages:" + thread} keys={messages.keys} estimateHeight={48} renderItem={id => {
+          const message = rows[messages.keys.indexOf(id)];
+          if (!message) return null;
+          return <div className="messages"><div className={message.mine ? "bubble mine" : "bubble"}>
+            {message.unsupported && <button type="button" className="link" onClick={() => reviewWebsite(page.url, context)}>{message.unsupported} · Open in website <Icon name="external" /></button>}
             {message.image && <img src={message.image} alt="" referrerPolicy="no-referrer" />}
             {message.text && <p dir="auto">{message.text}</p>}
-          </li>)}
-        </ol>
+          </div></div>;
+        }} />
       </ScreenState>
       {pending && pending.thread === key(FEEDS.thread) && rows.filter(row => row.mine && flat(row.text ?? "") === flat(pending.text)).length <= pending.count &&
         <div className="messages"><div className="bubble mine" role="status"><p dir="auto">{pending.text}</p>Sending…</div></div>}
       <div ref={end} />
     </PageScroller>
-    {here && key(FEEDS.thread) && <Composer key={key(FEEDS.thread)} thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
+    {newer && <button type="button" className="secondary" onClick={bottom}>New messages</button>}
+    {request ? <button type="button" className="secondary" onClick={() => reviewWebsite(page.url, context)}>Accept, delete or block in website <Icon name="external" /></button>
+      : here && key(FEEDS.thread) && <Composer key={key(FEEDS.thread)} thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
       onPending={setPending} matches={text => rows.filter(message => message.mine && flat(message.text ?? "") === text).length} />}
   </div>;
 }
@@ -106,9 +171,11 @@ function Composer({ thread, context, disabled, matches, onPending }: { onPending
     if (unsure && flat(text) === unsure.text) draft.clear(text);
   }, [arrived]);
   const submitted = useRef("");
+  const locked = useRef(false);
   const submit = () => {
     const value = text.trim();
-    if (disabled || !value || unsure || sending) return;
+    if (disabled || !value || unsure || locked.current) return;
+    locked.current = true;
     setRetryable(false);
     submitted.current = text;
     const count = matches(flat(value));
@@ -116,6 +183,7 @@ function Composer({ thread, context, disabled, matches, onPending }: { onPending
     setSending(true);
     onPending({ thread, text: value, count });
     void actions.send({ thread, text: value, context }).then(result => {
+      locked.current = false;
       onPending(null);
       setSending(false);
       if (result.outcome === "ok") draft.clear(text);
@@ -139,7 +207,7 @@ function Composer({ thread, context, disabled, matches, onPending }: { onPending
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-row">
-      <input aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
+      <textarea rows={2} aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
       <button type="submit" className="link primary-text" onPointerDown={event => event.preventDefault()} disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
     {draft.failed && <InlineError>Draft storage unavailable.</InlineError>}
