@@ -604,3 +604,7 @@ Decision 0075. On cover the page returns a bounded set of like and save states f
 ### Coalesce repeated reel controls
 
 Decision 0076. Like and Save have separate entries in the context queue. Another tap on the same queued field replaces its desired state and targeting callback. During dispatch only the final explicit opposite choice waits. Failure or uncertainty cancels that choice. No text, follow or account action uses this rule. Compare app.reels.queue action, depth, same and locked with app.write during quick taps. Verify the final website state. The recorded pending refusals do not identify the control pairs.
+
+### Recover a stalled Reels source
+
+Decision 0077. The scroll command distinguishes a missing layout, dialog, wrong source and physical bottom. It guards a short selector for the scroller. Only a missing layout gets two delayed measurements. Check again opens the tab root once in place of reloading a specific clip. The existing sliding delivery keeps new codes. Check app.reels.page and app.more through 80 reels and one manual retry. The previous error did not identify the rejected command or guarantee the site has more clips.

@@ -369,14 +369,23 @@ export function moreReels(params: PagerParams, current: () => boolean, retry: bo
     if (!current() || router.state.active !== context || router.revealed()) return false;
     const page = sourcePage(params);
     if (!page.here(pathOf(router.status(context).url))) return go(context, page.url, page.here);
-    // A second scroll at the same limit can never wake a stuck loader. Only an explicit
-    // retry can reload the source, leaving the pager and its current video in place.
+    const site = hacklet.context(context);
+    // Reloading /reels/<code>/ can return the same exhausted clip set.
+    // Only an explicit retry may request a fresh tab entry.
     if (retry && params.source === "tab") {
-      router.reload(context);
-      return true;
+      if (measuring()) hacklet.debug("reels.page", { reason: "restart" });
+      await site.navigate(page.url, { mode: "replace", sameDocument: false });
+      return current();
     }
-    const result = await hacklet.context(context).command("reels.more", { key: feedKeyOf(params) }, { deadlineMs: 900 });
-    return result.outcome === "done";
+    for (let attempt = 0; attempt < 3 && current() && !checkpoint.getSnapshot(); attempt++) {
+      const result = await site.command<{ reason?: string; count?: number }>("reels.more", { key: feedKeyOf(params) }, { deadlineMs: 900 });
+      const reason = result.value?.reason ?? result.action.code ?? result.outcome;
+      if (measuring()) hacklet.debug("reels.page", { attempt, reason, count: result.value?.count });
+      if (reason !== "layout" || attempt === 2) return result.outcome === "done" &&
+        (!result.value?.reason || reason === "bottom");
+      await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt));
+    }
+    return false;
   }, false);
 }
 

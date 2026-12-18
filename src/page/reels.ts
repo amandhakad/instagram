@@ -243,7 +243,8 @@ export function reelLimit(doc: Document) {
 /** Scroll past the last mounted player or tile. The foreground observes actual feed growth. */
 export function moreReels(doc: Document, key?: unknown) {
   const source = sourceOfPath(doc.location.pathname);
-  if (!source || source !== key || doc.querySelector('[role="dialog"]')) throw new Error("Reels unavailable");
+  if (!source || source !== key) return { reason: "source" };
+  if (doc.querySelector('[role="dialog"]')) return { reason: "dialog" };
   const box = source === "tab" ? reelsScroller(doc) : null;
   const root = box ?? doc;
   const items = root.querySelectorAll(source === "tab" ? "video" : `main :is(${GRID})`);
@@ -254,9 +255,17 @@ export function moreReels(doc: Document, key?: unknown) {
     const rect = item.getBoundingClientRect();
     if (rect.height > 0) bottom = Math.max(bottom, rect.bottom - top);
   }
-  if (bottom <= 0) throw new Error("No mounted reels");
-  const target = box ? { target: { css: cssPath(box), strict: true } } : {};
-  return { steps: [{ op: "scroll", ...target, to: { y: Math.ceil(offset + bottom) } }] };
+  if (bottom <= 0) return { reason: "layout", count: items.length };
+  if (box && box.scrollTop + box.clientHeight >= box.scrollHeight - 2)
+    return { reason: "bottom", count: items.length };
+  // Use a short, stable selector even when React nests the player deeply.
+  for (const old of doc.querySelectorAll("[data-applet-reels]")) old.removeAttribute("data-applet-reels");
+  box?.setAttribute("data-applet-reels", "");
+  const target = box ? { target: { css: "[data-applet-reels]", strict: true } } : {};
+  return {
+    guard: (element: Element | null) => !box || element === box && box.isConnected,
+    steps: [{ op: "scroll", ...target, to: { y: Math.ceil(offset + bottom) } }],
+  };
 }
 
 /** The pages `reels.go` takes the hidden page to. */

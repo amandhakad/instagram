@@ -383,3 +383,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0076: Queue independent reel fields and coalesce repeated taps
 
 2026-12-18, native parity follow-up. A refusal for a pending key requires the same action and target. The report lacks the action pairs. Preserve distinct keys for likes and saves. Let a later tap replace an unsent reel choice. After dispatch only a confirmed outcome can release a different explicit choice.
+
+## decision-0077: Restart an exhausted Reels source only on request
+
+2026-12-18, native parity follow-up. The website can stop at a physical bottom with no end flag. Treat missing layout and a mismatched route as structured results. On explicit retry replace a clip permalink with the tab root once. Keep the foreground pager and its existing position.
