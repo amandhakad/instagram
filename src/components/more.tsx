@@ -8,7 +8,7 @@ import { InlineError } from "./ui";
 export function LoadMore({ context, keys, list, grid = false, after, complete = false, onRequest }: {
   onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
-  const scroll = useBoundedCommand<{ grid: boolean; list?: string; recross?: boolean }, { layout?: boolean }>("loadMore", context);
+  const scroll = useBoundedCommand<{ grid: boolean; list?: string }, { layout?: boolean; reason?: string }>("loadMore", context);
   const [loading, setLoading] = useState(false);
   const front = useScreenActive();
   const { actions } = useData();
@@ -43,7 +43,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     let timer: ReturnType<typeof setTimeout>;
     let failure = "stalled";
     const home = !grid && !list;
-    const deadline = setTimeout(() => finish(false, true), home ? 16_000 : 10_000);
+    const deadline = setTimeout(() => finish(false, true), home ? 20_000 : 10_000);
     function finish(retire: boolean, expired = false) {
       if (running.current !== job) return;
       const now = current.current;
@@ -65,17 +65,21 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       void actions.move(context, async () => {
         job.check();
         if (running.current !== job) return;
-        if (actions.running.getSnapshot().has(context)) return;
-        const result = await scroll({ grid, list, recross: home && attempt > 0 }, { deadlineMs: 1200 });
+        if (actions.running.getSnapshot().has(context)) {
+          // A queued write runs first. Rejoin behind it while this page is still wanted.
+          timer = setTimeout(() => measure(attempt), 500);
+          return;
+        }
+        const result = await scroll({ grid, list }, { deadlineMs: 1200 });
         if (running.current !== job) return;
-        if (home && attempt < 2) {
-          timer = setTimeout(() => measure(attempt + 1), 2500 * 2 ** attempt);
+        if (home) metric("home.step", { attempt, outcome: result.outcome, reason: result.value?.reason, code: result.code });
+        if (home && attempt < 3) {
+          timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
         } else if (!home && result.value?.layout === false && attempt < 2) {
           timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
         } else if (result.outcome === "failed" || result.value?.layout === false) {
           failure = "failed";
           finish(false, true);
-
         }
       }, undefined);
     };

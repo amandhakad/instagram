@@ -134,7 +134,7 @@ export function pastHomeStep(doc: Document) {
 }
 
 /** A missing layout permits a later measurement. Only the feed proves growth. */
-export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false } {
+export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false; reason?: string } {
   if (args?.list) {
     const route = path(doc);
     const list = args.list;
@@ -162,23 +162,19 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
     return page ? { steps: [{ op: "scroll", to: { y: page.scrollHeight } }] } : { layout: false };
   }
   if (!args?.grid) {
-    if (path(doc) !== "/" || doc.querySelector('[role="dialog"],[role="alert"]')) return { layout: false };
+    if (path(doc) !== "/") return { layout: false, reason: "route" };
+    const blocked = () => doc.querySelector('[role="dialog"],[role="alertdialog"]') !== null;
+    if (blocked()) return { layout: false, reason: "dialog" };
     const view = doc.defaultView;
     const page = doc.scrollingElement;
-    if (!page || !view?.innerHeight || !doc.querySelector("main article")) return { layout: false };
-    // The first progress bar can belong to an earlier batch. Measure once per
-    // command, even when the last mounted article is above the viewport.
+    if (!page || !view?.innerHeight) return { layout: false, reason: "viewport" };
+    if (!doc.querySelector("main article")) return { layout: false, reason: "articles" };
+    // Virtual spacers can grow after the last article mounts. Measure again
+    // on each quiet boundary, without ever stepping away from the spinner.
     const y = Math.max(0, page.scrollHeight - view.innerHeight);
     const href = doc.location.href;
     homeSteps.set(doc, { href, y });
-    const steps: CommandSteps["steps"] = [];
-    // A stationary bottom does not generate another intersection. Cross
-    // the threshold again only after the foreground wait found no new key.
-    if (args?.recross && y > 0 && view.scrollY >= y - 2) {
-      steps.push({ op: "scroll", to: { y: Math.max(0, y - view.innerHeight) } });
-    }
-    steps.push({ op: "scroll", to: { y } });
-    return { steps, guard: () => doc.location.href === href && !doc.querySelector('[role="dialog"],[role="alert"]') };
+    return { steps: [{ op: "scroll", to: { y } }], guard: () => doc.location.href === href && !blocked() };
   }
   const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
   if (y === null) return { layout: false };

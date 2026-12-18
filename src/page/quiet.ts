@@ -61,6 +61,7 @@ export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   const spinner = '[role="progressbar"] svg:is([aria-label="Loading..."],[aria-label="Loading…"])';
   style.textContent = spinner + ", " + spinner + " * { animation: none !important; visibility: hidden !important; }";
   style.dataset.mode = mode;
+  if (mode === "home") style.textContent += " html, body { overflow-anchor: none !important; }";
   // Preserve layout, intersection and hit testing. Leave dialog transitions
   // and story progress alone, and remove the entire sheet on reveal.
   style.textContent += " video { opacity: 0 !important; }";

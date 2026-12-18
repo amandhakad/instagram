@@ -571,3 +571,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0123: Check the mounted player before using the URL
 
 2026-12-18, implementation choice after phone run 8. Follow up on decision 0114. A stale tab URL can exaggerate a later swipe. Prefer the centered video for scroll distance and use the gesture for an unrecognized player. On individual pages, reject articles that name another item. Keep a player-only permalink actionable if the player proves the requested code.
+
+## decision-0124: Measure Home again after Instagram changes the page height
+
+2026-12-18, implementation choice after phone run 9. Supersede the Home retry policy in decision 0118. A single downward scroll per measurement avoids leaving the site above its spinner if a second step fails. Use the earlier four measurements and disable browser scroll anchoring on the covered Home document. Keep the foreground offset and Back behavior separate. A waiting write gets priority without consuming a scroll.
