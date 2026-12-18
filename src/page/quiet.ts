@@ -53,7 +53,7 @@ export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   revealed.delete(doc);
   coverMedia.get(doc)?.();
   const reels = /^\/reels?(?:\/|$)/.test(doc.location.pathname);
-  const mode = reels ? "reels" : doc.location.pathname === "/" ? "home" : doc.location.pathname.startsWith("/explore/") ? "explore" : doc.location.pathname.startsWith("/stories/") ? "story" : "other";
+  const mode = reels ? "reels" : doc.location.pathname === "/" ? "home" : doc.location.pathname.startsWith("/explore/") ? "explore" : doc.location.pathname.startsWith("/direct/") ? "direct" : "other";
   if (previous?.isConnected && previous.dataset.mode === mode) return true;
   previous?.remove();
   if (!doc.head) return false;
@@ -62,13 +62,14 @@ export function quietMotion(doc: Document, covered = !revealed.has(doc)) {
   style.textContent = spinner + ", " + spinner + " * { animation: none !important; visibility: hidden !important; }";
   style.dataset.mode = mode;
   if (mode === "home") style.textContent += " html, body { overflow-anchor: none !important; }";
-  // Preserve layout, intersection and hit testing. Leave dialog transitions
-  // and story progress alone, and remove the entire sheet on reveal.
-  style.textContent += " video { opacity: 0 !important; }";
-  if (!doc.location.pathname.startsWith("/stories/")) {
-    style.textContent += " body :not([role=dialog], [role=dialog] *), body *::before, body *::after { animation-play-state: paused !important; }";
+  // Keep the site interactive. Avoid matching every element and pseudo-element
+  // against a dialog ancestry selector during parsing and feed updates.
+  if (mode === "home") style.textContent += " main article * { animation-play-state: paused !important; }";
+  if (mode === "explore") style.textContent += " main * { animation-play-state: paused !important; }";
+  if (mode === "direct") {
+    style.textContent += " [role=navigation] *, [role=list] * { animation-play-state: paused !important; }";
   }
-  if (reels) style.textContent += " * { filter: none !important; backdrop-filter: none !important; }";
+  if (reels) style.textContent += " *, *::before, *::after { animation-play-state: paused !important; filter: none !important; backdrop-filter: none !important; }";
   doc.head.append(style);
   styles.set(doc, style);
   return true;

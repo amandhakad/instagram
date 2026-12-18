@@ -173,11 +173,12 @@ function Tabs() {
     const restore = () => {
       if (!position.current || root.closest("[inert]") || !body.querySelector(".feed, .tiles")) return;
       if (root.scrollHeight <= root.clientHeight) return;
-      clearTimeout(settled);
+      if (settled !== undefined) return;
       root.scrollTop = target;
       if (Math.abs(root.scrollTop - target) < 2) {
-        // Virtual rows start with estimates. Reapply after the last resize.
+        // Virtual rows start with estimates. Coalesce resizes into one correction.
         settled = setTimeout(() => {
+          settled = undefined;
           if (root.closest("[inert]") || document.hidden) return;
           root.scrollTop = target;
           if (Math.abs(root.scrollTop - target) >= 2) return;

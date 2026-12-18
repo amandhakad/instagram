@@ -525,7 +525,9 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const early = Date.now() - pageAt < FIRST_WINDOW_MS;
     if (session === null) return early ? DOM_FIRST_MS : DOM_MS;
     const path = doc.location.pathname;
-    if (!early && path === "/direct/inbox/" && filled(FEEDS.threads)) return DOM_SLOW_MS;
+    if (!early && (path === "/direct/inbox/" && filled(FEEDS.threads) ||
+        path === "/" && filled(FEEDS.home, keyHere(FEEDS.home)) ||
+        path === "/explore/" && filled(FEEDS.grid, "explore"))) return DOM_SLOW_MS;
     if (/^\/(direct|notifications|explore\/search\/?$)/.test(path)) return DOM_MS;
     const keys: { feed: string; key?: string }[] = pageKeys(doc.location.href).filter(entry => entry.feed !== FEEDS.thread);
     if (path === "/") keys.push({ feed: FEEDS.stories });
@@ -813,16 +815,25 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     // scanning the whole document while waiting for the first timeline.
     const name = "xdt_api__v1__feed__timeline__connection";
     const home = idOf(FEEDS.home, keyHere(FEEDS.home));
+    // A streamed script can be inserted empty and receive its text later.
+    const readTimeline = (node: Node) => {
+      if (node.nodeName !== "SCRIPT" || (node as Element).getAttribute("type") !== "application/json") return;
+      const text = node.textContent;
+      if (!text?.includes(name)) return;
+      const json = embeddedAnswer([text], [name]);
+      if (!json) return;
+      posts(nodesOf(json.data[name]), FEEDS.home, homeKey(new URL(initialUrl).searchParams.get("variant")),
+        false, hasMore(json.data[name]) === false ? true : undefined, true);
+    };
     const parser = typeof MutationObserver !== "function" ? null : new MutationObserver(records => {
       if (page.location.href !== initialUrl || tapped.has(home)) return parser?.disconnect();
-      for (const record of records) for (const node of record.addedNodes) {
-        if (node.nodeName !== "SCRIPT" || (node as Element).getAttribute("type") !== "application/json") continue;
-        const text = node.textContent;
-        if (!text?.includes(name)) continue;
-        const json = embeddedAnswer([text], [name]);
-        if (!json) continue;
-        posts(nodesOf(json.data[name]), FEEDS.home, homeKey(new URL(initialUrl).searchParams.get("variant")),
-          false, hasMore(json.data[name]) === false ? true : undefined, true);
+      for (const record of records) {
+        if (record.target.nodeName === "SCRIPT") readTimeline(record.target);
+        else for (const node of record.addedNodes) {
+          if (node.nodeName !== "SCRIPT") continue;
+          readTimeline(node);
+          if (tapped.has(home)) break;
+        }
         if (tapped.has(home)) return parser?.disconnect();
       }
     });

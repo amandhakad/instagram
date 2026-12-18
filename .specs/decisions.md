@@ -575,3 +575,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0124: Measure Home again after Instagram changes the page height
 
 2026-12-18, implementation choice after phone run 9. Supersede the Home retry policy in decision 0118. A single downward scroll per measurement avoids leaving the site above its spinner if a second step fails. Use the earlier four measurements and disable browser scroll anchoring on the covered Home document. Keep the foreground offset and Back behavior separate. A waiting write gets priority without consuming a scroll.
+
+## decision-0125: Limit work before the first post and after delivery
+
+2026-12-18, implementation choice after phone run 9. Refine decisions 0084 and 0120. Catch timeline script text that arrives after its element. On covered pages use simple motion rules for feeds and players. Keep the playlist, account, checkpoint and incoming message watches. The SDK decides when the website can rest.
