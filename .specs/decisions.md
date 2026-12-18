@@ -435,3 +435,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0089: Give the Reels scroller time to mount and cross its loading boundary
 
 2026-12-18, native parity follow-up. The phone reached a quiet last player with no confirmed end. Move the website one viewport at a time. Allow one return through the last viewport per paging request. Keep the context queue available between measurements, stop on delivery or departure and reserve a new tab document for Check again.
+
+## decision-0090: Resolve comment hearts against the published comment
+
+2026-12-18, native parity follow-up. A server comment may have no numeric link in its rendered row. Match a missing link only when the same author, creation time and full comment uniquely agree in the current post and document. Refuse conflicting identifiers and duplicate rows. Preserve decision 0074 for confirmation. Keep failure feedback inside the open dialog.

@@ -223,8 +223,14 @@ export function commentHeart(row: Element) {
 }
 
 export function commentId(row: Element): string | null {
-  const explicit = row.getAttribute("data-comment-id");
-  if (explicit && /^\d+$/.test(explicit)) return explicit;
+  const ids = new Set<string>();
+  for (const element of [row, ...row.querySelectorAll("[data-comment-id]")]) {
+    const id = element.getAttribute("data-comment-id");
+    if (id && /^\d+$/.test(id)) ids.add(id);
+  }
+  // An empty string means conflicting identifiers. A null means no id was exposed.
+  if (ids.size > 1) return "";
+  if (ids.size) return [...ids][0];
   for (const link of row.querySelectorAll('a[href*="comment_id="]')) {
     const match = /[?&]comment_id=(\d+)(?:&|$)/.exec(link.getAttribute("href") ?? "");
     if (match) return match[1];
@@ -238,7 +244,7 @@ export function commentId(row: Element): string | null {
 
 export function commentKey(time: Element): string {
   const row = commentRow(time);
-  return commentId(row) ?? commentFingerprint(time);
+  return commentId(row) || commentFingerprint(time);
 }
 
 // Counts and relative timestamps change on a tap. Neither identifies a comment.

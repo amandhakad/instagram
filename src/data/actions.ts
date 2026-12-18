@@ -46,6 +46,7 @@ export interface Review {
   checked?: () => Promise<void>;
 }
 interface Notice {
+  commentPost?: string;
   text: string;
   context: string;
   action?: "Retry" | "Check" | "Reload" | "View website";
@@ -209,7 +210,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     else if (outcome === "failed") {
       if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, text: "Couldn't confirm your account.", action: "Reload" });
       else if (code === "busy") notice.set({ context, text: "Instagram is asking something.", action: "View website" });
-      else if (!input.text) notice.set({ context, text: "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
+      else if (!input.text) notice.set({ context, commentPost: input.action === "comment.like" ? input.post : undefined, text: "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
         if (current(job) && job.dry === flag("dryRun")) void submit({ ...input });
       } });
     }
@@ -377,6 +378,10 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   if (result.noop) return "satisfied";
   const possible = result.partial || result.completedSteps || result.outcome === "unknown";
   if (value?.status && !possible) {
+    if (action === "comment.like") metric("comment.target", {
+      status: value.status, numeric: /^\d+$/.test(target), matches: "matches" in value ? value.matches : undefined,
+      by: "by" in value ? value.by : undefined,
+    });
     if ("controls" in value && measuring()) {
       if ("thread" in value) metric("send.report", { status: value.status, accountMatch: value.accountMatch, controls: value.controls, dryRun: dry });
       else metric("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: dry });
@@ -397,9 +402,9 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   if ((result.outcome === "failed" || result.outcome === "cancelled") && !result.completedSteps && !result.partial) return "failed";
   if (action === "send") return result.outcome === "observed" ? "ok" : "unknown";
   if (action === "comment.like") {
-    const read = await page.invoke<{ answer: boolean | null; numeric?: boolean; responses?: number; named?: number }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
+    const read = await page.invoke<{ answer: boolean | null; by?: string; numeric?: boolean; responses?: number; named?: number }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
     const { numeric, responses, named } = read.value ?? {};
-    metric("comment.evidence", { numeric, responses, named, matched: read.value?.answer != null });
+    metric("comment.evidence", { by: read.value?.by, numeric, responses, named, matched: read.value?.answer != null });
     return read.value?.answer === true ? "ok" : read.value?.answer === false ? "failed" : "unknown";
   }
   if (action === "story.reply") {

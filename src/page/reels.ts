@@ -14,9 +14,9 @@ import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { ORIGIN, validCode, videoUrl } from "../model.ts";
 import { locate, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
-import { joined, settle, type ListState } from "./lists.ts";
+import { commentSource, joined, settle, type ListState } from "./lists.ts";
 import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
-import { GRID, commentFingerprint, commentId, commentHeart, commentKey, commentRow } from "../adapter/read.ts";
+import { GRID, commentFingerprint, commentId, commentHeart, commentRow, readComment } from "../adapter/read.ts";
 import { commentEvidence, commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
 
@@ -328,13 +328,14 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
   const path = doc.location.pathname;
   if (!new RegExp("^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/" + code + "/comments/?$").test(path)) return { status: "not-found" };
-  const row = commentRowOf(doc, id);
-  if (!row) return { status: "not-found" };
+  const target = commentRowOf(doc, code, id);
+  if (!target.row) return { status: "not-found", matches: target.matches, numeric: /^\d+$/.test(id) };
+  const { row } = target;
   const control = commentHeart(row);
   if (!control) return { status: "no-control" };
   const { heart, button } = control;
   if ((heart.getAttribute("aria-label") === "Unlike") === on) return { satisfied: true };
-  if (args.dryRun) return { status: "would-click" };
+  if (args.dryRun) return { status: "would-click", by: target.by };
   const since = Date.now();
   const time = row.querySelector("time")!;
   const fingerprint = commentFingerprint(time);
@@ -346,10 +347,10 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
     const server = commentId(row);
     return server ? commentLikeOf(server, on, since) : null;
   };
-  lastLike = { since, id, on, write: args.write, evidence };
+  lastLike = { since, id, on, write: args.write, evidence, by: target.by };
   return {
     guard: (element: Element | null) => element === button && doc.location.pathname === path &&
-      commentRowOf(doc, id) === row && commentHeart(row)?.heart === heart && button.contains(heart) &&
+      commentRowOf(doc, code, id).row === row && commentHeart(row)?.heart === heart && button.contains(heart) &&
       heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
     steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
     until: () => evidence() !== null,
@@ -357,16 +358,36 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   };
 }
 
-let lastLike: { since: number; id: string; on: boolean; write?: string; evidence: () => ReturnType<typeof commentLikeOf> } | undefined;
+let lastLike: { by: string; since: number; id: string; on: boolean; write?: string; evidence: () => ReturnType<typeof commentLikeOf> } | undefined;
 
-function commentRowOf(doc: Document, id: string): Element | null {
-  const times = [...doc.querySelectorAll("main time")].filter(time => commentKey(time) === id);
-  return times.length === 1 ? commentRow(times[0]) : null;
+function commentRowOf(doc: Document, code: string, id: string) {
+  const times = [...doc.querySelectorAll("main time")];
+  const numeric = /^\d+$/.test(id);
+  const direct = times.filter(time => {
+    const server = commentId(commentRow(time));
+    return numeric ? server === id : server !== "" && commentFingerprint(time) === id;
+  });
+  let by = numeric ? "id" : "fingerprint";
+  let found = direct;
+  if (!found.length && numeric) {
+    const source = commentSource(doc, code, id);
+    if (source) {
+      by = "content";
+      found = times.filter(time => {
+        if (Date.parse(time.getAttribute("datetime") ?? "") !== source.time) return false;
+        const item = readComment(time);
+        return item && source.matches(item);
+      });
+    }
+  }
+  const row = found.length === 1 ? commentRow(found[0]) : null;
+  const conflict = by === "content" && row && commentId(row) !== null;
+  return { by, matches: found.length, row: conflict ? null : row };
 }
 
 export function likeCommentResult(_doc: Document, args: { id?: unknown; on?: unknown; write?: unknown }) {
   const like = lastLike;
   if (!like || args.write !== like.write || args.id !== like.id || args.on !== like.on) return { answer: null };
   lastLike = undefined;
-  return { answer: like.evidence()?.ok ?? null, numeric: /^\d+$/.test(like.id), ...commentEvidence(like.since) };
+  return { by: like.by, answer: like.evidence()?.ok ?? null, numeric: /^\d+$/.test(like.id), ...commentEvidence(like.since) };
 }

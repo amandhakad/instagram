@@ -76,7 +76,7 @@ export function WriteFeedback() {
   };
 
   return <>
-    {toast && <aside className="write-toast" role="status">
+    {toast && !(toast.commentPost && document.querySelector(`.cm-list[data-comments="${CSS.escape(toast.commentPost)}"]`)) && <aside className="write-toast" role="status">
       <span>{toast.text}</span>
       {toast.action && <button type="button" onClick={() => {
         actions.notice.set(null);

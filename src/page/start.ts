@@ -28,7 +28,7 @@ import {
 } from "./normalize.ts";
 import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
-import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
+import { joined, setCommentRows, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietMotion, quietVideos } from "./quiet.ts";
 import { emptyVariant, pastHomeStep } from "../adapter/pages.ts";
 
@@ -141,6 +141,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     // Hold one or two unfinished cells in the page window. Publish the
     // complete last row as soon as it fills or Instagram reports the end.
     const spare = name === FEEDS.grid && tail && state.retired && !state.complete ? state.rows.length % 3 : 0;
+    if (name === FEEDS.comments && key) setCommentRows(page.document, key, state.rows);
     handle(name, key).publish(spare ? state.rows.slice(0, -spare) : state.rows,
       state.complete === undefined ? {} : { complete: state.complete });
   };
@@ -452,6 +453,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     meId = null;
     resetExpected();
     setFeedOrder([]);
+    setCommentRows(page.document, "", []);
     users.clear();
     codes.clear();
     lists.clear();

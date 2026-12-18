@@ -11,6 +11,8 @@
  * - any other page, overlapping further down or not at all, goes below, merged in place.
  */
 
+import type { CommentView } from "../model.ts";
+
 export type Row = { key: string; value: unknown };
 export type Way = "top" | "append" | "replace";
 
@@ -108,3 +110,25 @@ export const setFeedOrder = (keys: readonly string[]) => {
   feedOrder = cut > 0 ? [...feedOrder.slice(0, cut), ...keys].slice(-150) : keys;
 };
 export const feedOrderOf = () => feedOrder;
+
+/** Only the latest comments list in this document may resolve a missing DOM id. */
+const comments = new WeakMap<Document, { code: string; rows: readonly Row[] }>();
+export function setCommentRows(doc: Document, code: string, rows: readonly Row[]) {
+  if (rows.length) comments.set(doc, { code, rows });
+  else comments.delete(doc);
+}
+
+export function commentSource(doc: Document, code: string, id: string) {
+  const list = comments.get(doc);
+  if (list?.code !== code) return null;
+  const comment = list.rows.find(row => row.key === id)?.value as CommentView | undefined;
+  if (!comment?.dateTime || !comment.parts.length) return null;
+  const time = Date.parse(comment.dateTime);
+  const body = (item: CommentView) => item.parts.map(part => part.text).join("").replace(/\s+/g, " ").trim();
+  const text = body(comment);
+  if (!Number.isFinite(time) || !text || text.length >= 2200) return null;
+  const matches = (item: CommentView) => item.user.toLowerCase() === comment.user.toLowerCase() &&
+    Date.parse(item.dateTime ?? "") === time && body(item) === text;
+  // A DOM seed can coexist with the server record for that same comment.
+  return list.rows.some(row => row.key !== id && /^\d+$/.test(row.key) && matches(row.value as CommentView)) ? null : { time, matches };
+}

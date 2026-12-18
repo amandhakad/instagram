@@ -190,6 +190,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     void actions.write({ action: "comment.like", target: comment.id, post: code, on, context });
   }, [actions, code, context]);
 
+  const notice = useSyncExternalStore(actions.notice.subscribe, actions.notice.getSnapshot, actions.notice.getSnapshot);
   const title = <div className="cm-head"><h2>Comments</h2>{total !== null && total > 0 && <span className="cm-count">{total.toLocaleString("en-US")}</span>}</div>;
 
   const composer = <form className="cm-composer" style={{ marginBottom: inset }} onSubmit={event => { event.preventDefault(); submit(); }}>
@@ -213,7 +214,14 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
 
   return <BottomSheet open={open} onClose={onClose} onClosed={onClosed} label="Comments" header={title} tone={tone}
     low={0.67} high={0.92} expand={expanded || focused} footer={composer} className="cm-layer">
-    <div className="cm-list" ref={list}>
+    {open && visible && notice?.commentPost === code && notice.context === context &&
+      <div className="cm-feedback" role="alert">{notice.text}
+        <button type="button" className="link" onClick={() => {
+          actions.notice.set(null);
+          notice.retry?.();
+        }}>Retry</button>
+      </div>}
+    <div className="cm-list" data-comments={open && visible ? code : undefined} ref={list}>
       {open && <ScreenState name="comments" feed={comments} key={code} failed={place === "failed"}
         onRetry={() => setAttempt(value => value + 1)}
         loading={<div className="cm-loading" role="status" aria-label="Loading comments">{[0, 1, 2, 3].map(index => <div key={index} className="cm-ghost"><span className="sk" /><span className="sk" /></div>)}</div>}
@@ -245,6 +253,7 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   const liked = entry ? entry.on : comment.liked;
   const base = /^\d+$/.test((comment.likes ?? "").replace(/[^\d]/g, "")) ? Number((comment.likes ?? "").replace(/[^\d]/g, "")) : null;
   const shownCount = base === null ? (liked && !comment.liked ? 1 : null) : Math.max(0, base + (liked === comment.liked ? 0 : liked ? 1 : -1));
+  const label = (liked ? "Unlike" : "Like") + " comment by " + comment.user;
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
@@ -258,8 +267,9 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
         {comment.replies && <span>{comment.replies}</span>}
       </p>}
     </div>
-    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
+    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={label}
       onClick={() => onLike(comment, !liked)}>
+      <span className="sr-only">{label}</span>
       <Icon name="heart" filled={liked} />
       {shownCount ? <span>{shownCount.toLocaleString("en-US")}</span> : null}
     </button>}
