@@ -304,7 +304,7 @@ export function ReelsScreen() {
     } else music.open(audio);
   }, [music, navigate, params.context]);
 
-  const openProfile = useCallback((user: string) => navigate({ url: profileUrl(user), context: "primary" }), [navigate]);
+  const openProfile = useCallback((user: string) => navigate({ url: profileUrl(user), context: params.context, mode: "push" }), [navigate, params.context]);
   // Autoplay with sound refused: the reel plays muted and the sound control says so.
   const autoMuted = useCallback(() => setMuted(true), []);
   // The pager only follows; unfollowing asks first, as Instagram's app does.

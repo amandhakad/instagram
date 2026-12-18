@@ -62,7 +62,10 @@ export const followsReady = (doc: Document) =>
   check(doc) && (doc.querySelector(`main ${AVATAR}`) !== null || !!doc.querySelector("main") && connections(doc.querySelector("main")!).suggested || /No (followers|users)|isn't following anyone/i.test(doc.querySelector("main")?.textContent ?? ""));
 
 /** Explore, once the grid shows. */
-export const exploreReady = (doc: Document) => check(doc) && doc.querySelector(`main :is(${GRID})`) !== null;
+export const EXPLORE_TILES = 'a[href^="/p/"], a[href^="/reel/"]';
+export const exploreReady = (doc: Document) => check(doc) && /^\/explore\/?$/.test(path(doc)) &&
+  !doc.querySelector('main header a[href$="/followers/"], main a[href$="/tagged/"]') &&
+  !!doc.querySelector(`main :is(${EXPLORE_TILES})`);
 
 /** Search, once the search box shows. */
 export const searchReady = (doc: Document) => check(doc) && doc.querySelector('input[placeholder="Search"]') !== null;

@@ -30,7 +30,7 @@ import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./m
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setCommentRows, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
 import { quietMotion, quietVideos } from "./quiet.ts";
-import { emptyVariant, pastHomeStep } from "../adapter/pages.ts";
+import { emptyVariant, exploreReady, EXPLORE_TILES, pastHomeStep } from "../adapter/pages.ts";
 
 /** The DOM is read again this long after it last changed. */
 const DOM_MS = 400;
@@ -183,6 +183,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     return rows.length;
   };
   const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
+    if (key === "explore" && keyHere(FEEDS.grid) !== key) return 0;
     const rows = items.map(gridItemOf).filter((item): item is GridItem => item !== null).map(item => ({ key: item.code, value: item }));
     if (rows.length) merge(FEEDS.grid, key, rows, { cursor, complete, max: ROWS_MAX });
     // An empty final continuation releases any partial row held by the previous window.
@@ -397,7 +398,10 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (response.method !== "GET") noteRoots(names);
     // Explore and keyword pages read answers whose names vary: their media, wherever they are.
     const here = keysHere().find(entry => entry.feed === FEEDS.grid && (entry.key === "explore" || entry.key?.startsWith("q:") || entry.key?.startsWith("tag:")));
-    if (here?.key) grid(collectMedia(json), here.key, false);
+    if (here?.key === "explore") {
+      // A late profile answer can arrive after the URL has switched back.
+      for (const name of names) if (/explore|discover/i.test(name)) grid(collectMedia(roots[name]), here.key, false);
+    } else if (here?.key) grid(collectMedia(json), here.key, false);
   }
 
   let storiesAnswer: unknown = null;
@@ -682,8 +686,9 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);
       } else if (name === FEEDS.grid) {
         if (tapped.has(idOf(name, key))) continue;
+        if (key === "explore" && !exploreReady(doc)) continue;
         const keys = index.grid();
-        domList<GridItem>(name, key, () => main.querySelectorAll(GRID), readGridItem, link => keys.get(link)!);
+        domList<GridItem>(name, key, () => main.querySelectorAll(key === "explore" ? EXPLORE_TILES : GRID), readGridItem, link => keys.get(link)!);
       } else if (name === FEEDS.people) {
         const input = main.querySelector<HTMLInputElement>('input[aria-label="Search input"]');
         if (key) setFromDom("people.search", key, !!input);

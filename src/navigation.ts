@@ -120,6 +120,16 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
       return true;
     }
     const page = router.status(active);
+    if (active === "explore" && page.routeId !== "explore" && !contexts.explore.canGoBack) {
+      log("explore-root");
+      router.navigate({ context: active, url: ORIGIN + "/explore/", mode: "replace", sameDocument: false });
+      return true;
+    }
+    if (active === "primary" && (page.routeId === "reels-tab" || page.routeId === "reels-code")) {
+      log("reels-home");
+      chooseTab("home");
+      return true;
+    }
     const me = data.session.getSnapshot().value;
     const own = page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase();
     if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore") || (active === "primary" && own)) {

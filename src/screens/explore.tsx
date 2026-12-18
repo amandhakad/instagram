@@ -16,8 +16,8 @@ function GridBody({ screen, empty }: { screen: string; empty: string }) {
   const { page, context, here, key } = useScreenPage(screen);
   const { navigate } = useRouterActions();
   const openTile = useCallback((item: GridItem) => {
-    navigate({ url: item.video && !item.carousel ? `${ORIGIN}/reel/${item.code}/` : item.url });
-  }, [navigate]);
+    navigate({ context, mode: "push", url: item.video && !item.carousel ? `${ORIGIN}/reel/${item.code}/` : item.url });
+  }, [navigate, context]);
   const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
   return <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
     empty={<Notice title={empty}><p>{screen === "explore" ? "Pull down to refresh." : "Try another word or hashtag."}</p></Notice>}>

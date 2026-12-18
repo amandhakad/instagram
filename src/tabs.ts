@@ -65,6 +65,11 @@ export function installTabs(hacklet: Hacklet, router: Router, data: AppData, ope
       else if (!scrollFrontToTop()) void data.refresh.run(dest, "tab");
       return;
     }
+    if (to === "search" && page.url && !atRoot && !currentPath.startsWith("/explore/")) {
+      tab(to, "replace", () => router.state.active === "explore" && router.status("explore").routeId === "explore");
+      router.navigate({ context: "explore", url: ORIGIN + "/explore/", mode: "replace", sameDocument: false });
+      return;
+    }
     const here = entry.index;
     const root = to === "home" ? home : peer ?? home;
     const depth = root === null ? 0 : here - root;

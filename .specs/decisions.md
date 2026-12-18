@@ -475,3 +475,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0099: Start story video muted and verify the website viewer
 
 2026-12-18, native parity phone follow-up. Each new item starts muted. Use playback time for video progress and expose a failed start. A story URL can still show the Home feed. Before a heart tap, require the matching item and a story control outside feed articles. Allow one document load before dispatch. Retire preparation when the viewer or account changes.
+
+## decision-0100: Return Explore to its own page
+
+2026-12-18, native parity phone follow-up. Keep tile and author pushes in the Explore context. If Android Back has no entry under a detail, restore Explore. Selecting Search on an unrelated page restores its start address. Reject profile grids left mounted during an address change. Use explicit Explore responses or the unprefixed grid links visible there.
