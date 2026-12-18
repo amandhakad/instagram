@@ -106,12 +106,15 @@ export function HomeScreen() {
   const empty = variant === "favorites"
     ? <Notice title="No favorites yet"><p>Add accounts to your favorites on Instagram to see their posts here.</p></Notice>
     : <Notice title="No posts yet"><p>Posts from accounts you follow show up here.</p></Notice>;
+  // A full display window can include the final post, or still be holding an older tail.
+  const atEnd = feed.complete && !feed.truncated && feed.keys.length > 0 &&
+    (stable.keys.length < POSTS_MAX || stable.keys.at(-1) === feed.keys.at(-1));
   const body = <ScreenState name="home" returning={grace} feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
     <div className={reveal}>
       <WindowStart key={scope} keys={stable.keys} sizes={sizes} context={context} />
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={POST_HEIGHT} renderItem={render} />
     </div>
-    <LoadMore key={scope} context={context} keys={stable.keys} after={here && fresh ? stable.keys.at(-1) ?? null : null} complete={feed.complete && !feed.truncated && feed.keys.length > 0 && stable.keys.length < POSTS_MAX} />
+    <LoadMore key={scope} context={context} keys={stable.keys} after={here && fresh ? stable.keys.at(-1) ?? null : null} complete={atEnd} />
   </ScreenState>;
 
   const create = () => {
