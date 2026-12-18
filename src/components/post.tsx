@@ -1,11 +1,14 @@
+import { loadViewers } from "../startup";
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouterActions, useScreenActive, type PendingInput } from "hacklet/sdk/react";
-import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
-import { useData } from "../ui/data";
+import { useRouterActions, type PendingInput } from "hacklet/sdk/react";
+import { commentsUrl, preferredAvatar, profileUrl, type MediaItem, type PostView } from "../model";
+import { useData, useVisibleScreen } from "../ui/data";
 import { tap } from "../ui/press";
-import { Avatar, Icon, InlineError, RichText, useOpenUrl, Verified } from "./ui";
+import { openWebsite } from "../navigation";
+import { Avatar, Icon, RichText, useOpenUrl, Verified } from "./ui";
 import type { WriteAction } from "../data/actions";
-import { claim, posterOf, useReleased } from "../ui/video.ts";
+import { InlineVideo } from "./inline-video";
+import { posterOf } from "../ui/video.ts";
 import { SwipeMedia } from "../gestures/media";
 import { useBounce } from "../gestures/bounce";
 import { FadeImage } from "../motion/loader";
@@ -22,14 +25,18 @@ export function invoked<A>(input: PendingInput, command: string): A | undefined 
  * A like, save or follow as it shows: the write's state while it runs or after it was taken, the
  * record's otherwise. A failed write shows the record's state again and says so.
  */
-export function useWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, context: string) {
+export function useWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, context: string, media?: string) {
   const { actions } = useData();
   // This target's entry only: a write on another post does not render this one again.
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
-  const shown = entry && (entry.phase === "pending" || entry.phase === "done") ? entry.on : value;
-  const toggle = () => void actions.write({ action, target, id, on: !shown, context });
-  return { shown, busy: entry?.phase === "pending", failed: entry?.phase === "failed", uncertain: entry?.phase === "unknown", dry: entry?.phase === "dry", toggle };
+  const shown = entry?.on ?? value;
+  const toggle = () => {
+    const input = { action, target, id, on: !shown, context, media };
+    if (action === "follow" && shown && entry?.phase !== "unknown") actions.unfollow.set(input);
+    else void actions.write(input);
+  };
+  return { shown, busy: entry?.phase === "pending", requested: entry?.requested, uncertain: entry?.phase === "unknown", toggle };
 }
 
 /** A post's slides: Instagram's answer's media when the post came from one, else the pictures the page showed. */
@@ -47,45 +54,28 @@ export function ratioOf(item: MediaItem | undefined): string | undefined {
 }
 
 /**
- * A video slide that plays in place. The play control starts it; it pauses when the screen is
- * covered or hidden and when it scrolls mostly out of view, so only the shown video plays.
- */
-function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const front = useScreenActive();
-  const src = videoUrl(item.video);
-  useReleased(video);
-  useEffect(() => { if (!front) video.current?.pause(); }, [front]);
-  useEffect(() => {
-    const element = video.current;
-    if (!element || !playing) return;
-    const observer = new IntersectionObserver(entries => { if (entries[0] && entries[0].intersectionRatio < 0.4) element.pause(); }, { threshold: [0.4] });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [playing]);
-  return <>
-    <video ref={video} src={src ?? undefined} poster={posterOf(item.src)} playsInline preload="none" loop
-      onPlay={event => { claim(event.currentTarget); setPlaying(true); }} onPause={() => setPlaying(false)} onEnded={onEnded} aria-label={item.alt || "Video"} />
-    {!playing && <button type="button" className="play-badge" aria-label="Play"
-      onClick={event => { event.stopPropagation(); void video.current?.play().catch(() => setPlaying(false)); }}>
-      <Icon name="play" filled />
-    </button>}
-  </>;
-}
-
-/**
  * A post in the feed or on its own page. `actionable` is false signed out or on a seed. The play
  * control plays a video in place, the media opens the full-screen viewer, and the rest of the
  * card opens the post; links and controls in it keep their own action.
  */
-export const PostCard = memo(function PostCard({ post, actionable, context, positions, focus = false, seed = false }: {
-  positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; seed?: boolean;
+export const PostCard = memo(function PostCard({ post, actionable, context, positions, eager = false, focus = false, fromFeed = false, seed = false }: {
+  eager?: boolean; positions?: Map<string, number>; post: PostView; actionable: boolean; context: string; focus?: boolean; fromFeed?: boolean; seed?: boolean;
 }) {
   const open = useOpenUrl();
+  const { known, actions } = useData();
+  const [expanded, expand] = useState(false);
+  const menu = (kind: "share" | "more") => {
+    loadViewers();
+    actions.menu.set({ kind, post, context, actionable });
+  };
   const { navigate, viewWebsite } = useRouterActions();
   const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
+  const position = useRef(0);
+  const opening = useRef(false);
+  const visible = useVisibleScreen();
+  useEffect(() => { if (visible) opening.current = false; }, [visible]);
   const setSlide = (next: number) => {
+    position.current = 0;
     positions?.set(post.code, next);
     selectSlide(next);
   };
@@ -96,15 +86,24 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   const index = Math.min(slide, Math.max(0, slides.length - 1));
   const shown = slides[index];
   const firstDot = Math.max(0, Math.min(index - 4, count - 10));
+  const knownAvatar = known.profile(post.user)?.avatar;
+  const avatar = preferredAvatar(post.avatar, knownAvatar, post.alternateAvatar);
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
-  const website = () => { if (!focus) open(post.url); viewWebsite(); };
-  const viewer = () => {
+  const website = () => focus && !fromFeed ? viewWebsite() : openWebsite(post.url, true);
+  const viewer = (firstTap?: { at: number; x: number; y: number }) => {
+    if (opening.current) return;
     if (!shown) return website();
     if (shown.kind === "video" && !shown.video) return website();
-    navigate({ screen: "media", params: { code: post.code, slide: String(index) } });
+    opening.current = true;
+    navigate({ screen: "media", params: { code: post.code, slide: String(index), time: String(position.current),
+      ...(firstTap && actionable ? { at: String(firstTap.at), x: String(firstTap.x), y: String(firstTap.y) } : {}) } });
   };
-  const openPost = () => { if (!focus && !seed) open(post.url); };
+  const openPost = () => {
+    if (focus || seed) return;
+    if (post.kind === "reel") open(post.url);
+    else navigate({ screen: "feed-post", params: { code: post.code } });
+  };
   // A double tap likes and never unlikes, as on Instagram.
   const likeOnce = () => { if (!like.shown) like.toggle(); };
   const bounce = useBounce(like.shown);
@@ -112,17 +111,20 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
       <button type="button" className="avatar-button" aria-label={`Profile of ${post.user}`} {...tap(() => open(profileUrl(post.user)))}>
-        <Avatar src={post.avatar} size={32} name={post.user} />
+        <Avatar src={avatar} alternate={[post.alternateAvatar, knownAvatar, post.avatar].find(src => src && src !== avatar)} size={30} name={post.user} />
       </button>
       <div className="post-who">
         <a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>
           {post.user}{post.verified && <Verified />}
         </a>
+        {post.sponsored ? <span className="subtitle">Sponsored</span>
+          : post.suggested && post.subtitle !== "Suggested for you" && <span className="subtitle">Suggested for you</span>}
+        {post.repostedBy && <span className="subtitle">Reposted by {post.repostedBy}</span>}
         {post.subtitle && (post.subtitleUrl
           ? <a className="subtitle" href={post.subtitleUrl} {...tap(() => open(post.subtitleUrl!))}>{post.subtitle}</a>
           : <span className="subtitle">{post.subtitle}</span>)}
       </div>
-      <button type="button" className="icon-button" aria-label="More options on Instagram" onClick={website}>
+      <button type="button" className="icon-button" aria-label="More options" onClick={() => menu("more")}>
         <Icon name="more" />
       </button>
     </header>
@@ -132,44 +134,36 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       slide={at => {
         const item = slides[at];
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
-        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo front={visible} key={`${post.code}:${at}`} item={item} position={position} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
-          {item.src ? <FadeImage src={item.src} alt={item.alt} loading="lazy" fetchPriority={at === index ? "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
+          {item.src ? <FadeImage retryContext={context} src={item.src} alt={item.alt} loading={(eager || focus) && at === index ? "eager" : "lazy"} width={item.width ?? undefined} height={item.height ?? undefined} fetchPriority={at === index ? eager ? "high" : "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
           {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
         </>;
       }}>
       {count > 1 && <span className="slide-count" aria-label={`Slide ${index + 1} of ${count}`}>{index + 1}/{count}</span>}
-      {count > 1 && slides.length > 1 && <>
-        {index > 0 && <button type="button" className="slide-nav prev" aria-label="Previous slide" onClick={() => setSlide(index - 1)}><Icon name="left" /></button>}
-        {index < slides.length - 1 && <button type="button" className="slide-nav next" aria-label="Next slide" onClick={() => setSlide(index + 1)}><Icon name="left" /></button>}
-      </>}
     </SwipeMedia>
     {count > 1 && <div className="dots" aria-hidden="true">
       {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index - firstDot ? "dot on" : "dot"} />)}
     </div>}
 
     <div className="post-actions">
-      <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} aria-pressed={like.shown} disabled={!actionable}
-        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>
+      <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown} disabled={!actionable}
+        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><span className="sr-only">{like.shown ? "Unlike" : "Like"}</span><Icon name="heart" filled={like.shown} /></button>
       {post.likes && <span className="count">{post.likes}</span>}
       <button type="button" className="action" aria-label="Comments" {...tap(() => open(comments))}><Icon name="comment" /></button>
       {post.comments && <span className="count">{post.comments}</span>}
-      <button type="button" className="action" aria-label="Share on Instagram" onClick={website}><Icon name="share" /></button>
+      <button type="button" className="action" aria-label="Share" onClick={() => menu("share")}><Icon name="share" /></button>
       {post.shares && <span className="count">{post.shares}</span>}
       <span className="spacer" />
-      <button type="button" className={save.shown ? "action saved" : "action"} aria-pressed={save.shown} disabled={!actionable}
-        aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
+      <button type="button" className={save.shown ? "action saved" : "action"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} disabled={!actionable}
+        aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><span className="sr-only">{save.shown ? "Remove from saved" : "Save"}</span><Icon name="save" filled={save.shown} /></button>
     </div>
-    {(like.dry || save.dry) && <p className="muted" role="status">Dry run: the control was found and nothing was clicked.</p>}
-    {(like.uncertain || save.uncertain) && <InlineError>Instagram didn't confirm the change. Check the post before trying again.</InlineError>}
-    {(like.failed || save.failed) && <InlineError>
-      That didn't go through on Instagram.{!focus && <> <button type="button" className="link" onClick={() => open(post.url)}>Open the post</button> to try again.</>}
-    </InlineError>}
-
     {post.caption.length > 0 && <div className="caption">
-      <RichText parts={post.caption} className={focus ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
-      {post.excerpt && !focus && <span className="muted">more</span>}
+      <RichText parts={post.caption} className={focus || expanded ? "rich" : "rich clamp"} lead={<><a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>{post.user}</a>{" "}</>} />
+      {post.excerpt && (expanded || fromFeed) && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
+      {!focus && !expanded && (post.excerpt || post.caption.reduce((n, part) => n + part.text.length, 0) > 55 || post.caption.some(part => part.text.includes("\n"))) &&
+        <button type="button" className="link muted" onClick={() => expand(true)}>more</button>}
     </div>}
     {post.allComments && <button type="button" className="link muted" {...tap(() => open(comments))}>{post.allComments.text}</button>}
     {post.time && <p className="time muted"><time dateTime={post.dateTime ?? undefined}>{post.time}</time></p>}

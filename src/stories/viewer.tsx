@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
+import { rememberStory } from "../navigation";
+import { epoch, owner } from "../data/account";
+import { claim, release } from "../ui/video.ts";
+import { watched } from "../data/watched.ts";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
-import { useList } from "../ui/data.ts";
+import { BLOCKED, sameStory } from "../data/actions.ts";
+import { useData, useList } from "../ui/data.ts";
+import { useVisibleScreen } from "../ui/data.ts";
+import { metric, measuring, visible } from "../data/metrics.ts";
+import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
 import { RingSpinner } from "../motion/loader.tsx";
 import { STORY_CONTEXT, storyUrl } from "./open.ts";
@@ -25,18 +33,13 @@ const CLOSE_FLICK = 0.6;
 const CLOSE_MS = 250;
 /** How long the page behind gets to leave the story before the viewer leaves another way. */
 const LEAVE_MS = 1200;
-/** How long a reel may take to arrive before the viewer offers Instagram's own viewer. */
-const SLOW_MS = 9000;
 /** How long after a same-document move to another account its stories may take before its page loads as a document. */
 const FULL_LOAD_MS = 2000;
 /** Instagram's quick reactions, as its reply box shows them. */
 const REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"];
-const GUARD = "story-viewer";
+
 const EASE_OUT = "cubic-bezier(.2,.8,.2,1)";
 const EASE_IN = "cubic-bezier(.4,0,1,1)";
-
-/** Whether videos play with sound; kept across stories, as Instagram keeps it. */
-let sound = true;
 
 const isStoryUrl = (url: string | null | undefined) => {
   try { return new URL(url ?? "").pathname.startsWith("/stories/"); } catch { return false; }
@@ -62,7 +65,7 @@ const firstUnseen = (reel: StoryReel) => {
  * The native story viewer (decision-0020): a full screen card per account, grown from the tapped
  * ring. Tap the right two thirds for the next story and the left third for the one before; hold to
  * pause and hide the controls; swipe across to turn the cube to the next account; swipe down to
- * close. Pictures show 5 s, videos play with sound, and the next story loads ahead.
+ * close. Pictures show 5 s, videos start muted, and the next story loads ahead.
  *
  * The stories come from Instagram's own answers to the page behind, which shows the same story so
  * Instagram counts the view, and whose own controls carry a like or a reply.
@@ -71,8 +74,8 @@ export function StoryScreen() {
   const screen = useScreen();
   const params = screen?.params ?? {};
   const hacklet = useHacklet();
-  const { back, navigate, setLeaveGuard, onConfirmLeave, viewWebsite } = useRouterActions();
-  const front = useScreenActive();
+  const { back, navigate, viewWebsite } = useRouterActions();
+  const front = useVisibleScreen();
   const reels = useList<StoryReel>(FEEDS.storyMedia, STORY_CONTEXT);
   const rings = useList<StoryRing>(FEEDS.stories, STORY_CONTEXT);
   const order = useMemo(() => {
@@ -80,6 +83,7 @@ export function StoryScreen() {
     return keys.length ? keys : [params.key ?? ""];
   }, [params.order, params.key]);
   const byKey = useMemo(() => new Map(reels.items.map(reel => [reel.key, reel])), [reels.items]);
+  const { known } = useData();
   const ringOf = useMemo(() => new Map(rings.items.map(ring => [ring.user.toLowerCase(), ring])), [rings.items]);
 
   const [reelIndex, setReelIndex] = useState(() => Math.max(0, order.indexOf(params.key ?? "")));
@@ -91,6 +95,9 @@ export function StoryScreen() {
   const [closing, setClosing] = useState(false);
   const key = order[reelIndex] ?? "";
   const reel = byKey.get(key) ?? null;
+  useEffect(() => {
+    if (front && reel && measuring()) visible("stories.media", reels);
+  }, [front, reel, reels]);
   const itemOf = useCallback((candidate: StoryReel | null) => {
     if (!candidate) return 0;
     const kept = items[candidate.key];
@@ -114,12 +121,12 @@ export function StoryScreen() {
   const leave = useCallback((then?: () => void) => {
     if (left.current) return;
     left.current = true;
+    watched.leaving();
     const context = hacklet.context(STORY_CONTEXT);
     const steps = Number.isFinite(from) ? context.state.index - from : 0;
     if (isStoryUrl(context.state.url) && steps > 0) void context.back(steps).catch(() => {});
     const started = Date.now();
     const finish = () => {
-      setLeaveGuard(null);
       if (then) then();
       else back();
     };
@@ -127,11 +134,10 @@ export function StoryScreen() {
       if (!isStoryUrl(hacklet.context(STORY_CONTEXT).state.url)) return finish();
       if (Date.now() - started < LEAVE_MS) return void setTimeout(wait, 50);
       // The page stayed in the story: Home in its place, which also closes the viewer.
-      setLeaveGuard(null);
       navigate({ url: `${new URL(hacklet.context(STORY_CONTEXT).state.url).origin}/`, context: STORY_CONTEXT, mode: "replace", sameDocument: true });
     };
     wait();
-  }, [back, from, hacklet, navigate, setLeaveGuard]);
+  }, [back, from, hacklet, navigate]);
 
   /** Shrinks the card back to its ring (or down and away), fades the backdrop, then leaves. */
   const close = useCallback((then?: () => void) => {
@@ -157,35 +163,36 @@ export function StoryScreen() {
     }, ms);
   }, [closing, key, leave]);
 
-  // Back (Android's, or the stack's) runs the same close: a leave guard hands it to the viewer.
+  // A leave guard also runs before View website. Only Android Back should
+  // take the hidden page out of the story before closing the viewer.
   useEffect(() => {
-    setLeaveGuard(GUARD);
-    const stop = onConfirmLeave((message, go) => {
-      if (message === GUARD) close(go);
-      else if (window.confirm(message)) go();
-    });
-    return () => { stop(); };
-  }, [close, onConfirmLeave, setLeaveGuard]);
+    if (!front) return;
+    return hacklet.onBack(() => { close(); return true; });
+  }, [front, hacklet, close]);
 
   /** Shows Instagram's own viewer, which the page behind already shows: for what the native one cannot do. */
   const toWebsite = useCallback(() => {
     left.current = true;
-    setLeaveGuard(null);
     viewWebsite(STORY_CONTEXT);
-  }, [setLeaveGuard, viewWebsite]);
+  }, [viewWebsite]);
 
   // ---- The page behind follows the story shown. ---------------------------------------------------
 
   const viewGate = useCommand("storyView", STORY_CONTEXT);
   // A user key is the lowercased name: the account the person turned to, before its media came.
   const shownUser = reel?.user ?? ringOf.get(key)?.user ?? (key === params.key ? params.user : null) ?? (key.startsWith("highlight:") ? "" : key);
+  useLayoutEffect(() => {
+    if (!front || !key || !shownUser && !key.startsWith("highlight:")) return;
+    return rememberStory({ ...params, key, user: shownUser, item: item?.id ?? "" },
+      storyUrl(key, shownUser, item?.id));
+  }, [front, key, shownUser, item?.id, params]);
   const hasReel = reel !== null;
   const hasReelRef = useRef(hasReel);
   hasReelRef.current = hasReel;
   /** Accounts whose story page was loaded as a full document once, when a same-document move brought no media. */
   const fullLoads = useRef(new Set<string>());
   useEffect(() => {
-    if (!key || closing || left.current) return;
+    if (!front || !key || closing || left.current) return;
     const context = hacklet.context(STORY_CONTEXT);
     let fallback: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
@@ -210,7 +217,7 @@ export function StoryScreen() {
       } else void viewGate(undefined).catch(() => {});
     }, 150);
     return () => { clearTimeout(timer); if (fallback) clearTimeout(fallback); };
-  }, [key, item?.id, shownUser, closing, hacklet, viewGate, params.key]);
+  }, [front, key, item?.id, shownUser, closing, hacklet, viewGate, params.key]);
 
   // ---- Moving through the stories. ---------------------------------------------------------------
 
@@ -222,7 +229,7 @@ export function StoryScreen() {
     if (next < 0) return;
     if (next >= order.length) return close();
     turning.current = true;
-    const ms = Math.round(TURN_MS * (1 - Math.abs(share)));
+    const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : Math.round(TURN_MS * (1 - Math.abs(share)));
     placeFaces(cube.current, -way, ms);
     setTimeout(() => {
       turning.current = false;
@@ -333,14 +340,6 @@ export function StoryScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [backward, close, forward]);
 
-  // The reel never came: offer Instagram's own viewer, which the page behind shows.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (reel) return void setSlow(false);
-    const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => clearTimeout(timer);
-  }, [reel]);
-
   const paused = held || dragging || typing || closing || !front;
   const faces = [-1, 0, 1].map(offset => ({ offset, key: order[reelIndex + offset] })).filter((face): face is { offset: number; key: string } => Boolean(face.key));
   const nameOf = (faceKey: string) => byKey.get(faceKey)?.user ?? ringOf.get(faceKey)?.user ?? (faceKey === params.key ? params.user : "") ?? "";
@@ -354,8 +353,12 @@ export function StoryScreen() {
           const faceReel = byKey.get(face.key) ?? null;
           const active = face.offset === 0;
           return <Face key={face.key} offset={face.offset} reel={faceReel} index={itemOf(faceReel)} active={active} paused={!active || paused}
-            name={nameOf(face.key)} avatar={faceReel?.avatar ?? ringOf.get(face.key)?.avatar ?? null}
-            slow={active && slow} onEnd={forward} onClose={() => close()} onWebsite={toWebsite}
+            name={nameOf(face.key)} avatar={faceReel?.avatar ?? ringOf.get(face.key)?.avatar ?? known.profile(nameOf(face.key))?.avatar ?? null}
+            onEnd={forward} onClose={() => close()}
+            missing={active && !faceReel && <ScreenState name="stories.media"
+              feed={{ ...reels, items: [], complete: false }} loading={<RingSpinner light />} empty={null} onWebsite={toWebsite}>
+              {null}
+            </ScreenState>}
             nextItem={active ? (faceReel?.items[itemOf(faceReel) + 1] ?? byKey.get(order[reelIndex + 1] ?? "")?.items[0] ?? null) : null} />;
         })}
       </div>
@@ -401,18 +404,36 @@ function placeDismiss(frame: HTMLElement | null, backdrop: HTMLElement | null, d
 }
 
 /** One account's face of the cube: its progress bars, header and current story. */
-function Face({ offset, reel, index, active, paused, name, avatar, slow, nextItem, onEnd, onClose, onWebsite }: {
+function Face({ offset, reel, index, active, paused, name, avatar, missing, nextItem, onEnd, onClose }: {
   offset: number; reel: StoryReel | null; index: number; active: boolean; paused: boolean; name: string; avatar: string | null;
-  slow: boolean; nextItem: StoryItem | null; onEnd(): void; onClose(): void; onWebsite(): void;
+  missing: React.ReactNode; nextItem: StoryItem | null; onEnd(): void; onClose(): void;
 }) {
   const item = reel?.items[index] ?? null;
   const fill = useRef<HTMLElement | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [readyId, setReadyId] = useState<string | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
   const ready = item !== null && readyId === item.id;
+  const last = reel?.items.at(-1)?.id;
+  useEffect(() => {
+    if (!reel || !last || !active) return;
+    watched.latest(reel.key, last);
+    if (ready && !paused && failedId !== last && item?.id === last) watched.mark(reel.key, last);
+  }, [active, reel?.key, item?.id, last, ready, paused, failedId]);
   const setReady = () => { if (item) setReadyId(item.id); };
   const [buffering, setBuffering] = useState(false);
-  const [muted, setMuted] = useState(!sound);
+  const [audible, setAudible] = useState<string | null>(null);
+  const muted = !item || audible !== item.id;
+  useEffect(() => { setAudible(null); }, [active, item?.id]);
+  const [attempt, retry] = useState(0);
+  const failed = !!item && failedId === item.id;
+  const hacklet = useHacklet();
+  const fail = () => {
+    if (!item) return;
+    setReadyId(null);
+    setFailedId(item.id);
+    if (!attempt && active) hacklet.context(STORY_CONTEXT).resync();
+  };
   useEffect(() => { setBuffering(false); }, [item?.id]);
 
   // The progress of the shown story: a picture by the clock, a video by its own time.
@@ -420,64 +441,61 @@ function Face({ offset, reel, index, active, paused, name, avatar, slow, nextIte
   useEffect(() => { elapsed.current = 0; if (fill.current) fill.current.style.transform = "scaleX(0)"; }, [item?.id, active]);
   const stopped = paused || !ready || buffering;
   useEffect(() => {
-    if (!active || !item) return;
-    let last = performance.now();
-    let frameId = 0;
-    let ended = false;
-    const tick = (now: number) => {
-      const dt = now - last;
-      last = now;
-      let share = 0;
-      const element = video.current;
-      if (item.kind === "video" && element) {
-        const length = Number.isFinite(element.duration) && element.duration > 0 ? element.duration : item.duration ?? 15;
-        share = element.currentTime / length;
-      } else {
-        if (!stopped && !document.hidden) elapsed.current += dt;
-        share = elapsed.current / IMAGE_MS;
-      }
-      if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, share)})`;
-      if (share >= 1 && !ended) {
-        ended = true;
-        onEnd();
-        return;
-      }
-      frameId = requestAnimationFrame(tick);
+    if (!active || !item || stopped || item.kind === "video") return;
+    const start = performance.now();
+    const bar = fill.current;
+    const remaining = Math.max(0, IMAGE_MS - elapsed.current);
+    const animation = bar?.animate([
+      { transform: "scaleX(" + elapsed.current / IMAGE_MS + ")" },
+      { transform: "scaleX(1)" },
+    ], { duration: remaining, fill: "forwards" });
+    const timer = window.setTimeout(onEnd, remaining);
+    return () => {
+      clearTimeout(timer);
+      animation?.cancel();
+      elapsed.current = Math.min(IMAGE_MS, elapsed.current + performance.now() - start);
+      if (bar) bar.style.transform = "scaleX(" + elapsed.current / IMAGE_MS + ")";
     };
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
   }, [active, item, stopped, onEnd]);
 
-  // A video plays while its face is in front and not held, with sound unless muted.
+  // A replacement source can arrive after the item id. Start that player too.
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    if (!active || paused) { element.pause(); return; }
-    element.muted = muted;
-    element.play().catch(() => {
-      // Sound needs a tap on some phones: play muted, and the speaker button turns it on.
-      element.muted = true;
-      setMuted(true);
-      void element.play().catch(() => {});
-    });
-  }, [active, paused, muted, item?.id]);
-  useEffect(() => () => {
-    const element = video.current;
-    if (element) { element.pause(); element.removeAttribute("src"); element.load(); }
-  }, []);
-
-  // The next story loads ahead: a picture into the cache, a video's first seconds.
+    if (!active || paused || failed) { element.pause(); return; }
+    let live = true;
+    const start = () => {
+      if (!live || !element.paused) return;
+      claim(element);
+      element.muted = muted;
+      void element.play().catch(() => {
+        if (!live || !element.paused) return;
+        if (!muted) setAudible(null);
+        else if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) fail();
+      });
+    };
+    element.addEventListener("canplay", start, { once: true });
+    start();
+    return () => { live = false; element.removeEventListener("canplay", start); element.pause(); };
+  }, [active, paused, muted, item?.id, item?.video, failed, attempt]);
   useEffect(() => {
-    if (!nextItem?.src || nextItem.kind === "video") return;
+    const element = video.current;
+    return () => { if (element) release(element); };
+  }, [item?.id, active, attempt, !!item?.video]);
+
+  // The next story loads ahead: only its picture goes into the cache.
+  useEffect(() => {
+    if (!active || !nextItem?.src) return;
     const image = new Image();
     image.referrerPolicy = "no-referrer";
     image.decoding = "async";
     image.src = nextItem.src;
-  }, [nextItem?.src, nextItem?.kind]);
+  }, [active, nextItem?.src]);
 
   const toggleSound = () => {
-    sound = muted;
-    setMuted(!muted);
+    if (!item || !video.current) return;
+    video.current.muted = !muted;
+    setAudible(muted ? item.id : null);
   };
   const ratio = item?.width && item.height ? item.width / item.height : 9 / 16;
   const fit = ratio > 0.5 && ratio < 0.62 ? "cover" : "contain";
@@ -485,20 +503,33 @@ function Face({ offset, reel, index, active, paused, name, avatar, slow, nextIte
 
   return <section className="sv-face" data-offset={offset} aria-hidden={!active}>
     <div className="sv-card">
-      {item?.kind === "video" && item.video
-        ? <video ref={video} key={item.id} className={ready ? "sv-media in" : "sv-media"} src={item.video} poster={item.src ?? undefined} playsInline preload="auto"
-          muted={muted} style={{ objectFit: fit }} onLoadedData={setReady} onWaiting={() => setBuffering(true)} onPlaying={() => setBuffering(false)}
+      {active && item?.kind === "video" && item.video
+        ? <video ref={video} key={item.id + ":" + attempt} className={ready ? "sv-media in" : "sv-media"} src={item.video} poster={item.src ?? undefined} playsInline preload="auto"
+          muted={muted} autoPlay={!paused && !failed} style={{ objectFit: fit }} onError={fail} onTimeUpdate={event => {
+            const player = event.currentTarget;
+            const length = Number.isFinite(player.duration) ? player.duration : item.duration;
+            if (active && length && fill.current) fill.current.style.transform = "scaleX(" + Math.min(1, player.currentTime / length) + ")";
+          }} onWaiting={() => setBuffering(true)} onPlaying={event => {
+            if (!active || paused) return event.currentTarget.pause();
+            claim(event.currentTarget);
+            if (!ready) metric("story.play", { muted: event.currentTarget.muted });
+            setReady();
+            setBuffering(false);
+          }}
           onEnded={() => active && onEnd()} aria-label={item.alt || "Video"} />
         : item?.src
-          ? <img key={item.id} className={ready ? "sv-media in" : "sv-media"} src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer"
+          ? <img key={item.id + ":" + attempt} className={ready ? "sv-media in" : "sv-media"} src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer"
             style={{ objectFit: fit }} ref={element => { if (element?.complete && element.naturalWidth > 0 && !ready) setReady(); }}
-            onLoad={setReady} onError={setReady} />
+            onLoad={setReady} onError={fail} />
           : null}
-      {active && nextItem?.kind === "video" && nextItem.video && <video className="sv-preload" src={nextItem.video} preload="auto" muted playsInline aria-hidden="true" />}
-      {active && (!item || !ready || buffering) && <span className="sv-wait">{item ? <RingSpinner light /> : <>
+      {active && failed && <div className="sv-wait"><button type="button" className="secondary" onClick={() => {
+        setFailedId(null);
+        retry(value => value + 1);
+      }}>Story unavailable · Retry</button></div>}
+      {active && !failed && (!item || !ready || buffering) && <div className="sv-wait">{item ? <RingSpinner light /> : <>
         <Avatar src={avatar} size={72} name={name} />
-        {slow ? <button type="button" className="sv-website" onClick={onWebsite}>Open on Instagram</button> : <RingSpinner light />}
-      </>}</span>}
+        {missing}
+      </>}</div>}
       <div className="sv-shade" aria-hidden="true" />
       <div className="sv-top">
         <div className="sv-bars" aria-hidden="true">
@@ -507,7 +538,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, slow, nextIte
           </span>)}
         </div>
         <div className="sv-head">
-          <Avatar src={avatar} size={32} name={name} />
+          <Avatar src={avatar} size={36} name={name} />
           <span className="sv-name">{title}</span>
           {item && <span className="sv-time">{since(item.taken)}</span>}
           <span className="sv-spacer" />
@@ -517,7 +548,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, slow, nextIte
           <button type="button" className="sv-icon" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </div>
       </div>
-      {active && <button type="button" className="sr-only" onClick={() => onEnd()}>Next story</button>}
+      {active && <button type="button" className="sv-next" aria-label="Next story" onClick={() => onEnd()} />}
     </div>
   </section>;
 }
@@ -529,15 +560,34 @@ function SoundIcon({ on }: { on: boolean }) {
 /**
  * The reply box under the story, with a heart. Focus pauses the story and shows Instagram's quick
  * reactions, three by two; a reaction sends at once. Both go through the website's own reply box
- * and heart, on the same story, and open Instagram's viewer when they cannot.
+ * and heart on the same story. Failed replies stay here.
  */
 function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: StoryItem; onTyping(on: boolean): void; onWebsite(): void }) {
   const hacklet = useHacklet();
-  const like = useCommand<{ item: string }>("storyLike", STORY_CONTEXT);
-  const reply = useCommand<{ item: string; text: string }>("storyReply", STORY_CONTEXT);
+  const { actions } = useData();
+  const state = useSyncExternalStore(actions.version.subscribe, () => actions.shown("story.like", item.id));
+  const [canReply, setCanReply] = useState(false);
+  const [initial, setInitial] = useState(item.liked);
+  const liked = state?.on ?? initial ?? false;
+  const heartLabel = state?.phase === "unknown" ? "Check story like" : liked ? "Unlike story" : "Like story";
+  const [retry, setRetry] = useState<string | null>(null);
+  useEffect(() => {
+    if (reel.key.startsWith("highlight:")) return;
+    let live = true;
+    const page = hacklet.context(STORY_CONTEXT);
+    const read = () => {
+      if (!live || !page.state.url?.includes("/" + item.id + "/")) return;
+      void page.command<{ liked: boolean | null; reply: boolean }>("story.heart", { item: item.id }, { deadlineMs: 1000 }).then(result => {
+        if (!live || !page.state.url?.includes("/" + item.id + "/") || !result.value) return;
+        setCanReply(result.value.reply);
+        if (typeof result.value.liked === "boolean") setInitial(result.value.liked);
+      }).catch(() => {});
+    };
+    const timers = [300, 1000, 2400].map(ms => setTimeout(read, ms));
+    return () => { live = false; timers.forEach(clearTimeout); };
+  }, [hacklet, item.id, reel.key]);
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
-  const [liked, setLiked] = useState(false);
   const [pop, setPop] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -546,75 +596,123 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const own = reel.key.startsWith("highlight:") ? null : item.id;
 
   /** The page behind shows this story before the website's control is used. */
-  const align = async () => {
+  const url = storyUrl(reel.key, reel.user, item.id);
+  const prepare = async () => {
     const context = hacklet.context(STORY_CONTEXT);
-    if (!context.state.url.includes(`/${item.id}/`)) await context.navigate(storyUrl(reel.key, reel.user, item.id), { mode: "replace", sameDocument: true });
+    if (!input.current?.isConnected) return false as const;
+    if (!sameStory(context.state.url, url)) await context.navigate(url, { mode: "replace", sameDocument: true });
+    return "here" as const;
   };
-  const failed = (what: string) => {
-    setNote(`Couldn't ${what} here. Opening Instagram…`);
-    setTimeout(onWebsite, 900);
-  };
-
-  const onLike = async () => {
-    if (liked || !own) return own ? undefined : failed("like this story");
-    setLiked(true);
-    setPop(value => value + 1);
-    try {
-      await align();
-      const result = await like({ item: own }) as { outcome?: string };
-      if (result?.outcome === "failed") { setLiked(false); failed("like this story"); }
-    } catch {
-      setLiked(false);
-      failed("like this story");
+  const visibleNow = useRef(false);
+  const front = useVisibleScreen();
+  useLayoutEffect(() => {
+    visibleNow.current = front;
+    return () => { visibleNow.current = false; };
+  }, [front]);
+  const reloaded = useRef(false);
+  const prepareHeart = async () => {
+    const turn = epoch;
+    const page = hacklet.context(STORY_CONTEXT);
+    const live = () => turn === epoch && visibleNow.current && sameStory(page.state.url, url);
+    const start = performance.now();
+    type Heart = ReturnType<typeof import("./page").storyHeart> & { accountMatch: boolean };
+    let loaded = false;
+    for (let probe = 0; probe < 2 && live(); probe++) {
+      const result = await page.command<Heart>("story.heart", { item: item.id, account: owner }, { deadlineMs: 1200 });
+      const found = result.value;
+      metric("story.lookup", { probe, reason: found?.reason ?? result.outcome, controls: found?.controls,
+        accountMatch: found?.accountMatch, reply: found?.reply });
+      if (!live() || !found || result.outcome !== "done") break;
+      setCanReply(found.reply);
+      if (typeof found.liked === "boolean" && found.accountMatch) {
+        setInitial(found.liked);
+        metric("story.target", { ready: true, loaded, ms: Math.round(performance.now() - start) });
+        return "here" as const;
+      }
+      if (probe || found.reason === "dialog" || found.reason === "ambiguous") break;
+      if (found.gate) {
+        await page.command("storyView", {}, { deadlineMs: 3000 });
+      } else if (found.reason === "viewer" && !reloaded.current) {
+        // A history move can leave the entire Home document at a story URL.
+        // One full visit, then one read. Never navigate after dispatch.
+        reloaded.current = loaded = true;
+        const generation = page.state.generation;
+        await page.navigate(url, { mode: "replace", sameDocument: false });
+        await new Promise<void>(resolve => {
+          const finish = () => { clearTimeout(timer); off(); resolve(); };
+          const check = () => {
+            if (!live() || page.state.generation !== generation && page.state.bound && !page.state.loading) finish();
+          };
+          const timer = setTimeout(finish, 5000);
+          const off = page.subscribe(check);
+          check();
+        });
+        if (!live() || page.state.generation === generation) break;
+        await page.command("storyView", {}, { deadlineMs: 3000 });
+      } else await new Promise(resolve => setTimeout(resolve, 350));
     }
+    metric("story.target", { ready: false, loaded, routeMatch: live(), ms: Math.round(performance.now() - start) });
+    return false;
+  };
+  const onLike = () => {
+    if (!own) return onWebsite();
+    if (state?.phase === "pending") return;
+    if (state?.phase === "unknown") return actions.reviewing.set(true);
+    setPop(value => value + 1);
+    onTyping(true);
+    setNote("Updating like…");
+    void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: !liked, prepare: prepareHeart }).then(outcome => {
+      if (!visibleNow.current) return;
+      onTyping(input.current?.matches(":focus") ?? false);
+      // The shared notice survives automatic advancement to the next item.
+      setNote(null);
+    });
   };
   const send = async (message: string) => {
     const body = message.trim();
-    if (!body || sending) return;
-    if (!own) return failed("reply to this story");
+    if (!canReply || !body || sending) return;
+    if (!own) return onWebsite();
     setSending(true);
-    try {
-      await align();
-      const result = await reply({ item: own, text: body });
-      // Refused before any step ran (no item, no box): nothing was sent.
-      if (result.outcome !== "observed" && !result.completedSteps && result.code !== "DEADLINE") return failed("send that");
-      // Instagram's answer or its "Sent" notice decides; without either it is never sent again.
-      let outcome = "unknown" as "sent" | "refused" | "unknown";
-      try {
-        const read = await hacklet.context(STORY_CONTEXT).invoke<{ outcome: typeof outcome; roots: string[] }>("storyReplyResult", {}, { deadlineMs: 3000 });
-        outcome = read.value?.outcome ?? "unknown";
-        if (outcome === "unknown" && read.value?.roots?.length) hacklet.debug("story.roots", { names: read.value.roots.join(",") });
-      } catch { /* unknown */ }
-      if (outcome === "refused") return failed("send that");
-      setText("");
-      setNote(outcome === "sent" ? "Sent" : "Instagram didn't confirm");
+    setRetry(null);
+    onTyping(true);
+    const { outcome } = await actions.text({ action: "story.reply", context: STORY_CONTEXT, target: own, storyUrl: url, text: body, prepare });
+    setSending(false);
+    if (outcome === "ok") {
+      setText(value => value.trim() === body ? "" : value);
+      setNote("Sent");
       input.current?.blur();
-      setTimeout(() => setNote(null), outcome === "sent" ? 1500 : 3000);
-    } catch {
-      failed("send that");
-    } finally {
-      setSending(false);
+      onTyping(false);
+      setTimeout(() => setNote(null), 3000);
+    } else if (outcome === "failed") {
+      setRetry(body);
+      setNote("Couldn't send.");
+    } else {
+      setNote(outcome === "blocked" ? BLOCKED : outcome === "unknown" ? "Check the story before sending again." : "Nothing sent.");
+      onTyping(!!input.current?.matches(":focus"));
     }
   };
 
   const typing = (on: boolean) => {
     setFocused(on);
-    onTyping(on);
+    onTyping(on || sending || !!retry);
   };
 
   return <div className={focused ? "sv-bottom typing" : "sv-bottom"}>
-    {focused && <div className="sv-reactions" role="group" aria-label="Quick reactions">
+    {canReply && focused && <div className="sv-reactions" role="group" aria-label="Quick reactions">
       {REACTIONS.map(emoji => <button key={emoji} type="button" className="sv-reaction" disabled={sending}
         onPointerDown={event => event.preventDefault()} onClick={() => void send(emoji)}>{emoji}</button>)}
     </div>}
-    {note && <p className="sv-note" role="status">{note}</p>}
+    {note && <p className="sv-note" role="status">{note} {retry && <>
+      <button type="button" className="link" onClick={() => void send(retry)}>Retry</button>
+      <button type="button" className="link" onClick={() => { setNote(null); setRetry(null); onTyping(focused); }}>Dismiss</button>
+    </>}</p>}
     <form className="sv-reply" onSubmit={event => { event.preventDefault(); void send(text); }}>
-      <input ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Reply to ${reel.user}`}
-        enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />
-      {text.trim()
+      {canReply && <input name="story-message" ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
+        enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />}
+      {canReply && text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>
-        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Liked" : "Like"} aria-pressed={liked}
-          onClick={() => void onLike()}><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
+        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={heartLabel} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
+          onClick={() => void onLike()}><span className="sr-only">{heartLabel}</span><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
     </form>
   </div>;
 }

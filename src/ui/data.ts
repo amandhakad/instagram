@@ -1,6 +1,18 @@
-import { createContext, useContext } from "react";
-import { useStore } from "hacklet/sdk/react";
+import { createContext, useContext, useState, useSyncExternalStore } from "react";
+import { useRevealed, useScreenActive, useStore } from "hacklet/sdk/react";
 import { EMPTY_STORE, type AppData, type FeedSnapshot } from "../data/index.ts";
+
+function observeVisibility(update: () => void) {
+  document.addEventListener("visibilitychange", update);
+  return () => document.removeEventListener("visibilitychange", update);
+}
+
+export function useVisibleScreen() {
+  const active = useScreenActive();
+  const visible = useSyncExternalStore(observeVisibility, () => !document.hidden);
+  const website = useRevealed();
+  return active && visible && !website;
+}
 
 export const DataContext = createContext<AppData | null>(null);
 
@@ -27,4 +39,24 @@ export function useList<R = unknown>(name: string, context: string, on = true): 
   const data = useData();
   useStore(data.epoch);
   return useStore(on ? data.feed<R, never>(name, undefined, context) : EMPTY_STORE) as FeedSnapshot<R, never>;
+}
+
+/** Keep drafts out of render state shared by other rows and threads. */
+export function useDraft(id: string) {
+  const { drafts, epoch, settings } = useData();
+  const turn = useStore(epoch);
+  const text = useSyncExternalStore(drafts.subscribe, () => drafts.read(id));
+  const unavailable = useStore(settings).failed;
+  const failed = useSyncExternalStore(drafts.subscribe, drafts.failed) || unavailable;
+  const [local, setLocal] = useState({ id, value: "" });
+  const edit = (value: string) => {
+    if (epoch.getSnapshot() !== turn) return;
+    if (text === null && failed) setLocal({ id, value });
+    else drafts.edit(id, value);
+  };
+  const clear = (sent: string) => {
+    if (text === null && failed) setLocal(old => old.id === id && old.value === sent ? { id, value: "" } : old);
+    else if (drafts.read(id) === sent) edit("");
+  };
+  return { text: text ?? (local.id === id ? local.value : ""), loading: text === null && !failed, failed, edit, clear };
 }

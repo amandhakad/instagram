@@ -14,8 +14,8 @@ const KEYWORD = { screen: "keyword", context: "explore", ready: { reader: "ready
  * Instagram's checks and starting a new chat. Reels pages the native Reels does not know stay the
  * website too. Paths that `/:user` would match but that are Instagram pages also stay the website.
  */
-const WEBSITE = ["/reels/*", "/stories/*", "/accounts/*", "/create/*", "/challenge/*", "/direct/new", "/direct/requests"];
-const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct", "notifications"].includes(path));
+const WEBSITE = ["/reels/*", "/stories/*", "/accounts/*", "/create/*", "/challenge/*", "/direct/new"];
+const NOT_PROFILES = RESERVED.filter(path => !["explore", "p", "reel", "direct", "notifications"].includes(path) && !WEBSITE.includes("/" + path + "/*"));
 
 /**
  * The router's route table, in match order: the first route whose pattern and query keys match a
@@ -28,6 +28,7 @@ export const ROUTES: RouterRoute[] = [
   { id: "reels-audio", pattern: "/reels/audio/:id", screen: "audio-host", context: "primary", ...ACCOUNT },
   { id: "reels-tab", pattern: "/reels", screen: "reels-host", context: "primary", ...ACCOUNT },
   { id: "reels-code", pattern: "/reels/:code", screen: "reels-host", context: "primary", ...ACCOUNT },
+  { id: "account-activity", pattern: "/accounts/activity", screen: "activity", context: "primary", ready: { reader: "ready.activity" }, ...ACCOUNT },
   ...WEBSITE.map((pattern, index) => ({ id: `website-${index}`, pattern, website: true })),
   // Home asks for no account: signed out, it shows its own Sign in prompt, so Done on the sign-in
   // page returns to it instead of leaving the applet (the router leaves an auth-pinned start page).
@@ -37,6 +38,7 @@ export const ROUTES: RouterRoute[] = [
   { id: "search", pattern: "/explore/search", screen: "search", context: "explore", ready: { reader: "ready.search" }, ...ACCOUNT },
   { id: "tag", pattern: "/explore/tags/:tag", ...KEYWORD },
   { id: "explore", pattern: "/explore", screen: "explore", context: "explore", ready: { reader: "ready.explore" }, ...ACCOUNT },
+  { id: "requests", pattern: "/direct/requests", screen: "requests", context: "direct", ready: { reader: "ready.requests" }, ...ACCOUNT },
   { id: "inbox", pattern: "/direct/inbox", screen: "inbox", context: "direct", ready: { reader: "ready.inbox" }, ...ACCOUNT },
   { id: "thread", pattern: "/direct/t/:thread", screen: "thread", ready: { reader: "ready.thread" }, ...ACCOUNT },
   { id: "comments", pattern: "/p/:code/comments", screen: "comments", ready: { reader: "ready.comments" }, ...ACCOUNT },
@@ -66,7 +68,7 @@ export const signInUrl = (url: string) => (url.startsWith(`${ORIGIN}/`) ? "/acco
  * Settings, and the native Reels' pager and audio page (decision-0021), which the hidden page's
  * moves from reel to reel never remount.
  */
-export const OVERLAY_SCREENS = ["media", "story", "settings", "reels", "audio"];
+export const OVERLAY_SCREENS = ["accounts", "create", "feed-post", "media", "story", "settings", "reels", "audio"];
 
 /** The tab bar's tabs. */
 export type TabId = "home" | "reels" | "messages" | "search" | "profile";

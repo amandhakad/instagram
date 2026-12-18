@@ -5,10 +5,11 @@
  * and cleared when Instagram shows another account.
  */
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
+import { preferredAvatar } from "../model.ts";
 import { profileKey } from "../shared/feeds.ts";
 
 /** Entries kept per table; the oldest go first. */
-const KEEP = 400;
+const KEEP = 240;
 
 /** What a profile's header can show before its page answers. */
 export type ProfileSeed = Pick<ProfileHeader, "user" | "avatar" | "verified"> & { name: string | null };
@@ -16,6 +17,7 @@ export type ProfileSeed = Pick<ProfileHeader, "user" | "avatar" | "verified"> & 
 function table<V>() {
   const map = new Map<string, V>();
   return {
+    size: () => map.size,
     get: (key: string) => map.get(key) ?? null,
     set(key: string, value: V) {
       map.delete(key);
@@ -27,6 +29,7 @@ function table<V>() {
 }
 
 export interface Known {
+  sizes(): { posts: number; tiles: number; profiles: number };
   post(code: string): PostView | null;
   tile(code: string): GridItem | null;
   profile(user: string): ProfileSeed | null;
@@ -44,16 +47,18 @@ export function createKnown(): Known {
   const seed = (seed: ProfileSeed) => {
     const key = profileKey(seed.user);
     const had = profiles.get(key);
-    profiles.set(key, { ...seed, avatar: seed.avatar ?? had?.avatar ?? null, name: seed.name ?? had?.name ?? null });
+    profiles.set(key, { ...seed, avatar: preferredAvatar(seed.avatar, had?.avatar), name: seed.name ?? had?.name ?? null });
   };
   return {
+    sizes: () => ({ posts: posts.size(), tiles: tiles.size(), profiles: profiles.size() }),
     post: code => posts.get(code),
     tile: code => tiles.get(code),
     profile: user => profiles.get(profileKey(user)),
     learnPosts(list) {
       for (const post of list) {
         posts.set(post.code, post);
-        seed({ user: post.user, avatar: post.avatar, verified: post.verified, name: null });
+        const previous = profiles.get(profileKey(post.user))?.avatar;
+        seed({ user: post.user, avatar: preferredAvatar(previous, post.alternateAvatar, post.avatar), verified: post.verified, name: null });
       }
     },
     learnTiles(list) { for (const item of list) tiles.set(item.code, item); },

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
+import { useLayoutEffect, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useRouterActions, useScreen } from "hacklet/sdk/react";
 import { videoUrl, type MediaItem } from "../model";
 import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
 import { SongRow } from "../music/index";
-import { useData } from "../ui/data";
+import { useData, useVisibleScreen } from "../ui/data";
 import { useScreenContext } from "../screen";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { burstHeart } from "../gestures/heart";
@@ -44,28 +44,47 @@ export function MediaScreen() {
   const slides = post ? slidesOf(post) : [];
   const start = Math.min(Number(screen?.params.slide ?? 0) || 0, Math.max(0, slides.length - 1));
   const [index, setIndex] = useState(start);
-  const like = useWrite("like", code, post?.id, post?.liked ?? false, context);
+  const like = useWrite("like", code, post?.id, post?.liked ?? false, context, screen?.key);
   const bounce = useBounce(like.shown);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const shade = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
+  const lastTap = useRef(screen?.params.at ? {
+    at: Number(screen.params.at), x: Number(screen.params.x), y: Number(screen.params.y),
+  } : null);
   const drag = useRef<Drag | null>(null);
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<Pinch | null>(null);
   const [dragging, setDragging] = useState(false);
   const closing = useRef(false);
 
-  useEffect(() => {
+  const width = useRef(0);
+  const currentIndex = useRef(start);
+  useLayoutEffect(() => {
     const element = track.current;
-    if (element && start > 0) element.scrollLeft = start * element.clientWidth;
+    if (!element) return;
+    const size = () => {
+      width.current = element.clientWidth;
+      element.scrollLeft = currentIndex.current * width.current;
+    };
+    size();
+    const observer = new ResizeObserver(size);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [start]);
   useEffect(() => () => pinch.current?.end(), []);
 
   const onScroll = () => {
     const element = track.current;
-    if (element && element.clientWidth > 0) setIndex(Math.round(Math.abs(element.scrollLeft) / element.clientWidth));
+    if (element && width.current) {
+      const at = Math.round(Math.abs(element.scrollLeft) / width.current);
+      if (currentIndex.current !== at) {
+        lastTap.current = null;
+        currentIndex.current = at;
+        setIndex(at);
+      }
+    }
   };
 
   const place = (dy: number) => {
@@ -123,7 +142,7 @@ export function MediaScreen() {
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (closing.current || (event.target as Element).closest?.("button, a, .viewer-song, video")) return;
+    if (closing.current || (event.target as Element).closest?.("button, a, .viewer-song")) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (fingers.current.size === 2 && drag.current?.mode !== "down") {
       const picture = track.current?.children[index]?.querySelector("img");
@@ -204,35 +223,51 @@ export function MediaScreen() {
       {slides.length === 0 ? <p className="viewer-empty">This post is no longer here.</p>
         : <div className="viewer-track" ref={track} onScroll={onScroll}>
           {slides.map((item, slide) => <div className="viewer-slide" key={slide}>
-            <Slide item={item} current={slide === index} />
+            {Math.abs(index - slide) <= 1 && <Slide item={item} current={slide === index} time={slide === start ? Number(screen?.params.time) || 0 : 0} />}
           </div>)}
         </div>}
     </div>
+    {like.busy && <p className="viewer-error" role="status">Updating like…</p>}
     <div className="viewer-chrome">
       <button type="button" className="viewer-close" aria-label="Close" onClick={close}><Icon name="close" /></button>
       {slides.length > 1 && <span className="slide-count">{index + 1}/{slides.length}</span>}
-      {post && <button type="button" className={`viewer-like${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} aria-pressed={like.shown}
-        aria-label={like.shown ? "Unlike" : "Like"} disabled={like.busy} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>}
-      {post?.audio && !like.failed && <SongRow audio={post.audio} tone="dark" className="viewer-song" />}
-      {like.failed && <p className="viewer-error" role="alert">Instagram did not take that. Try again on the post.</p>}
+      {post && <button type="button" className={`viewer-like${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown}
+        aria-label={like.shown ? "Unlike" : "Like"} disabled={like.busy} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><span className="sr-only">{like.shown ? "Unlike" : "Like"}</span><Icon name="heart" filled={like.shown} /></button>}
+      {post?.audio && <SongRow audio={post.audio} tone="dark" className="viewer-song" />}
     </div>
   </div>;
 }
 
 /** One slide: a picture, or a video that plays while it shows and pauses otherwise. */
-function Slide({ item, current }: { item: MediaItem; current: boolean }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const front = useScreenActive();
+function Slide({ item, current, time }: { item: MediaItem; current: boolean; time: number }) {
+  const front = useVisibleScreen();
+  const context = useScreenContext();
   const src = item.kind === "video" ? videoUrl(item.video) : null;
+  if (src && current && front) return <Player src={src} item={item} time={time} />;
+  return item.src ? <FadeImage retryContext={context} src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer" /> : <span className="media-empty" />;
+}
+
+function Player({ item, src, time }: { item: MediaItem; src: string; time: number }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [muted, mute] = useState(true);
+  const [paused, pause] = useState(false);
   useReleased(video);
   useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    if (current && front) {
-      claim(element);
-      void element.play().catch(() => {});
-    } else element.pause();
-  }, [current, front]);
-  if (src) return <video ref={video} src={src} poster={posterOf(item.src)} playsInline loop controls preload="metadata" aria-label={item.alt || "Video"} />;
-  return item.src ? <FadeImage src={item.src} alt={item.alt} decoding="async" referrerPolicy="no-referrer" /> : <span className="media-empty" />;
+    const player = video.current;
+    if (!player) return;
+    claim(player);
+    if (time > 0) player.currentTime = time;
+    void player.play().catch(() => pause(true));
+  }, [src, time]);
+  return <>
+    <video ref={video} src={src} poster={posterOf(item.src)} playsInline muted={muted} loop aria-label={item.alt || "Video"}
+      onPause={() => pause(true)} onPlay={() => pause(false)} />
+    <div className="viewer-controls">
+      <button type="button" onClick={() => {
+        if (paused) void video.current?.play().catch(() => pause(true));
+        else video.current?.pause();
+      }}>{paused ? "Play" : "Pause"}</button>
+      <button type="button" onClick={() => mute(!muted)}>{muted ? "Sound" : "Mute"}</button>
+    </div>
+  </>;
 }

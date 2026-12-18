@@ -1,3 +1,5 @@
+import { elapsed, measuring, metric } from "../data/metrics.ts";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useHacklet } from "hacklet/sdk/react";
 
@@ -35,10 +37,22 @@ export interface BottomSheetProps {
   className?: string;
 }
 
+const SHEET_IDS = new Map([
+  ["Comments", "comments"], ["Share", "share"], ["Reel options", "options"], ["More options", "options"],
+  ["Instagram accounts", "accounts"], ["Create", "create"], ["Profile menu", "profile"], ["Needs checking", "review"],
+]);
 const STIFFNESS = 420;
 const DAMPING = 38;
 const FLICK = 0.8; // px per ms
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Each sheet lives outside the clipped screen stack. A second sheet can cover the first.
+const layers: HTMLElement[] = [];
+function syncLayers() {
+  const app = document.querySelector<HTMLElement>(".app");
+  if (app) app.inert = layers.length > 0;
+  for (const layer of layers) layer.inert = layer !== layers.at(-1);
+}
 
 export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92, expand = false, footer, onClosed, className }: BottomSheetProps) {
   const hacklet = useHacklet();
@@ -66,7 +80,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     y.current = value;
     const { closed, lowY } = heights();
     if (panel.current) {
-      panel.current.style.transform = `translate3d(0, ${Math.max(-40, value)}px, 0)`;
+      panel.current.style.transform = value === 0 ? "none" : `translate3d(0, ${Math.max(-40, value)}px, 0)`;
       panel.current.toggleAttribute("data-armed", value > lowY + (closed - lowY) * 0.35);
     }
     if (foot.current) foot.current.style.transform = `translate3d(0, ${Math.max(0, value - lowY)}px, 0)`;
@@ -103,12 +117,31 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
 
   useLayoutEffect(() => {
     if (!mounted || !open) return;
+    const layer = panel.current!.parentElement!;
     returnFocus.current = document.activeElement;
-    paint(heights().closed);
+    layers.push(layer);
+    syncLayers();
+    // A fixed-height review can reopen while WebView is still returning
+    // focus. Expose its final bounds before Android queries the dialog.
+    const fixed = low === high;
+    if (!fixed) paint(heights().closed);
     velocity.current = 0;
-    settle(heights().lowY);
+    const started = measuring() ? performance.now() : 0;
+    if (fixed) {
+      cancelAnimationFrame(frame.current);
+      paint(0);
+    } else settle(heights().lowY, () => {
+      if (!started) return;
+      const id = SHEET_IDS.get(label) ?? (className === "rl-sheet" ? "unfollow" : "playlist");
+      metric("sheet", { id, ms: elapsed(started) });
+    });
     panel.current?.focus({ preventScroll: true });
     return () => {
+      const front = layers.at(-1) === layer;
+      layers.splice(layers.indexOf(layer), 1);
+      layer.inert = true;
+      syncLayers();
+      if (!front) return;
       const element = returnFocus.current;
       if (element instanceof HTMLElement && element.isConnected) element.focus({ preventScroll: true });
     };
@@ -120,7 +153,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   useEffect(() => {
     if (!open) return;
     const off = hacklet.onBack(() => { closeRef.current(); return true; });
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); closeRef.current(); } };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && layers.at(-1) === panel.current?.parentElement) { event.stopPropagation(); closeRef.current(); } };
     document.addEventListener("keydown", onKey, true);
     return () => { off(); document.removeEventListener("keydown", onKey, true); };
   }, [open, hacklet]);
@@ -166,9 +199,13 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   };
 
   if (!mounted) return null;
-  return <div className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
+  // A sheet without a separate footer can put its accessible bounds on the
+  // moving panel itself. Keep a detached composer inside its modal otherwise.
+  const dialog = { role: "dialog", "aria-modal": true, "aria-label": label };
+  return createPortal(<div {...(footer ? dialog : {})}
+    className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
     <div className="music-backdrop" ref={backdrop} onClick={() => closeRef.current()} aria-hidden="true" />
-    <div className="nv-sheet music-sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+    <div {...(!footer ? dialog : {})} className="nv-sheet music-sheet" ref={panel} tabIndex={-1}
       style={{ height: `${high * 100}vh` }}>
       <div className="music-drag" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div className="nv-sheet-grip music-grip" aria-hidden="true"><span /></div>
@@ -177,5 +214,5 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
       <div className="music-body">{children}</div>
     </div>
     {footer && <div className="music-footer" ref={foot}>{footer}</div>}
-  </div>;
+  </div>, document.body);
 }

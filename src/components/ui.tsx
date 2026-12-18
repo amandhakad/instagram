@@ -1,10 +1,10 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { openWebsite } from "../navigation";
+import { useCallback, type ReactNode } from "react";
 import { ScrollMemory, useRouterActions } from "hacklet/sdk/react";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 import { FadeImage, TopProgress } from "../motion/loader";
 import { SkeletonView, type SkeletonKind } from "../motion/skeletons";
-import type { ErrorBody } from "hacklet/sdk";
-import { ORIGIN, type TextPart } from "../model";
+import { facebookImage, ORIGIN, type TextPart } from "../model";
 import { storyTargetOf, useOpenStory } from "../stories/open.ts";
 
 const ICONS = {
@@ -34,7 +34,16 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" className={filled ? "icon filled" : "icon"}><path d={ICONS[name]} /></svg>;
+  // Leave a transparent play triangle or lightning bolt in the selected tab.
+  if (filled && (name === "reels" || name === "messages")) {
+    const path = name === "reels"
+      ? "M5 2h14q3 0 3 3v14q0 3-3 3H5q-3 0-3-3V5q0-3 3-3zM9 7v10l8-5z"
+      : "M12 2a10 10 0 0 0-8.8 14.8L2 22l5-1.3A10 10 0 1 0 12 2zM5 15l5-7 4 3 5-3-5 7-4-3z";
+    return <svg viewBox="0 0 24 24" aria-hidden="true" className="icon"><path fill="currentColor" stroke="none" fillRule="evenodd" d={path} /></svg>;
+  }
+  const outline = name === "grid" || name === "search" || name === "tag";
+  const style = !filled ? "icon" : outline ? "icon selected" : "icon filled";
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className={style}><path d={ICONS[name]} /></svg>;
 }
 
 /** Website links go through the route table, which picks a screen or shows Instagram's own page. */
@@ -47,8 +56,8 @@ export function useOpenUrl() {
       const story = storyTargetOf(url);
       if (story) return openStory(story);
       navigate({ url });
-    } catch (error) {
-      console.error("Hacklet could not open", url, error);
+    } catch {
+      console.error("NAVIGATION_FAILED");
     }
   }, [navigate, openStory]);
 }
@@ -61,20 +70,19 @@ export function RichText({ parts, className, lead, trail }: { parts: TextPart[];
     : <span key={index}>{part.text}</span>)}{trail}</p>;
 }
 
-/**
- * A profile picture; `ring` draws the story ring, `seen` greys it. Instagram's CDN refuses some
- * profile pictures to pages without its referrer: a picture that fails is asked for once more with
- * the default referrer, then falls back to Instagram's own grey silhouette (decision-0019).
- */
-export function Avatar({ src, size = 32, ring, seen, name }: { src: string | null; size?: number; ring?: boolean; seen?: boolean; name?: string | null }) {
-  const [tries, setTries] = useState<{ src: string | null; count: number }>({ src, count: 0 });
-  const count = tries.src === src ? tries.count : 0;
-  const image = src && count < 2
-    ? <FadeImage key={`${src}:${count}`} className="avatar" src={src} alt="" width={size} height={size} loading="lazy" decoding="async"
-      referrerPolicy={count === 0 ? "no-referrer" : undefined} style={{ width: size, height: size }} onError={() => setTries({ src, count: count + 1 })} />
-    : <span className="avatar blank" style={{ width: size, height: size }} role={name ? "img" : undefined} aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
-      <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>
-    </span>;
+/** Facebook CDN pictures refuse cross-origin loads from the applet. */
+export function Avatar({ src, alternate, size = 32, ring, seen, name }: {
+  src: string | null; alternate?: string | null; size?: number; ring?: boolean; seen?: boolean; name?: string | null;
+}) {
+  const sources = [src, alternate].filter((url): url is string => !!url && !facebookImage(url));
+  const initials = name?.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2)
+    .map(part => [...part][0]).join("").toUpperCase();
+  const image = <span className={initials ? "avatar letter" : "avatar blank"} style={{ width: size, height: size, fontSize: Math.round(size * 0.37) }} role={name ? "img" : undefined}
+    aria-label={name ?? undefined} aria-hidden={name ? undefined : true}>
+    {initials || <svg viewBox="0 0 24 24"><path d="M12 12.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2zM2.6 24c.6-5.6 4.6-9 9.4-9s8.8 3.4 9.4 9z" /></svg>}
+    {sources[0] && <FadeImage avatar alternate={sources[1]} className="avatar-image" src={sources[0]} alt="" width={size} height={size}
+      loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
+  </span>;
   return ring ? <span className={seen ? "ring seen" : "ring"}>{image}</span> : image;
 }
 
@@ -97,22 +105,13 @@ export function Notice({ title, children, role }: { title: string; children?: Re
 
 /** Shows the current page as Instagram's website, or opens `url` as the website. */
 export function OpenOnWebsite({ url, label = "Open on Instagram", className = "secondary" }: { url?: string; label?: string; className?: string }) {
-  const { navigate, viewWebsite } = useRouterActions();
+  const { viewWebsite } = useRouterActions();
   return <button type="button" className={className} onClick={() => {
-    if (url) navigate({ url });
-    viewWebsite();
+    if (url) openWebsite(url);
+    else viewWebsite();
   }}>
-    {label}
+    {label} <Icon name="external" />
   </button>;
-}
-
-export function LoadError({ error }: { error: ErrorBody | null }) {
-  const message = error?.code === "NOT_READY" || error?.code === "DEADLINE" ? "Instagram did not answer in time."
-    : error?.message || "This page could not be read.";
-  return <Notice title="Couldn't load this page" role="alert">
-    <p>{message}</p>
-    <OpenOnWebsite />
-  </Notice>;
 }
 
 /** Sign-in happens on Instagram's own page. Hacklet opens it by itself for pages that need the account. */
@@ -137,10 +136,10 @@ export function ModeTabs({ label, options, active, icons }: {
 }
 
 /** A screen's top bar with Back and a title. The top-right corner stays clear for the Hacklet menu. */
-export function TopBar({ title, children }: { title: ReactNode; children?: ReactNode }) {
+export function TopBar({ title, children, showBack = true, onBack }: { title: ReactNode; children?: ReactNode; showBack?: boolean; onBack?: () => void }) {
   const { back } = useRouterActions();
   return <header className="top-bar">
-    <button type="button" className="icon-button" aria-label="Back" onClick={back}><Icon name="left" /></button>
+    {showBack && <button type="button" className="icon-button" aria-label="Back" onClick={onBack ?? back}><Icon name="left" /></button>}
     <h1>{title}</h1>
     <div className="top-actions">{children}</div>
   </header>;

@@ -1,5 +1,6 @@
+import { cssPath } from "../page/reels.ts";
 import type { CommandSteps } from "hacklet/sdk/page";
-import { expectSend, sendResult, takeRoots } from "../page/mutations.ts";
+import { expect, resultOf, expectSend, sendResult, takeRoots } from "../page/mutations.ts";
 
 /**
  * The page module's side of the native story viewer (decision-0020). The viewer draws the stories
@@ -8,14 +9,14 @@ import { expectSend, sendResult, takeRoots } from "../page/mutations.ts";
  * website shows the item the person acted on, and fails closed otherwise.
  */
 
-type Result = CommandSteps | { satisfied: true };
+type Result = CommandSteps | { satisfied: true } | { status: string };
 
 const STORY_PATH = /^\/stories\/([A-Za-z0-9._]{1,30})\/(\d{1,30})\/?$/;
 const GATE = 'div[role="button"], button';
 const PAUSE = 'svg[aria-label="Pause"]';
 const PLAY = 'svg[aria-label="Play"]';
-const LIKE = 'svg[aria-label="Like"]';
-const UNLIKE = 'svg[aria-label="Unlike"]';
+const LIKE = '[aria-label="Like" i]';
+const UNLIKE = '[aria-label="Unlike" i]';
 const REPLY = 'textarea[placeholder^="Reply to"], textarea[placeholder^="Send message"]';
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
@@ -57,13 +58,61 @@ export function storyPause(doc: Document, args?: Record<string, unknown>): Resul
   return { steps: [{ op: "click", target: { css: control } }], until: now => now.querySelector(want) !== null, deadlineMs: 3000 };
 }
 
-/** Likes the story item the website shows, when it is `item`. Never unlikes. */
+/** Never borrow a heart from Home behind the story or another dialog. */
+function storyControls(doc: Document, item: string) {
+  const exact = storyHere(doc)?.item === item;
+  const gate = exact && [...doc.querySelectorAll(GATE)].some(node => clean(node.textContent) === "View story");
+  const excluded = 'article, [role="article"], [aria-hidden="true"], [hidden], nav, [role="navigation"]';
+  const replies = [...doc.querySelectorAll<HTMLTextAreaElement>(REPLY)].filter(box =>
+    !box.disabled && !box.readOnly && !box.closest(excluded) && box.getBoundingClientRect().height > 0);
+  const hearts = new Map<Element, boolean>();
+  let conflict = false;
+  for (const icon of doc.querySelectorAll(LIKE + "," + UNLIKE)) {
+    const button = icon.closest('button,[role="button"]');
+    if (!button || button.closest(excluded)) continue;
+    const liked = icon.matches(UNLIKE);
+    if (hearts.has(button) && hearts.get(button) !== liked) conflict = true;
+    hearts.set(button, liked);
+  }
+  const heart = hearts.size === 1 && !conflict ? [...hearts.keys()][0] : null;
+  const dialogs = [...doc.querySelectorAll('[role="dialog"],[role="alertdialog"]')];
+  const scope = heart?.closest('[role="dialog"]') ?? replies[0]?.closest('[role="dialog"]') ?? doc;
+  const blocked = dialogs.some(dialog => dialog !== scope);
+  const has = (selector: string) => [...scope.querySelectorAll(selector)].some(node => !node.closest(excluded));
+  const reply = exact && !gate && !blocked && replies.length === 1 && scope.contains(replies[0]);
+  const viewer = reply || has([PLAY, PAUSE].join(",")) ||
+    has('[aria-label="Close"]') && has('[aria-label="Direct"]') &&
+    has('[aria-label="Toggle audio"], [aria-label="Menu"]');
+  const reason = !exact ? "item" : gate ? "gate" : blocked ? "dialog" : !viewer ? "viewer"
+    : !hearts.size ? "missing" : !heart ? "ambiguous" : "ready";
+  const liked = reason === "ready" && heart ? hearts.get(heart)! : null;
+  return { heart, report: { liked, gate, reply, reason, controls: hearts.size } };
+}
+
+export function storyHeart(doc: Document, args?: Record<string, unknown>) {
+  return storyControls(doc, itemArg(args)).report;
+}
+
+/** Toggle only the unique control on this exact story. */
 export function storyLike(doc: Document, args?: Record<string, unknown>): Result {
   const item = itemArg(args);
   proveItem(doc, item);
-  if (doc.querySelector(UNLIKE)) return { satisfied: true };
-  if (doc.querySelectorAll(LIKE).length !== 1) throw new Error("The website shows no one Like button");
-  return { steps: [{ op: "click", target: { css: LIKE } }], until: now => storyHere(now)?.item === item && now.querySelector(UNLIKE) !== null, deadlineMs: 8000 };
+  const on = args?.on !== false;
+  const { heart, report: { liked: state } } = storyControls(doc, item);
+  if (state === on) return { satisfied: true };
+  if (state === null || !heart) return { status: "no-control" };
+  if (args?.dryRun) return { status: "would-click" };
+  const token = String(args?.write);
+  expect({ token, action: "like", on, id: item });
+  return {
+    guard: element => {
+      const live = storyControls(doc, item);
+      return element === heart && live.heart === heart && live.report.liked === state;
+    },
+    steps: [{ op: "click", target: { css: cssPath(heart), strict: true } }],
+    until: now => resultOf(token) !== null || now === doc && storyControls(now, item).report.liked === on,
+    deadlineMs: 6000,
+  };
 }
 
 /** Replies to the story item the website shows, when it is `item`, through its own reply box. */
@@ -73,10 +122,12 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
   if (!text || text.length > 1000) throw new Error("A reply needs 1 to 1000 characters");
   proveItem(doc, item);
   const boxes = doc.querySelectorAll<HTMLTextAreaElement>(REPLY);
-  if (boxes.length !== 1) throw new Error("The website shows no one reply box");
+  if (boxes.length !== 1 || !storyHeart(doc, args).reply) throw new Error("The website shows no one reply box");
   if (clean(boxes[0]!.value) && clean(boxes[0]!.value) !== clean(text)) throw new Error("The reply box holds other text");
+  if (args?.dryRun) return { status: "would-send" };
   expectSend();
   return {
+    guard: element => element === boxes[0] && storyHere(doc)?.item === item && doc.querySelectorAll(REPLY).length === 1,
     steps: [
       { op: "click", target: { css: REPLY } },
       ...(clean(boxes[0]!.value) ? [] : [{ op: "type" as const, target: { css: REPLY }, text }]),
@@ -89,8 +140,15 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
 }
 
 /** The website's "Sent" notice after a reply. */
-const sentNotice = (doc: Document) => [...doc.querySelectorAll('[role="alert"], [role="status"], div[aria-live] span, span')]
-  .some(element => element.children.length === 0 && clean(element.textContent) === "Sent");
+function sentNotice(doc: Document) {
+  const sent = (element: Element) => !element.children.length && clean(element.textContent) === "Sent";
+  const hasSent = (region: Element) => [...region.querySelectorAll("span")].some(sent);
+  for (const region of doc.querySelectorAll('[role="alert"], [role="status"], [aria-live]')) {
+    if (sent(region) || hasSent(region)) return true;
+  }
+  const dialog = doc.querySelector(REPLY)?.closest('[role="dialog"]');
+  return !!dialog && hasSent(dialog);
+}
 
 /**
  * The outcome of the last reply: `sent` when Instagram answered it or showed "Sent", `refused` when

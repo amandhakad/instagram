@@ -3,12 +3,13 @@
  * While they are on, this reads what Instagram's pages already have (the `badges` value of each
  * context, the `activity` rows of Home's context and the `threads` rows of Messages' context), lets
  * `detect.ts` decide, posts through `hacklet.notifications` and keeps the marks (ids, hashes and
- * times only) in applet storage, collection `notify`, document `marks`. Framework-free: `main.tsx`
+ * times only) in applet storage, collection `notify`, one document per account. Framework-free: `main.tsx`
  * calls `configure` with the settings.
  *
  * Nothing here asks Instagram for anything or opens a page: without a servelet that holds
  * Instagram's session, notifications come only while Hacklet runs the applet and its pages.
  */
+import { keyOf, ordered } from "../data/account.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedStore } from "hacklet/sdk/data";
 import type { Router } from "hacklet/sdk/router";
@@ -19,7 +20,6 @@ import { createDetector, marksOf, type Detector, type Looking, type Prefs } from
 import { putDocument } from "./put.ts";
 
 const COLLECTION = "notify";
-const KEY = "marks";
 /** Marks are written at most this often. */
 const SAVE_MS = 3000;
 const CONTEXTS = ["primary", "explore", "direct"] as const;
@@ -67,10 +67,11 @@ export interface AlertsInput {
 
 export function createAlerts({ hacklet, router, session }: AlertsInput) {
   let prefs: Prefs = PREFS_OFF;
+  let account: string | undefined;
   let run: { stop(): void; prefs(next: Prefs): void } | null = null;
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
 
-  function start(): { stop(): void; prefs(next: Prefs): void } {
+  function start(key: string, count: number): { stop(): void; prefs(next: Prefs): void } {
     let stopped = false;
     let detector: Detector | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -87,7 +88,12 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
     let seenActivity: readonly ActivityRow[] | null = null;
     let seenThreads: readonly ThreadRow[] | null = null;
 
-    const write = (value: unknown) => putDocument(hacklet.storage, COLLECTION, KEY, value);
+    const current = () => {
+      const { status, value } = session.getSnapshot();
+      if (status !== "ready" || !value) return null;
+      return keyOf(value.user) === key || keyOf(value.user, value.id) === key ? value.user : null;
+    };
+    const write = (value: object) => ordered(() => putDocument(hacklet.storage, COLLECTION, key, { ...value, v: 1 }, false));
     const save = () => {
       if (saveTimer || !detector) return;
       saveTimer = setTimeout(() => {
@@ -100,8 +106,11 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
 
     const flush = () => {
       if (!detector || stopped) return;
+      const user = current();
+      if (!user) return;
       for (const alert of detector.take(Date.now())) {
-        hacklet.notifications.post(alert).catch(error => hacklet.debug("notify.post", { ok: false, code: (error as { code?: string })?.code ?? null }));
+        const title = count > 1 ? "@" + user + " · " + alert.title : alert.title;
+        hacklet.notifications.post({ ...alert, title }).catch(error => hacklet.debug("notify.post", { ok: false, code: (error as { code?: string })?.code ?? null }));
       }
       if (timer) { clearTimeout(timer); timer = null; }
       const next = detector.nextAt();
@@ -111,9 +120,9 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
 
     const observe = () => {
       if (!detector || stopped) return;
-      const me = session.getSnapshot().value;
+      const me = current();
       if (!me) return;
-      detector.account(me.user);
+      detector.account(me);
       const look = lookingAt(router, visible());
       detector.look(look);
       // Only fresh copies: a kept copy at a start is backlog, never news.
@@ -146,13 +155,13 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
     const onVisibility = () => observe();
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
 
-    hacklet.storage.get(COLLECTION, KEY)
-      .then(({ document: stored }) => stored?.value, () => undefined)
+    hacklet.storage.get(COLLECTION, key)
+      .then(({ document: stored }) => stored?.value)
       .then(value => {
         if (stopped) return;
         detector = createDetector({ marks: marksOf(value), prefs });
         observe();
-      });
+      }).catch(() => hacklet.debug("notify.load", { ok: false }));
 
     return {
       prefs(next) { detector?.prefs(next); observe(); },
@@ -174,14 +183,19 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
 
   return {
     /** Starts, changes or stops the notifications with the person's settings. */
-    configure(next: Prefs) {
-      if (samePrefs(next, prefs)) return;
+    configure(next: Prefs, key: string, count: number) {
+      if (account === key && samePrefs(next, prefs)) return;
+      if (account !== key) {
+        run?.stop();
+        run = null;
+        account = key;
+      }
       prefs = next;
       if (!next.on) { run?.stop(); run = null; return; }
       if (run) run.prefs(next);
-      else run = start();
+      else run = start(key, count);
     },
-    close() { run?.stop(); run = null; prefs = PREFS_OFF; },
+    close() { run?.stop(); run = null; account = undefined; prefs = PREFS_OFF; },
   };
 }
 

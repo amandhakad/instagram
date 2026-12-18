@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type TouchEvent } from "react";
-import { usePullGesture, useRouterActions } from "hacklet/sdk/react";
+import { useData } from "./data.ts";
+import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject, type TouchEvent } from "react";
+import { usePullGesture } from "hacklet/sdk/react";
 
 const PULL_TRIGGER = 72; // px of travel that arms a refresh
 /** Where the list rests while it refreshes: the gap the spinner turns in. */
@@ -62,15 +63,15 @@ function endPull(indicator: HTMLDivElement | null, body: HTMLDivElement | null):
 }
 
 /** Spread `handlers` on the screen's scroller. `loading` is `status.status === "loading" || status.stale`. */
-export function usePullToRefresh(loading: boolean, contextId?: string): PullState {
-  const { reload } = useRouterActions();
-  const [active, setActive] = useState(false);
+export function usePullToRefresh(loading: boolean, contextId: string): PullState {
+  const { refresh } = useData();
+  const pending = useSyncExternalStore(refresh.subscribe, () => refresh.busy(contextId));
   const indicator = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const pull = useRef(0);
   // The handlers read this, not `active`: the lift that starts a refresh resets the pull before the render.
   const refreshing = useRef(false);
-  const started = useRef(false);
+  const active = pending && (refreshing.current || (body.current?.parentElement?.scrollTop ?? 0) <= 8);
 
   // Before the paint, so a refresh starting as the finger lifts holds the list in the same frame.
   useLayoutEffect(() => {
@@ -82,14 +83,6 @@ export function usePullToRefresh(loading: boolean, contextId?: string): PullStat
       return () => window.clearTimeout(timer);
     }
   }, [active]);
-  useEffect(() => {
-    if (!active) return;
-    if (loading) started.current = true;
-    else if (started.current) { setActive(false); return; }
-    const limit = window.setTimeout(() => setActive(false), 10000);
-    return () => window.clearTimeout(limit);
-  }, [active, loading]);
-
   const move = (to: number) => {
     if (to === pull.current) return;
     pull.current = to;
@@ -97,12 +90,13 @@ export function usePullToRefresh(loading: boolean, contextId?: string): PullStat
   };
   const run = () => {
     if (refreshing.current) return;
-    refreshing.current = true;
-    started.current = false;
-    setActive(true);
-    reload(contextId);
+    void refresh.run(contextId, "pull");
+    if (!refresh.busy(contextId)) {
+      pull.current = 0;
+      endPull(indicator.current, body.current);
+    }
   };
-  const handlers = usePullGesture(active || loading, distance => {
+  const handlers = usePullGesture(pending || loading, distance => {
     if (distance || !pull.current) return move(distance);
     pull.current = 0;
     endPull(indicator.current, body.current);
