@@ -223,7 +223,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
         if (stores.size >= openMax && evictable(stores, openMax - 1, id) === null) return FULL_STORE as FeedStore<R, V>;
-        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid }));
+        store = held(feedStore<R, V>(hacklet.context(context), name, { key, id, scheduler, persist: replayable(context, name, key), windowed: name === FEEDS.grid && key !== "explore" }));
         learn(id, name, store);
       }
       stores.set(id, store);

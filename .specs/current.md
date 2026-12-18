@@ -353,7 +353,7 @@ Render the current slide and adjacent slides. Keep the selected slide while its 
 
 ## Visible data and idle work
 
-Explore and profile grids request a window of rows. Carousel neighbours use lazy decoding and lower fetch priority.
+Profile grids request a window of rows. Explore keeps its bounded records in memory. Carousel neighbours use lazy decoding and lower fetch priority.
 
 ## Native parity verification
 
@@ -498,3 +498,7 @@ Decision 0055. Needs checking aligns its heading and rows. View website records 
 ### Finish tab returns after a pending navigation
 
 Decision 0056. Home returns through the recorded primary history. Back still respects the leave guard. Check app.tab for missed, mounted and kept on two cycles. On reopen the SDK restores its saved context and route. Check app.restore for the selected context and screen. A fresh document must wait for current account data. The host controls background closure.
+
+### Keep Explore tile sources ready for a fling
+
+Decision 0057. Explore uses a 4000 px lead for loading more. Profile grids and search results keep their delivery windows. Compare app.more with app.media and scroll.frames after long flings and Back. The earlier trigger can hide website latency without changing its duration.

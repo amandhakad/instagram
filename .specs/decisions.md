@@ -303,3 +303,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0056: Finish tab returns after a pending navigation
 
 2026-12-18, native parity phone follow-up. X7 logged a missed Home return at the tab deadline. On this SDK Back can cancel a pending peer replacement without moving through history. Check the resulting route before attempting the actual return. Open a requested Reels host through its existing resolver in the same turn. Measure mounted screens separately from kept data.
+
+## decision-0057: Keep Explore tile sources ready for a fling
+
+2026-12-18, native parity phone follow-up. X8 showed blank tiles after scrolling. A windowed feed needs a second delivery after a jump. Keep up to 150 Explore records in memory. The virtual list still limits mounted images and native lazy loading limits decoding. Start the next slow page earlier after scrolling.

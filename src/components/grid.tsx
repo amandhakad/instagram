@@ -22,7 +22,7 @@ export function Grid({ id, keys, items, window, onOpen }: { window?: { keys: rea
     eager={eager.has(key)} />, [rows, onOpen, eager]);
   return <>
     <WindowStart key={id} keys={order} context={context} />
-    <VirtualList id={id} className="tiles" keys={order} onRange={window?.range} columns={3} gap={2} estimateHeight={176} renderItem={render} />
+    <VirtualList id={id} className={id === "grid:explore" ? "tiles explore-tiles" : "tiles"} keys={order} onRange={window?.range} columns={3} gap={2} estimateHeight={176} renderItem={render} />
   </>;
 }
 

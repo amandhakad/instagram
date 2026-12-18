@@ -88,10 +88,11 @@ export function LoadMore({ context, keys, prefetch = false, grid = false, after,
       asked = true;
       ask();
     };
+    const lead = grid && context === "explore" ? 4000 : 3 * scroller.clientHeight;
     const observer = new IntersectionObserver(entries => {
       near = entries.some(entry => entry.isIntersecting);
       go();
-    }, { root, rootMargin: "0px 0px " + 3 * scroller.clientHeight + "px" });
+    }, { root, rootMargin: "0px 0px " + lead + "px" });
     observer.observe(element);
     const target = root ?? document;
     target.addEventListener("scroll", go, { passive: true });
@@ -107,7 +108,7 @@ export function LoadMore({ context, keys, prefetch = false, grid = false, after,
       observer.disconnect();
       target.removeEventListener("scroll", go);
     };
-  }, [actions, writing, after, blocked, complete, front, ask, loading, prefetch, context]);
+  }, [actions, writing, after, blocked, complete, front, ask, loading, prefetch, context, grid]);
 
   return <div ref={sentinel} className="more" aria-live="polite">
     {loading && <span className="spinner" role="status" aria-label="Loading more posts" />}
