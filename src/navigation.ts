@@ -82,7 +82,16 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const change = router.transition;
     if (seq === change.seq) return;
     seq = change.seq;
-    if (change.kind === "reveal" || change.kind === "cover") log(change.kind);
+    if (change.kind === "reveal" || change.kind === "cover") {
+      log(change.kind);
+      const context = router.state.active;
+      if (["primary", "explore", "direct"].includes(context)) {
+        const covered = change.kind === "cover";
+        void hacklet.context(context).command("page.motion", { covered }, { deadlineMs: 1000 }).then(result => {
+          if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome });
+        });
+      }
+    }
     const from = change.from;
     if (change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
         from.context === router.state.active && router.state.contexts[from.context].pin === "user") {

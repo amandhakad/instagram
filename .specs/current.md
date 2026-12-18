@@ -470,3 +470,7 @@ Decision 0048. Three slots hold at most two video elements. The previous slot sh
 ### Stop invisible foreground work
 
 Decision 0049. The top line fades in during a slow load. Loading indicators settle after a few turns. Music labels truncate visually and keep the full accessible name. The comment clock and story progress run only in front. Verify idle Home after loading and after Back, with and without the debug log.
+
+### Keep the paging sentinel in layout
+
+Decision 0050. The website spinner returns on reveal or trusted input. On cover the applet disables it again. Compare app.page.motion, app.more and idle CPU. Verify Home and Direct still update after the website replaces a container. The website controls its own impression scripts.

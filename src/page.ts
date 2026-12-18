@@ -4,6 +4,7 @@ import {
   openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, locate, reveal } from "./page/act.ts";
+import { quietMotion } from "./page/quiet.ts";
 import { startPage } from "./page/start.ts";
 import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
@@ -110,6 +111,7 @@ export default definePageModule({
     reveal: ({ document }, args) => reveal(document, args),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
+    "page.motion": ({ document }, args) => document.location.origin === ORIGIN && quietMotion(document, args?.covered === true),
     loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
     // The native story viewer's website side (decision-0020, `src/stories/page.ts`).

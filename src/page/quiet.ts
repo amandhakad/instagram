@@ -47,7 +47,7 @@ const stops = (path: string, lastTouch: number, now: number) =>
 /** Installs the listeners on `doc`, once per document; capture phase, since `play` does not bubble. */
 export function quietVideos(doc: Document, clock: () => number = Date.now): void {
   let lastTouch = Number.NEGATIVE_INFINITY;
-  const touch = (event: Event) => { if (event.isTrusted) lastTouch = clock(); };
+  const touch = (event: Event) => { if (event.isTrusted) { lastTouch = clock(); quietMotion(doc, false); } };
   for (const type of ["pointerdown", "touchstart", "keydown"]) doc.addEventListener(type, touch, { capture: true, passive: true });
   const stop = (media: Media) => {
     media.muted = true;
@@ -68,4 +68,24 @@ export function quietVideos(doc: Document, clock: () => number = Date.now): void
   if (stops(doc.location?.pathname ?? "/", lastTouch, clock())) {
     for (const video of doc.querySelectorAll("video")) if (isMedia(video) && video.paused === false) stop(video);
   }
+}
+
+// Preserve the box Instagram observes to fetch the next page. Never hide a
+// progressbar itself (stories use that role for their elapsed time).
+const styles = new WeakMap<Document, HTMLStyleElement>();
+export function quietMotion(doc: Document, covered: boolean) {
+  const previous = styles.get(doc);
+  if (!covered) {
+    previous?.remove();
+    styles.delete(doc);
+    return false;
+  }
+  if (previous?.isConnected) return true;
+  if (!doc.head) return false;
+  const style = doc.createElement("style");
+  const spinner = '[role="progressbar"] svg:is([aria-label="Loading..."],[aria-label="Loading…"])';
+  style.textContent = spinner + ", " + spinner + " * { animation: none !important; visibility: hidden !important; }";
+  doc.head.append(style);
+  styles.set(doc, style);
+  return true;
 }

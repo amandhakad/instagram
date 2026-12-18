@@ -28,7 +28,7 @@ import {
 import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
 import { joined, setFeedOrder, settle, wayOf, type ListState, type Row, type Way } from "./lists.ts";
-import { quietVideos } from "./quiet.ts";
+import { quietMotion, quietVideos } from "./quiet.ts";
 import { emptyVariant } from "../adapter/pages.ts";
 
 /** The DOM is read again this long after it last changed. */
@@ -498,8 +498,16 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     navNode = nav;
     navDirty = true;
     if (!nav || nav === doc.body || nav === doc.documentElement || typeof MutationObserver !== "function") return;
-    navObserver = new MutationObserver(() => { navDirty = true; wakeDom(); });
+    navObserver = new MutationObserver(changes => {
+      if (!nav.isConnected || changes.some(change => nav.contains(change.target))) {
+        navDirty = true;
+        wakeDom();
+      }
+    });
     navObserver.observe(nav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
+    for (let parent = nav.parentElement; parent; parent = parent.parentElement) {
+      navObserver.observe(parent, { childList: true });
+    }
   };
   const fromDom = (doc: Document) => {
     const account = accountOf(doc);
@@ -657,9 +665,12 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
+  let firstDocument = true;
   let teardown: (() => void) | undefined;
   page.onDocument(doc => {
     teardown?.();
+    if (firstDocument) quietMotion(doc, true);
+    firstDocument = false;
     try { seed(doc); } catch { console.warn("Instagram applet: could not read the first posts"); }
     const path = doc.location.pathname;
     const direct = path.startsWith("/direct/");
@@ -689,12 +700,15 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       const next = roots();
       if (next.length === observed.length && next.every((node, i) => node === observed[i])) return false;
       observed = next;
+      // Keep the old attachment points while the replacement is absent.
+      if (!next.length) return true;
       observer?.disconnect();
       for (const node of next) {
         observer?.observe(node, { childList: true, subtree: true, characterData: true, attributes: true,
           attributeFilter: ["aria-label", "href", "src", "title"] });
-        if (node.parentElement && !next.some(other => other.contains(node.parentElement))) {
-          observer?.observe(node.parentElement, { childList: true });
+        // Watch each attachment point, never the whole document subtree.
+        for (let parent = node.parentElement; parent && !next.includes(parent); parent = parent.parentElement) {
+          observer?.observe(parent, { childList: true });
         }
       }
       return true;
@@ -711,14 +725,16 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     pageAt = Date.now();
     if (typeof MutationObserver === "function") observer = new MutationObserver(batch.schedule);
     run();
-    // A replacement above the observed parent produces no local mutation.
+    // Give late roots a bounded startup window. After that, respond to
+    // mutations and network answers instead of scanning healthy roots.
     const missing = () => session === null || (!viewer && !observed.length);
     const check = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
       if (attach() || missing() || (navNode && !navNode.isConnected)) batch.schedule();
-      fallback = setTimeout(check, missing() && Date.now() - pageAt < 3000 ? 250 : 5000);
+      const age = Date.now() - pageAt;
+      if (missing() && age < 15_000) fallback = setTimeout(check, age < 3000 ? 250 : 1500);
     };
-    let fallback = setTimeout(check, missing() ? 100 : 5000);
+    let fallback = missing() ? setTimeout(check, 100) : undefined;
     teardown = () => {
       clearTimeout(fallback);
       observer?.disconnect();

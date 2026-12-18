@@ -275,3 +275,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0049: Stop invisible foreground work
 
 2026-12-18, native parity phone follow-up. The idle Home trace attributed about 38% of one core to an invisible hairline. Use a static progress line and finite loading motion. Keep music artwork and titles still. Replace the periodic store sampler with a report on store creation. This revises decisions 0017 and 0019.
+
+## decision-0050: Keep the paging sentinel in layout
+
+2026-12-18, native parity phone follow-up. The hidden loading SVG cost about 19% of one core. Stop only its paint and animation so the progressbar can still intersect the viewport. Hacklet forbids blocking site scripts. Replace the periodic root scan in decision 0037 with child list observations on ancestor nodes and bounded startup checks.
