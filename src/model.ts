@@ -75,6 +75,7 @@ export interface StoryRing {
 
 /** One story picture or video, from Instagram's own answer (decision-0020). */
 export interface StoryItem {
+  liked?: boolean;
   /** The media id (`pk`), which the story's URL names. */
   id: string;
   kind: "image" | "video";

@@ -48,7 +48,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | --- | --- | --- | --- | --- |
 | 1 Onboarding | Signed-in detection, sign-in prompt, account switcher | | Log in, sign up, forgot password, profile setup, sign in to another account | Teen Account creation flow |
 | 2 Home | Share and More sheets, top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, muted autoplay with sound control, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Instagram recipients, report, playback without a media URL | GIF comments |
-| 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020) | "Your story" ring | Camera, editor; a reply or like that fails, and highlights' replies | |
+| 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020), Your story ring | | Camera, editor and highlight replies | |
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
 | 5 Creation | Create sheet, JPEG picker, preview and caption draft | | Editing and final Share | Reel timeline editor, Live from the web |
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
@@ -544,3 +544,7 @@ The accounts overlay opens from Profile, Messages, Settings or a long press. The
 ### Start the viewer on the first tap, step 21
 
 Videos start muted at 60 percent visibility. The viewer takes the current position and first tap, uses applet controls and measures slide width only on resize. Failed media offers a retry after one resync. The carousel keeps ten dots at most. Phone checks remain open. Verify gesture handoff during entry, sound, slide position, retries and decoder use during rapid scroll.
+
+### Advance stories only after playback, step 22
+
+Your story comes first. Video progression follows media events. A retry tile replaces failed media. The story.heart reader checks the item URL and the unique heart. The viewer can unlike, keeps failed replies, and shares the Reels sound preference. Adjacent faces warm available pictures and posters only. Phone checks remain open. Confirm five turns, timing, sound, likes and reply recovery. Identify the story mutation response and owner evidence if Instagram omits its navigation.

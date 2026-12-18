@@ -64,3 +64,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sv-face, .sv-shade, .sv-frame { transition: none !important; }
 }
+
+.sv-note button { min-height: 48px; color: white; text-decoration: underline; }
+.sv-wait > button { z-index: 2; }

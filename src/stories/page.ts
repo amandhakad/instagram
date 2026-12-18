@@ -1,3 +1,4 @@
+import { cssPath } from "../page/reels.ts";
 import type { CommandSteps } from "hacklet/sdk/page";
 import { expect, resultOf, expectSend, sendResult, takeRoots } from "../page/mutations.ts";
 
@@ -57,22 +58,31 @@ export function storyPause(doc: Document, args?: Record<string, unknown>): Resul
   return { steps: [{ op: "click", target: { css: control } }], until: now => now.querySelector(want) !== null, deadlineMs: 3000 };
 }
 
-/** Likes the story item the website shows, when it is `item`. Never unlikes. */
+export function storyHeart(doc: Document, args?: Record<string, unknown>) {
+  if (storyHere(doc)?.item !== itemArg(args) || doc.querySelector('[role="dialog"]')) return { liked: null };
+  const controls = doc.querySelectorAll(LIKE + "," + UNLIKE);
+  return { liked: controls.length === 1 ? controls[0].matches(UNLIKE) : null };
+}
+
+/** Toggle only the unique control on this exact story. */
 export function storyLike(doc: Document, args?: Record<string, unknown>): Result {
   const item = itemArg(args);
   proveItem(doc, item);
   if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
-  if (doc.querySelector(UNLIKE)) return { satisfied: true };
-  if (doc.querySelectorAll(LIKE).length !== 1) throw new Error("The website shows no one Like button");
+  const on = args?.on !== false;
+  const state = storyHeart(doc, args).liked;
+  if (state === on) return { satisfied: true };
+  const icon = doc.querySelector(on ? LIKE : UNLIKE);
+  const heart = icon?.closest('button,[role="button"]');
+  if (state === null || !heart) return { status: "no-control" };
   if (args?.dryRun) return { status: "would-click" };
   const token = String(args?.write);
-  const heart = doc.querySelector(LIKE);
-  expect({ token, action: "like", on: true, id: item });
+  expect({ token, action: "like", on, id: item });
   return {
-    guard: element => element === heart && storyHere(doc)?.item === item && doc.querySelectorAll(LIKE).length === 1 && !doc.querySelector('[role="dialog"]'),
-    steps: [{ op: "click", target: { css: LIKE, strict: true } }],
+    guard: element => element === heart && heart.contains(icon!) && storyHeart(doc, args).liked === state,
+    steps: [{ op: "click", target: { css: cssPath(heart), strict: true } }],
     until: () => resultOf(token) !== null,
-    deadlineMs: 1600,
+    deadlineMs: 6000,
   };
 }
 

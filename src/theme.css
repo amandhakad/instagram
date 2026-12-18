@@ -299,3 +299,6 @@ button[data-unconfirmed]::after { content: "?"; font-size: 14px; font-weight: 70
 .unread-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
 .tab.center { position: relative; }
 .dm-count { position: absolute; left: 53%; top: 3px; padding: 2px 5px; font-size: 11px; border-radius: 12px; color: white; background: #c32346; }
+
+.your-story { position: relative; padding-top: 2px; }
+.story-add { position: absolute; top: 56px; right: 4px; background: var(--text); color: var(--bg); border: 2px solid var(--bg); font-size: 20px; width: 30px; height: 30px; border-radius: 50%; }

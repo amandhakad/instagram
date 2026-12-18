@@ -140,9 +140,19 @@ function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
 function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
   const openStory = useOpenStory();
   useStore(watched);
-  const order = useMemo(() => stories.map(story => reelKey(story.user)), [stories]);
+  const me = useStore(useData().session).value;
+  const { navigate } = useRouterActions();
+  const arranged = useMemo(() => {
+    const own = stories.find(story => story.own || me && reelKey(story.user) === reelKey(me.user));
+    return own ? [{ ...own, own: true }, ...stories.filter(story => story !== own)] : stories;
+  }, [stories, me]);
+  const order = useMemo(() => arranged.map(story => reelKey(story.user)), [arranged]);
   return <nav className="stories" aria-label="Stories">
-    {stories.map(story => <button type="button" key={story.user} className="story" aria-label={story.label}
+    {me && !arranged[0]?.own && <button type="button" className="story your-story" aria-label="Create your story" onClick={() => navigate({ screen: "create" })}>
+      <Avatar src={me.avatar} name={me.user} size={TRAY_AVATAR} />
+      <span className="story-name">Your story</span><span aria-hidden="true" className="story-add">+</span>
+    </button>}
+    {arranged.map(story => <button type="button" key={story.user} className="story" aria-label={story.label}
       data-viewer-source={`story:${reelKey(story.user)}`} {...tap(() => openStory({ user: story.user }, order))}>
       <Avatar src={story.avatar} size={TRAY_AVATAR} ring seen={story.seen || watched.has(reelKey(story.user))} name={story.user} />
       <span className="story-name">{story.own ? "Your story" : story.user}</span>

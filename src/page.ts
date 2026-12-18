@@ -7,7 +7,7 @@ import {
 import { act, actResult, comment, locate, reveal } from "./page/act.ts";
 import { quietMotion } from "./page/quiet.ts";
 import { startPage } from "./page/start.ts";
-import { storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
+import { storyHeart, storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
 import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
@@ -124,6 +124,7 @@ export default definePageModule({
     // The native story viewer's website side (decision-0020, `src/stories/page.ts`).
     storyView: ({ document }) => storyView(document),
     storyPause: ({ document }, args) => storyPause(document, args),
+    "story.heart": ({ document }, args) => storyHeart(document, args),
     storyLike: ({ document }, args) => storyLike(document, args),
     storyReply: ({ document }, args) => storyReply(document, args),
     storyReplyResult: ({ document }) => storyReplyResult(document),

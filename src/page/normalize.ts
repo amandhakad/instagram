@@ -440,6 +440,7 @@ export function storyItemOf(media: unknown): StoryItem | null {
     video: slide.video,
     width: slide.width,
     height: slide.height,
+    ...(isObject(media) && typeof media.has_liked === "boolean" ? { liked: media.has_liked } : {}),
     taken: numberAt(media, "taken_at"),
     duration: numberAt(media, "video_duration"),
     alt: slide.alt,

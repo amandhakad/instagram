@@ -347,3 +347,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0067: Start the viewer on the first tap
 
 2026-12-18, native parity step 21. Keep the first tap's position and time for the viewer to recognize a second tap. The feed hands over the current slide and video time, and only a visible player can claim playback. Let the media itself handle swipe dismissal.
+
+## decision-0068: Advance stories only after playback
+
+2026-12-18, native parity step 22. Video time updates and the ended event determine playback progress. A failed picture cannot count as watched. Restore hearts from an exact story and its visible control. Prepare only media that Instagram already supplied, since visiting the next story can count a view.
