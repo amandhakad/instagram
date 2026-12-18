@@ -1,7 +1,7 @@
 import { ScreenState } from "../components/state";
 import { LinkActions, WebAction } from "../sheets/share";
 import { BottomSheet } from "../music/bottom-sheet";
-import { openWebsite, reviewWebsite } from "../navigation";
+import { openWebsite, profileBack, reviewWebsite } from "../navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHacklet, useScreenActive, useStore, useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
@@ -66,7 +66,7 @@ export function ProfileScreen() {
   </ScreenState>;
 
   return <PageScroller busy={refresh.busy} context={context}>
-    <TopBar showBack={!(self && context === "primary" && !section)} title={<>{self ? <button type="button" className="link account-title" onClick={() => navigate({ screen: "accounts" })}>{self.user}<Icon name="down" /></button> : profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
+    <TopBar onBack={profileBack} title={<>{self ? <button type="button" className="link account-title" onClick={() => navigate({ screen: "accounts" })}>{self.user}<Icon name="down" /></button> : profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
       <button type="button" className="icon-button" aria-label="Profile menu" onClick={() => setMenu(true)}><span className="sr-only">Profile menu</span><Icon name={self ? "menu" : "more"} /></button>
     </TopBar>
     <BottomSheet open={menu} onClose={close} label="Profile menu" low={0.55} high={0.8}>

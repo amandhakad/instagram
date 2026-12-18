@@ -25,8 +25,8 @@ export interface StableKeys {
  *
  * `scroller` returns the element that scrolls the list.
  */
-export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null, limit: number, exact: boolean, continues?: string): StableKeys {
-  const shown = useRef<readonly string[]>(latest);
+export function useStableKeys(latest: readonly string[], scope: string, scroller: () => HTMLElement | null, limit: number, exact: boolean, continues?: string, retained?: readonly string[]): StableKeys {
+  const shown = useRef<readonly string[]>(retained ?? latest);
   const scoped = useRef(scope);
   const last = useRef<readonly string[]>(latest);
   const [, bump] = useState(0);
@@ -35,7 +35,7 @@ export function useStableKeys(latest: readonly string[], scope: string, scroller
     scoped.current = scope;
     shown.current = latest;
   } else if (last.current !== latest) {
-    const top = (scroller()?.scrollTop ?? 0) <= TOP_PX;
+    const top = !retained && (scroller()?.scrollTop ?? 0) <= TOP_PX;
     const tail = shown.current.at(-1);
     // Idle prefetch may trim the delivery even when the user is still on the first card.
     const overlap = !!tail && shown.current.indexOf(latest[0]) > 0 && latest.includes(tail);

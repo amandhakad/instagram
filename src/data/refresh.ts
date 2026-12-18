@@ -1,3 +1,4 @@
+import { storyHome } from "./watched.ts";
 import type { Router } from "hacklet/sdk/router";
 import type { Actions } from "./actions.ts";
 import { elapsed, metric } from "./metrics.ts";
@@ -45,6 +46,7 @@ export function createRefreshes(router: Router, actions: Actions) {
       actions.notice.set({ context, text: "Finish the current change before refreshing." });
       return Promise.resolve();
     }
+    if (routeId === "home" && reason !== "resume") storyHome.clear();
     const { generation, seen: initial } = router.state.contexts[context];
     const start = performance.now();
     let resolve!: () => void;

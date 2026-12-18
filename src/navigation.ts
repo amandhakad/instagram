@@ -5,7 +5,7 @@ import { chooseTab, installTabs } from "./tabs";
 import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
-import { ORIGIN } from "./model";
+import { ORIGIN, profileUrl } from "./model";
 import { markLeaving, resolveHost, takeResume } from "./reels/navigation";
 
 let story: { params: Record<string, string>; url: string } | null = null;
@@ -15,6 +15,7 @@ export function rememberStory(params: Record<string, string>, url: string) {
 }
 
 const home = ORIGIN + "/";
+export let profileBack: () => void;
 export let finishAccountLogin: (source: string, index: number, url: string) => void;
 let open: (url: string, pin: boolean, reviewContext?: string, read?: () => Promise<void>) => void;
 
@@ -114,6 +115,22 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     }
   });
 
+  const backWithinProfile = () => {
+    const context = router.state.active;
+    const page = router.status(context);
+    if (page.routeId?.startsWith("profile-") && page.params.user) {
+      router.navigate({ context, url: profileUrl(page.params.user), mode: "replace" });
+      return true;
+    }
+    const me = data.session.getSnapshot().value;
+    if (context === "primary" && page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase()) {
+      chooseTab("home");
+      return true;
+    }
+    return false;
+  };
+  profileBack = () => { if (!backWithinProfile()) router.back(); };
+
   const back = hacklet.onBack(() => {
     if (checkpoint.getSnapshot()) return false;
     const { active, overlay, leaveGuard, contexts } = router.state;
@@ -128,6 +145,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
       router.done(active);
       return true;
     }
+    if (backWithinProfile()) return true;
     const page = router.status(active);
     if (active === "explore" && page.routeId !== "explore" && !contexts.explore.canGoBack) {
       log("explore-root");
@@ -139,9 +157,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
       chooseTab("home");
       return true;
     }
-    const me = data.session.getSnapshot().value;
-    const own = page.routeId === "profile" && me && page.params.user?.toLowerCase() === me.user.toLowerCase();
-    if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore") || (active === "primary" && own)) {
+    if ((active === "direct" && page.routeId === "inbox") || (active === "explore" && page.routeId === "explore")) {
       log("home");
       chooseTab("home");
       return true;

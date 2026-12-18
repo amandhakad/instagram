@@ -1,7 +1,14 @@
+import type { PostView } from "../model.ts";
 import { scoped } from "./account.ts";
 
 // The website owns seen receipts. This local cue lasts until a newer story arrives.
 let returned = 0;
+// A story can replace the Home document. Keep references to the single
+// displayed window until the person accepts a new order or refreshes.
+export const storyHome = {
+  window: null as null | { scope: string; keys: readonly string[]; posts: ReadonlyMap<string, PostView> },
+  clear() { this.window = null; },
+};
 const viewed = new Map<string, string>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -9,7 +16,7 @@ function notify() {
   version++;
   for (const listener of listeners) listener();
 }
-scoped(() => { returned = 0; viewed.clear(); notify(); });
+scoped(() => { storyHome.clear(); returned = 0; viewed.clear(); notify(); });
 
 export const watched = {
   leaving() { returned = Date.now(); },

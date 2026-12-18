@@ -1,5 +1,5 @@
 import { afterHome } from "../startup";
-import { watched } from "../data/watched.ts";
+import { storyHome, watched } from "../data/watched.ts";
 import { REPLACE_MS } from "../data/refresh.ts";
 import { measuring, metric, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
@@ -96,21 +96,28 @@ export function HomeScreen() {
   const expired = returning && previous.current.at !== null && Date.now() - previous.current.at > REPLACE_MS;
   const fresh = feed.status === "ready" && !page.stale && page.status === "ready";
   if (active && fresh) previous.current = { scope, at: feed.updatedAt, covered: false };
+  const retained = storyHome.window?.scope === scope ? storyHome.window : null;
   const stable = useStableKeys(feed.keys, scope, scroller, POSTS_MAX,
-    fresh && (expired || (feed.complete && !feed.truncated && !feed.keys.length)),
-    (feed.items[0] as { continues?: string } | undefined)?.continues);
+    fresh && ((!retained && expired) || (feed.complete && !feed.truncated && !feed.keys.length)),
+    (feed.items[0] as { continues?: string } | undefined)?.continues, retained?.keys);
   const memory = useRef<{ scope: string; posts: Map<string, PostView> }>({ scope, posts: new Map() });
   if (memory.current.scope !== scope) memory.current = { scope, posts: new Map() };
   const slides = useMemo(() => new Map<string, number>(), [scope, epoch]);
   const byKey = useMemo(() => {
     const posts = memory.current.posts;
-    feed.items.forEach((post, index) => posts.set(feed.keys[index]!, post));
+    if (retained && !posts.size) for (const [key, post] of retained.posts) posts.set(key, post);
+    feed.items.forEach((post, index) => {
+      const key = feed.keys[index]!;
+      const prior = retained?.posts.get(key);
+      // A transient DOM card can lack the counts and media of the response.
+      posts.set(key, prior?.id && !post.id ? prior : post);
+    });
     const visible = new Set(stable.keys);
     for (const key of posts.keys()) if (!visible.has(key)) posts.delete(key);
-    const retained = new Set([...posts.values()].map(post => post.code));
-    for (const code of slides.keys()) if (!retained.has(code)) slides.delete(code);
+    const retainedCodes = new Set([...posts.values()].map(post => post.code));
+    for (const code of slides.keys()) if (!retainedCodes.has(code)) slides.delete(code);
     return new Map(posts);
-  }, [feed.items, feed.keys, scope, stable.keys, slides]);
+  }, [feed.items, feed.keys, scope, stable.keys, slides, retained]);
   const reveal = useReveal(feed.keys.length > 0);
   const rows = useRows(byKey);
   const { sizes, measure } = usePostHeights();
@@ -126,7 +133,7 @@ export function HomeScreen() {
   // A full display window can include the final post, or still be holding an older tail.
   const atEnd = feed.complete && !feed.truncated && feed.keys.length > 0 &&
     (stable.keys.length < POSTS_MAX || stable.keys.at(-1) === feed.keys.at(-1));
-  const body = <ScreenState name="home" returning={grace} feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
+  const body = <ScreenState name="home" seeded={!!retained?.keys.length} returning={grace} feed={feed} loading={<Skeleton label="Loading feed" kind="posts" />} empty={empty}>
     <div className={reveal}>
       <WindowStart key={scope} keys={stable.keys} sizes={sizes} context={context} />
       <VirtualList id={`home:${scope}`} className="feed" keys={stable.keys} estimateHeight={POST_HEIGHT} renderItem={render} />
@@ -148,11 +155,11 @@ export function HomeScreen() {
       <button type="button" className="icon-button" aria-label="Notifications" {...tap(() => navigate({ url: `${ORIGIN}/notifications/`, context: "primary" }))}>
         <Icon name="heart" />
       </button>
-      {!signedOut && stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={stable.show}>New posts</button></div>}
+      {!signedOut && stable.fresh > 0 && <div className="new-posts"><button type="button" onClick={() => { storyHome.clear(); stable.show(); }}>New posts</button></div>}
     </header>
-    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} /> : !variant && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
+    {here && !signedOut && (stories.items.length > 0 ? <StoryTray stories={stories.items} beforeOpen={() => { storyHome.window = { scope, keys: stable.keys, posts: byKey }; }} /> : !variant && stories.status === "loading" && feed.status === "loading" ? <TraySkeleton /> : null)}
     {!signedOut && <div ref={modes} className="feed-modes"><ModeTabs label="Feed" active={variant} options={VARIANTS.map(option => ({
-      ...option, go: () => navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }),
+      ...option, go: () => { storyHome.clear(); navigate({ url: option.id ? `${ORIGIN}/?variant=${option.id}` : `${ORIGIN}/`, context: "primary", mode: "replace" }); },
     }))} /></div>}
     {body}
   </PageScroller>;
@@ -172,7 +179,7 @@ function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
  * The stories tray. A story plays in the native viewer (decision-0020), grown from its ring; the
  * page behind shows the same story in Instagram's own viewer, which counts the view.
  */
-function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
+function StoryTray({ stories, beforeOpen }: { stories: readonly StoryRing[]; beforeOpen(): void }) {
   const openStory = useOpenStory();
   useStore(watched);
   const { known, session } = useData();
@@ -189,7 +196,7 @@ function StoryTray({ stories }: { stories: readonly StoryRing[] }) {
       <span className="story-name">Your story</span><span aria-hidden="true" className="story-add">+</span>
     </button>}
     {arranged.map(story => <button type="button" key={story.user} className="story" aria-label={story.label}
-      data-viewer-source={`story:${reelKey(story.user)}`} {...tap(() => openStory({ user: story.user }, order))}>
+      data-viewer-source={`story:${reelKey(story.user)}`} {...tap(() => { beforeOpen(); openStory({ user: story.user }, order); })}>
       <Avatar src={story.avatar ?? known.profile(story.user)?.avatar ?? null} size={TRAY_AVATAR} ring seen={story.seen || watched.has(reelKey(story.user))} name={story.user} />
       <span className="story-name">{story.own ? "Your story" : story.user}</span>
     </button>)}

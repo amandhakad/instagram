@@ -503,3 +503,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0106: Use the Post picker on both editor paths
 
 2026-12-18, native parity phone follow-up. Finish in Instagram previously opened an empty menu. Route it through the same guarded attachment as Next. Recognize the website photo editor after navigation and keep the handle locked on a lost reply. Done restores the draft. Decision 0098 still reserves publishing for Instagram.
+
+## decision-0107: Return to the viewer or profile that opened a detail
+
+2026-12-18, native parity phone follow-up. A history pop to a reel host was treated as leaving the viewer. Reopen the host unless the viewer explicitly closed. Back from a profile section replaces that section with Posts. Keep a single account-scoped Home window while a tray story covers it. Hold a different first page behind New posts until the person accepts it or refreshes. This extends decisions 0091 and 0100 and restores the requested Back button on the own profile.

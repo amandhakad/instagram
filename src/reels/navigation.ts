@@ -70,7 +70,7 @@ export function resolveHost(key: string, target: { screen: string; params: Recor
   const leave = stepsBack(context);
   if (measuring()) hacklet.debug("reels.host", { pop, leave, resume: !!resume, index: screen.index, fallback: !target });
   if (resume) router.navigate({ screen: resume.id, params: resume.params });
-  else if (target && (!pop || requestedTab.getSnapshot() === "reels") && !leave) router.navigate(target);
+  else if (target && !leave) router.navigate(target);
   else if (target && leave && router.state.contexts[context].canGoBack) router.back();
   else {
     clearLeaving();
