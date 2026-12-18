@@ -511,3 +511,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0108: Use a readable fallback for blocked pictures and profile previews
 
 2026-12-18, native parity phone follow-up. The phone blocked every Facebook CDN avatar. The page cannot request the image again or export its session. Prefer a matching Instagram picture and draw initials without sending a blocked request. Share the profile name and link together as text so Android has a title without fetching link metadata. Supersedes the anonymous avatar retry in decision 0092 and the URL-only profile share in decision 0097.
+
+## decision-0109: Limit inline playback to active reading
+
+2026-12-18, native parity phone follow-up. The phone kept decoding Home video at rest. This refines decision 0093. Begin on posters, allow the most visible card to play after input and stop after eight seconds without input or when covered. Keep full viewers under their existing controls. Prefer a validated 720 pixel short edge for playback where available, keep Instagram's first usable fallback and avoid React updates on every decoded grid image.

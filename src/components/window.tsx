@@ -46,7 +46,10 @@ export function usePostHeights() {
     for (const entry of entries) {
       const key = (entry.target as HTMLElement).dataset.post;
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-      if (key && height) sizes.set(key, height);
+      if (!key || !height) continue;
+      sizes.delete(key);
+      sizes.set(key, height);
+      if (sizes.size > 300) sizes.delete(sizes.keys().next().value!);
     }
   }), []);
   useLayoutEffect(() => () => observer?.disconnect(), [observer]);

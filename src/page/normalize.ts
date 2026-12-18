@@ -228,13 +228,23 @@ export function bestImage(media: unknown, width = 1080): { src: string; width: n
   return sorted.find(candidate => (candidate.width ?? 0) >= width) ?? sorted[sorted.length - 1];
 }
 
-/** The video file: the first of `video_versions` (Instagram lists its preferred one first). */
+/** Prefer the least expensive HD rendition, keeping Instagram's first usable fallback. */
 export function bestVideo(media: unknown): string | null {
+  let fallback: string | null = null;
+  let best: string | undefined;
+  let edge = Infinity;
   for (const version of arrayAt(media, "video_versions")) {
     const url = videoUrl(stringAt(version, "url"));
-    if (url) return url;
+    if (!url) continue;
+    fallback ??= url;
+    const size = Math.min(numberAt(version, "width") ?? 0, numberAt(version, "height") ?? 0);
+    if (size >= 720 && size < edge) {
+      best = url;
+      edge = size;
+      if (edge === 720) break;
+    }
   }
-  return videoUrl(stringAt(media, "video_url"));
+  return best ?? fallback ?? videoUrl(stringAt(media, "video_url"));
 }
 
 const isVideo = (media: unknown) => numberAt(media, "media_type") === 2 || boolAt(media, "is_video") || arrayAt(media, "video_versions").length > 0;

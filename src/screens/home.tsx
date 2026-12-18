@@ -3,7 +3,7 @@ import { storyHome, watched } from "../data/watched.ts";
 import { REPLACE_MS } from "../data/refresh.ts";
 import { measuring, metric, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouterActions, useScreenActive, useStore, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS, POSTS_MAX } from "../shared/feeds";
@@ -165,7 +165,7 @@ export function HomeScreen() {
   </PageScroller>;
 }
 
-function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
+const FeedRow = memo(function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
   id: string; rows: Rows<PostView>; slides: Map<string, number>; actionable: boolean;
   context: string; eager: boolean; measure: ReturnType<typeof usePostHeights>["measure"];
 }) {
@@ -173,7 +173,7 @@ function FeedRow({ id, rows, slides, actionable, context, eager, measure }: {
   return <div data-post={id} ref={measure}>
     {post && <PostCard positions={slides} post={post} actionable={actionable} context={context} eager={eager} />}
   </div>;
-}
+});
 
 /**
  * The stories tray. A story plays in the native viewer (decision-0020), grown from its ring; the

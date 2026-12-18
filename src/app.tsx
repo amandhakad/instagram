@@ -10,6 +10,7 @@ import { CONTEXTS } from "./data/index";
 import { useData } from "./ui/data";
 import { tap } from "./ui/press";
 import { Avatar, Icon, Notice, type IconName } from "./components/ui";
+import { watchInlinePlayback } from "./components/inline-video";
 import { HomeScreen } from "./screens/home";
 import { guardMusic } from "./music/guard";
 import { clearLeaving } from "./reels/navigation";
@@ -89,6 +90,7 @@ function CheckAccount({ context }: { context: string }) {
 }
 
 function AccountShell() {
+  useEffect(watchInlinePlayback, []);
   const data = useData();
   const hacklet = useHacklet();
   useEffect(() => hacklet.onResume(() => { void data.refresh.run("primary", "resume"); }), [hacklet, data]);

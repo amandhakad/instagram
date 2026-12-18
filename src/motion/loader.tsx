@@ -79,8 +79,6 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   const hacklet = useHacklet();
   const [broken, fail] = useState(false);
   const [attempt, retryManually] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [instant, setInstant] = useState(false);
   const [retry, setRetry] = useState(false);
   const missing = useRef(false);
   useEffect(() => {
@@ -107,8 +105,7 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   const done = (event: SyntheticEvent<HTMLImageElement>) => {
     cancel.current?.();
     media(true);
-    if (avatar) event.currentTarget.classList.add("in");
-    else setLoaded(true);
+    event.currentTarget.classList.add("in");
     onLoad?.(event);
   };
   const failed = (event: SyntheticEvent<HTMLImageElement>) => {
@@ -129,12 +126,9 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   useLayoutEffect(() => {
     if (measuring()) start.current = performance.now();
     const image = ref.current;
-    const ready = Boolean(image && image.complete && image.naturalWidth > 0);
-    if (avatar) {
-      if (ready) image?.classList.add("in");
-    } else {
-      setInstant(ready);
-      if (ready) setLoaded(true);
+    if (image?.complete && image.naturalWidth > 0) {
+      image.style.transition = "none";
+      image.classList.add("in");
     }
     return () => {
       cancel.current?.();
@@ -147,6 +141,5 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
     retryManually(n => n + 1);
   }}>Photo unavailable · Retry</button>;
   return <img key={Number(retry)} ref={ref} {...props} src={src} referrerPolicy={policy}
-    style={instant ? { ...props.style, transition: "none" } : props.style}
-    className={`${className ? `${className} ` : ""}fade${loaded ? " in" : ""}`} onLoad={done} onError={failed} />;
+    className={`${className ? `${className} ` : ""}fade`} onLoad={done} onError={failed} />;
 }

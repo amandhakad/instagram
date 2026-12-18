@@ -26,10 +26,10 @@ export function Grid({ id, keys, items, window, onOpen }: { window?: { keys: rea
   </>;
 }
 
-function GridCell({ id, rows, eager, onOpen }: { id: string; rows: Rows<GridItem>; eager: boolean; onOpen?: (item: GridItem) => void }) {
+const GridCell = memo(function GridCell({ id, rows, eager, onOpen }: { id: string; rows: Rows<GridItem>; eager: boolean; onOpen?: (item: GridItem) => void }) {
   const item = useRow(rows, id);
   return item ? <Tile item={item} eager={eager} onOpen={onOpen} /> : <span aria-hidden="true" className="tile tile-empty" />;
-}
+});
 
 /** `onOpen` replaces opening the tile's link, as a profile's reels open the Reels pager. */
 const Tile = memo(function Tile({ item, eager, onOpen }: { item: GridItem; eager: boolean; onOpen?: (item: GridItem) => void }) {

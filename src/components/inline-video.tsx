@@ -16,23 +16,58 @@ const candidates = new Map<Element, Candidate>();
 let observer: IntersectionObserver | undefined;
 let selected: Candidate | undefined;
 let cancel: (() => void) | undefined;
+let idle: number | undefined;
+
+function stop() {
+  clearTimeout(idle);
+  idle = undefined;
+  cancel?.();
+  selected?.player?.pause();
+  selected?.select(false);
+  selected = undefined;
+}
+
+/** One activity window for the feed, even when a fling recycles every mounted row. */
+export function watchInlinePlayback() {
+  const app = document.querySelector(".app")!;
+  const activity = (event: Event) => {
+    if (document.hidden || !(event.target instanceof Element) || !event.target.closest(".stage") || event.target.closest("[inert]")) return;
+    const waking = idle === undefined;
+    clearTimeout(idle);
+    idle = window.setTimeout(stop, 8000);
+    if (waking && candidates.size) choose();
+  };
+  const events = ["pointerdown", "pointerup", "wheel", "keydown"];
+  for (const type of events) app.addEventListener(type, activity, { capture: true, passive: true });
+  const cover = new MutationObserver(() => { if (app.hasAttribute("inert")) stop(); });
+  cover.observe(app, { attributes: true, attributeFilter: ["inert"] });
+  document.addEventListener("visibilitychange", stop);
+  return () => {
+    stop();
+    cover.disconnect();
+    document.removeEventListener("visibilitychange", stop);
+    for (const type of events) app.removeEventListener(type, activity, true);
+  };
+}
 
 function choose() {
   cancel?.();
+  if (idle === undefined) return;
   if (selected?.player && selected.ratio < 0.6) {
     selected.resume = true;
     selected.player.pause();
   }
   cancel = afterScroll(() => {
     let next: Candidate | undefined;
-    for (const candidate of candidates.values()) {
-      if (candidate.ratio >= 0.6 && (!next || candidate.ratio > next.ratio)) next = candidate;
+    for (const [poster, candidate] of candidates) {
+      if (candidate.ratio >= 0.6 && !poster.closest("[inert]") && (!next || candidate.ratio > next.ratio)) next = candidate;
     }
     if (document.hidden) next = undefined;
     if (selected === next) {
       if (next?.resume && next.player) play(next);
       return;
     }
+    selected?.player?.pause();
     selected?.select(false);
     selected = next;
     selected?.select(true);
@@ -48,12 +83,13 @@ function observe(poster: Element, candidate: Candidate) {
       if (item) item.ratio = entry.intersectionRatio;
     }
     choose();
-  }, { threshold: [0.6, 0.9] });
+  }, { threshold: [0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1] });
   observer.observe(poster);
   return () => {
     observer?.unobserve(poster);
     candidates.delete(poster);
     if (selected === candidate) {
+      candidate.player?.pause();
       candidate.select(false);
       selected = undefined;
       choose();
