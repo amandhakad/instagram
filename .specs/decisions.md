@@ -295,3 +295,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0054: Show a comment heart only for a real action
 
 2026-12-18, native parity phone follow-up. W2 exposed a caption without a website heart. Preserve the caption and omit its actions. A real heart needs one button in a matching comment row. Keep feedback immediate and give slow website responses a longer confirmation window. A timeout still requires review.
+
+## decision-0055: Return from checking a write to its source
+
+2026-12-18, native parity phone follow-up. X5 and X6 came from a generic verb and a direct website navigation that bypassed the return handler. Show a known thumbnail and author or the target path. Save the original context and overlay stack for a review. Avoid pushing the same URL over a comments page.

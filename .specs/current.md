@@ -490,3 +490,7 @@ Decision 0053. A mounted match still needs the live account and target guard bef
 ### Show a comment heart only for a real action
 
 Decision 0054. The caption remains readable without Reply or Like. Pending hearts show their new state and cannot be pressed twice. Measure app.write for comment.like and check that only a matching response confirms. A synthetic comment key alone cannot confirm a server mutation.
+
+### Return from checking a write to its source
+
+Decision 0055. Needs checking aligns its heading and rows. View website records the source before leaving. Done or Back restores it before the review reopens. Only a visit to the requested website document enables I checked. Verify app.navigation and app.review for Home and a reel with comments.

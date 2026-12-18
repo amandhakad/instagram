@@ -6,7 +6,11 @@ import { ORIGIN } from "./model";
 import { markLeaving, takeResume } from "./reels/session";
 
 const home = ORIGIN + "/";
-let open: (url: string, pin: boolean) => void;
+let open: (url: string, pin: boolean, reviewContext?: string) => void;
+
+export function reviewWebsite(url: string, context: string) {
+  open(url, true, context);
+}
 
 /** Only a custom route opened explicitly as a website needs a user pin. */
 export function openWebsite(url: string, pin = false) {
@@ -15,18 +19,25 @@ export function openWebsite(url: string, pin = false) {
 
 export function installNavigation(hacklet: Hacklet, router: Router, data: AppData) {
   const stopTabs = installTabs(hacklet, router, data);
-  let origin: { context: string; url: string; index: number; pin: boolean } | null = null;
+  let origin: {
+    context: string; url: string; index: number; pin: boolean;
+    review?: { source: string; overlays: { screen: string; params: Record<string, string> }[] };
+  } | null = null;
   const log = (event: string, ctx = router.state.active) => {
     if (!hacklet.limits.debugLog) return;
     const entry = router.state.contexts[ctx];
     hacklet.debug("navigation", { event, ctx, route: router.status(ctx).routeId, index: entry.index, pin: entry.pin });
   };
-  open = (url, pin) => {
-    const context = router.state.active;
+  open = (url, pin, reviewContext) => {
+    const source = router.state.active;
+    const context = reviewContext ?? source;
     const entry = router.state.contexts[context];
-    origin = { context, url: router.status(context).url, index: entry.index, pin };
-    log("open");
-    router.navigate({ context, url });
+    const review = reviewContext ? {
+      source, overlays: router.state.overlay.map(item => ({ screen: item.id, params: { ...item.params } })),
+    } : undefined;
+    origin = { context, url: router.status(context).url, index: entry.index, pin, review };
+    log("open", context);
+    if (!review || origin.url !== url) router.navigate({ context, url });
     if (pin) router.viewWebsite(context);
   };
 
@@ -40,6 +51,17 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const entry = router.state.contexts[context];
     if (router.state.active !== context || entry.pin === "auth") return;
     const oneStep = entry.index === from.index + 1 && entry.canGoBack;
+    if (from.review) {
+      if (router.status(context).signedIn === false || router.revealed()) return;
+      if (oneStep) router.back();
+      else if (from.url && router.status(context).url !== from.url) {
+        router.navigate({ context, url: from.url, mode: "replace" });
+      }
+      if (from.review.source !== context) router.select(from.review.source);
+      for (const overlay of from.review.overlays) router.navigate(overlay);
+      log("review-return");
+      return;
+    }
     if (from.pin && !router.revealed() && oneStep) router.back();
     else if (router.status(context).url !== from.url && (from.pin || !oneStep)) {
       router.navigate({ context, url: from.url, mode: "replace" });
@@ -93,7 +115,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
       }
     }
     const from = change.from;
-    if (change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
+    if (!origin?.review && change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
         from.context === router.state.active && router.state.contexts[from.context].pin === "user") {
       viewer = { screen: from.id, params: { ...from.params }, context: from.context };
     }

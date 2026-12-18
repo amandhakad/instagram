@@ -278,7 +278,11 @@ svg.selected { stroke-width: 2.4; }
 .write-toast button { color: #9bcfff; font-weight: 600; min-height: 48px; }
 .check-writes { font-size: 13px; }
 .review-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; }
-.review-row span { flex: 1; }
+.review-sheet h2 { margin: 0; padding: 8px 16px 12px; font-size: 18px; }
+.review-sheet .review-row { flex-wrap: wrap; padding-block: 8px; }
+.review-row img { object-fit: cover; border-radius: 6px; }
+.review-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.review-row span { flex: 1; min-width: 9ch; }
 .review-row span::first-letter { text-transform: uppercase; }
 .review-row button { min-height: 48px; }
 .music-layer.review-sheet { z-index: 85; }

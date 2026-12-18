@@ -3,10 +3,12 @@ import { useHacklet, useRouter, useStore } from "hacklet/sdk/react";
 import type { Review } from "../data/actions";
 import { metric } from "../data/metrics";
 import { BottomSheet } from "../music/bottom-sheet";
+import { postRef } from "../model";
+import { reviewWebsite } from "../navigation";
 import { useData } from "../ui/data";
 
 export function WriteFeedback() {
-  const { actions } = useData();
+  const { actions, known } = useData();
   const router = useRouter();
   const hacklet = useHacklet();
   const toast = useStore(actions.notice);
@@ -54,9 +56,19 @@ export function WriteFeedback() {
     setError(false);
     setVisited(null);
     setVisit(item);
-    router.navigate({ context: item.context, url: item.url });
-    router.viewWebsite(item.context);
+    reviewWebsite(item.url, item.context);
     metric("review", { event: "open" });
+  };
+
+  const subject = (item: Review) => {
+    const path = new URL(item.url).pathname;
+    const ref = postRef(path.replace(/comments\/$/, ""));
+    const post = ref && known.post(ref.code);
+    const picture = post?.media?.[0]?.src ?? post?.poster ?? post?.images[0]?.src ?? (ref && known.tile(ref.code)?.src);
+    return <>
+      {picture && <img src={picture} alt="" width={44} height={44} referrerPolicy="no-referrer" />}
+      <span>{item.label}<small>{post?.user ? "@" + post.user + " " : ""}{path}</small></span>
+    </>;
   };
 
   return <>
@@ -75,7 +87,7 @@ export function WriteFeedback() {
     <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet"
       header={<h2>Needs checking</h2>}>
       {reviews.map(item => <div key={item.key} className="review-row">
-        <span>{item.label}</span>
+        {subject(item)}
         <button type="button" className="link" onClick={() => show(item)}>View website ↗</button>
         {visited === item && item.checked && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}
       </div>)}

@@ -68,6 +68,7 @@ export function useReelRows(params: PagerParams) {
       if (seed && (!have || (!videoOf(have) && videoOf(seed)))) by.set(seedCode, seed);
       if (seed && !seen.has(seedCode)) { order.unshift(seedCode); seen.add(seedCode); }
     }
+    known.learnPosts(feed.items);
     const codes = feed.items.map(reel => reel.code);
     // A profile's reels: once its list names the tapped reel, the list's order wins, so the
     // reels before it show above it as on the profile.
