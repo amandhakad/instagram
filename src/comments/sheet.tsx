@@ -9,7 +9,7 @@
  * posts through the data layer's one-at-a-time writes and shows at once as "Posting…", then as
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
-import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BLOCKED } from "../data/actions";
 import { LoadMore } from "../components/more";
 import { VirtualList, useHacklet, useRouterActions } from "hacklet/sdk/react";
@@ -115,7 +115,6 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
-  const inputId = "comment-" + useId();
   const input = useRef<HTMLInputElement>(null);
   // Each opening starts at half height, as Instagram's does.
   useEffect(() => { if (open) setExpanded(false); }, [open]);
@@ -208,8 +207,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     </div>}
     {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
-      <label id={inputId + "-label"} htmlFor={inputId} className="sr-only">Add a comment</label>
-      <input id={inputId} name="comment" aria-labelledby={inputId + "-label"} ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
+      <input name="comment" ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
         disabled={draft.loading} enterKeyHint="send" onChange={event => {
           const next = event.target.value;
           setSubmitted(null);

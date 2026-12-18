@@ -365,10 +365,11 @@ export function ReelsScreen() {
     </div>
 
     {fullscreen && <button type="button" className="rl-icon rl-exit" aria-label="Exit fullscreen" onClick={() => changeFullscreen(false)}><Icon name="close" /></button>}
-    <header className={headerHidden ? "rl-header hidden" : "rl-header"}>
-      {title ? <h1>Reels</h1> : <button type="button" className="rl-icon" aria-label="Back" onClick={close}><Icon name="left" /></button>}
+    <header inert={headerHidden} className={headerHidden ? "rl-header hidden" : "rl-header"}>
+      {title ? <h1>Reels</h1> : <button type="button" className="rl-icon" aria-label="Back" onClick={close}><span className="sr-only">Back</span><Icon name="left" /></button>}
       <span className="rl-grow" />
       <button type="button" className="rl-icon" aria-label={muted ? "Turn sound on" : "Turn sound off"} aria-pressed={!muted} onClick={() => setMuted(value => !value)}>
+        <span className="sr-only">{muted ? "Turn sound on" : "Turn sound off"}</span>
         <SoundIcon muted={muted} />
       </button>
     </header>

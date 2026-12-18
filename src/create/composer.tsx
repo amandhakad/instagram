@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PickedFile } from "hacklet/sdk";
 import { reviewWebsite } from "../navigation";
 import { useHacklet, useRouterActions, useStore } from "hacklet/sdk/react";
@@ -18,7 +18,8 @@ export function CreateScreen() {
   const hacklet = useHacklet();
   const { actions } = useData();
   const [draft] = useState(() => returning);
-  const { back, setLeaveGuard } = useRouterActions();
+  const { back, setLeaveGuard, onConfirmLeave } = useRouterActions();
+  const [discard, confirmDiscard] = useState<(() => void) | null>(null);
   const [file, select] = useState(draft?.file);
   const [caption, edit] = useState(draft?.caption ?? "");
   const [message, say] = useState("");
@@ -26,7 +27,6 @@ export function CreateScreen() {
   const [attached, lock] = useState(draft?.attached ?? false);
   const handed = useRef(false);
   const attaching = useRef(false);
-  const captionId = "post-caption-" + useId();
   const held = useRef(file);
   const clear = () => {
     const current = held.current;
@@ -51,8 +51,11 @@ export function CreateScreen() {
   useEffect(() => {
     if (!file && !caption) return;
     setLeaveGuard("Discard this post draft?");
-    return () => setLeaveGuard(null);
-  }, [file, caption, setLeaveGuard]);
+    const stop = onConfirmLeave((_message, leave) => {
+      if (!handed.current && mounted.current) confirmDiscard(() => leave);
+    });
+    return () => { stop(); setLeaveGuard(null); };
+  }, [file, caption, setLeaveGuard, onConfirmLeave]);
   const reveal = (sent: boolean) => {
     if (handed.current || turn !== epoch || !site.state.url || !mounted.current) return;
     setLeaveGuard(null);
@@ -102,7 +105,8 @@ export function CreateScreen() {
       const generation = site.state.generation;
       // The dialog appears before its entrance transition finishes.
       await new Promise(resolve => setTimeout(resolve, 250));
-      if (!live() || generation !== site.state.generation) return;
+      if (!live()) return;
+      if (generation !== site.state.generation) return say("Instagram changed pages. Open Create again.");
       const selected = await site.command<{ status?: string }>("create.post", args, { deadlineMs: 2000 });
       if (!live()) return;
       metric("create.selection", { outcome: selected.outcome, status: selected.value?.status });
@@ -130,23 +134,33 @@ export function CreateScreen() {
       say("Couldn't open Create. Try again.");
     } finally { attaching.current = false; wait(false); }
   };
-  return <BottomSheet open label="Create" onClose={() => back()} low={file ? 0.88 : 0.44} high={0.94} expand={!!file}
-    header={<h2 className="rl-sheet-title">{file ? "New post" : "Create"}</h2>}>
-    <div className="rl-options create-post">
-      {file ? <>
-        <img src={file.previewUrl} alt="Selected photo" />
-        {!attached && <button type="button" className="link" disabled={busy} onClick={() => { clear(); select(undefined); }}>Remove photo</button>}
-        <label id={captionId + "-label"} htmlFor={captionId}>Caption</label>
-        <textarea id={captionId} name="post-caption" aria-labelledby={captionId + "-label"} disabled={busy} rows={3} placeholder="Write a caption…" aria-label="Caption" maxLength={2200} value={caption} onChange={event => edit(event.target.value)} />
-        {caption && <button type="button" className="secondary" onClick={() => void copy(caption).then(ok => say(ok ? "Caption copied" : "Select the caption to copy it."))}>Copy caption</button>}
-        {!attached && <button className="primary" type="button" disabled={busy || writing || !owner} onClick={website} aria-label="Next, open Instagram editor">Next ↗</button>}
-        {!busy && (attached || !writing && owner) && <WebAction label="Finish in Instagram" open={website} />}
-      </> : <>
-        {hacklet.limits.userActions ? <button type="button" className="rl-option" disabled={busy} onClick={choose}>Post a photo</button> : <WebAction label="Post in Instagram" open={website} />}
-        <WebAction label="Story in Instagram" open={website} />
-        <WebAction label="Reel options in Instagram" open={website} />
-      </>}
-      <p className="muted" role="status">{message || "Choose one JPEG. Instagram handles editing and publishing. Its mobile menu may only offer Post and Story."}</p>
-    </div>
-  </BottomSheet>;
+  return <>
+    <BottomSheet open={!discard} label="Create" onClose={() => back()} low={file ? 0.88 : 0.44} high={0.94} expand={!!file}
+      header={<h2 className="rl-sheet-title">{file ? "New post" : "Create"}</h2>}>
+      <div className="rl-options create-post">
+        {file ? <>
+          <img src={file.previewUrl} alt="Selected photo" />
+          {!attached && <button type="button" className="link" disabled={busy} onClick={() => { clear(); select(undefined); }}>Remove photo</button>}
+          <span>Caption</span>
+          <textarea name="post-caption" disabled={busy} rows={3} placeholder="Write a caption…" aria-label="Caption" maxLength={2200} value={caption} onChange={event => edit(event.target.value)} />
+          {caption && <button type="button" className="secondary" onClick={() => void copy(caption).then(ok => say(ok ? "Caption copied" : "Select the caption to copy it."))}>Copy caption</button>}
+          {!attached && <button className="primary" type="button" disabled={busy || writing || !owner} onClick={website} aria-label="Next, open Instagram editor">Next ↗</button>}
+          {!busy && (attached || !writing && owner) && <WebAction label="Finish in Instagram" open={website} />}
+        </> : <>
+          {hacklet.limits.userActions ? <button type="button" className="rl-option" disabled={busy} onClick={choose}>Post a photo</button> : <WebAction label="Post in Instagram" open={website} />}
+          <WebAction label="Story in Instagram" open={website} />
+          <WebAction label="Reel options in Instagram" open={website} />
+        </>}
+        <p className="muted" role="status">{message || "Choose one JPEG. Instagram handles editing and publishing. Its mobile menu may only offer Post and Story."}</p>
+      </div>
+    </BottomSheet>
+    {discard && <BottomSheet open label="Discard this post draft?" low={0.36} high={0.36}
+      onClose={() => confirmDiscard(null)} header={<h2 className="rl-sheet-title">Discard this post draft?</h2>}>
+      <button type="button" className="rl-option" onClick={() => confirmDiscard(null)}>Keep editing</button>
+      <button type="button" className="rl-option danger" onClick={() => {
+        confirmDiscard(null);
+        discard();
+      }}>Discard draft</button>
+    </BottomSheet>}
+  </>;
 }

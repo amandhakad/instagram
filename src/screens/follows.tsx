@@ -55,7 +55,7 @@ export function FollowsScreen() {
         navigate({ url: `${profileUrl(user)}${id}/`, context, mode: "replace" });
       },
     }))} />
-    {searchable && <label className="search-field"><input type="search" placeholder="Search" aria-label="Search connections" maxLength={80} value={query} onChange={event => setQuery(event.target.value)} /></label>}
+    {searchable && <div className="search-field"><input type="search" placeholder="Search" aria-label={which === "followers" ? "Search followers" : "Search following"} maxLength={80} value={query} onChange={event => setQuery(event.target.value)} /></div>}
     <ScreenState name="people" feed={people} loading={<Skeleton label={`Loading ${asked ?? which}`} kind="people" />} empty={<Notice title={q ? "No results" : which === "followers" ? "No followers yet" : "Not following anyone yet"} />}>
       <PeopleList id={`people:${key(FEEDS.people) ?? ""}`} people={rows} context={context} />
       {!q && <LoadMore list="people" context={context} keys={people.keys} after={people.keys.at(-1) ?? null} complete={people.complete} />}

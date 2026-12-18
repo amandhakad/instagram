@@ -591,3 +591,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0128: Show the Instagram editor on the first handoff
 
 2026-12-18, implementation choice after phone run 9. Refine decisions 0113 and 0115. Run 9 reached the editor when Finish revealed the existing page after Next. Both buttons now request that same reveal after the one attachment. Treat dispatch as evidence of delivery to the control only. Read editor evidence separately. A possible attachment locks the file. Done restores the draft, and publishing stays with Instagram.
+
+## decision-0129: Name fields directly and ask about discarding a draft in the applet
+
+2026-12-18, implementation choice after phone run 9. Refine decision 0121. Android exposed HTML IDs and detached labels. Give each editor a direct accessible name. Supply text for the icon buttons and keep hidden controls out of navigation. Use the router's leave callback to show a titled sheet. Keeping the draft cancels the pending leave.
