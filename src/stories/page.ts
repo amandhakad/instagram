@@ -58,21 +58,35 @@ export function storyPause(doc: Document, args?: Record<string, unknown>): Resul
   return { steps: [{ op: "click", target: { css: control } }], until: now => now.querySelector(want) !== null, deadlineMs: 3000 };
 }
 
+function storyControl(doc: Document, item: string) {
+  if (storyHere(doc)?.item !== item) return null;
+  const controls = [...doc.querySelectorAll(LIKE + "," + UNLIKE)].filter(icon =>
+    !icon.closest('article, [role="article"], [aria-hidden="true"]'));
+  if (controls.length !== 1) return null;
+  const icon = controls[0];
+  const dialog = icon.closest('[role="dialog"]');
+  if ([...doc.querySelectorAll('[role="dialog"]')].some(other => other !== dialog)) return null;
+  const scope = dialog ?? doc;
+  const viewer = [...scope.querySelectorAll([REPLY, PLAY, PAUSE].join(","))].some(node =>
+    !node.closest('article, [role="article"], [aria-hidden="true"]'));
+  return viewer && icon.closest('button,[role="button"]') ? icon : null;
+}
+
 export function storyHeart(doc: Document, args?: Record<string, unknown>) {
-  if (storyHere(doc)?.item !== itemArg(args) || doc.querySelector('[role="dialog"]')) return { liked: null };
-  const controls = doc.querySelectorAll(LIKE + "," + UNLIKE);
-  return { liked: controls.length === 1 ? controls[0].matches(UNLIKE) : null };
+  const item = itemArg(args);
+  const icon = storyControl(doc, item);
+  const gate = storyHere(doc)?.item === item && [...doc.querySelectorAll(GATE)].some(node => clean(node.textContent) === "View story");
+  return { liked: icon?.matches(UNLIKE) ?? null, gate };
 }
 
 /** Toggle only the unique control on this exact story. */
 export function storyLike(doc: Document, args?: Record<string, unknown>): Result {
   const item = itemArg(args);
   proveItem(doc, item);
-  if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
   const on = args?.on !== false;
   const state = storyHeart(doc, args).liked;
   if (state === on) return { satisfied: true };
-  const icon = doc.querySelector(on ? LIKE : UNLIKE);
+  const icon = storyControl(doc, item);
   const heart = icon?.closest('button,[role="button"]');
   if (state === null || !heart) return { status: "no-control" };
   if (args?.dryRun) return { status: "would-click" };

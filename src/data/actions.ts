@@ -235,7 +235,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     else if (outcome === "failed") {
       if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, text: "Couldn't confirm your account.", action: "Reload" });
       else if (code === "busy") notice.set({ context, text: "Instagram is asking something.", action: "View website" });
-      else if (!input.text) notice.set({ context, commentPost: input.action === "comment.like" ? input.post : undefined, text: "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
+      else if (!input.text) notice.set({ context, commentPost: input.action === "comment.like" ? input.post : undefined, text: input.action === "story.like" && (code === "TARGET" || code === "no-control")
+        ? "Instagram didn't open this story. Try again." : "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
         if (current(job) && job.dry === flag("dryRun")) void submit({ ...input });
       } });
     }

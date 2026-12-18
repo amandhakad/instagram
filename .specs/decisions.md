@@ -471,3 +471,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0098: Retain the photo through the website editor
 
 2026-12-18, native parity phone follow-up. The website menu can remain open after a successful file input event. Choose Post within the verified menu before delivering the file once. Require the editor to appear before reporting success. Carry the photo handle and caption across this website visit in memory only. Release on discard or account change. Never advance to Share.
+
+## decision-0099: Start story video muted and verify the website viewer
+
+2026-12-18, native parity phone follow-up. Each new item starts muted. Use playback time for video progress and expose a failed start. A story URL can still show the Home feed. Before a heart tap, require the matching item and a story control outside feed articles. Allow one document load before dispatch. Retire preparation when the viewer or account changes.
