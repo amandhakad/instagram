@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useHacklet, useRouter, useStore } from "hacklet/sdk/react";
 import type { Review } from "../data/actions";
@@ -83,7 +84,7 @@ export function WriteFeedback() {
   };
 
   return <>
-    {toast && !(toast.commentPost && document.querySelector(`.cm-list[data-comments="${CSS.escape(toast.commentPost)}"]`)) && <aside className="write-toast" role="status">
+    {toast && !(toast.commentPost && document.querySelector(`.cm-list[data-comments="${CSS.escape(toast.commentPost)}"]`)) && createPortal(<aside className="write-toast" role="alert">
       <span>{toast.text}</span>
       {toast.action && <button type="button" onClick={() => {
         actions.notice.set(null);
@@ -92,7 +93,7 @@ export function WriteFeedback() {
         else if (toast.action === "View website") router.viewWebsite(toast.context);
         else toast.retry?.();
       }}>{toast.action}</button>}
-    </aside>}
+    </aside>, document.body)}
     {!toast && !open && !unfollow && reviews.length > 0 &&
       <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
     <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}

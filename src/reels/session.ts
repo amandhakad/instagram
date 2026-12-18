@@ -167,7 +167,7 @@ export function alignPlayer(context: string, code: string, advance: number) {
   let cancelled = false;
   void serial(context, async () => {
     const { hacklet, router } = binding();
-    if (cancelled || !isReelsTabPath(pathOf(router.status(context).url))) return;
+    if (cancelled || router.revealed() || router.state.active !== context || !isReelsTabPath(pathOf(router.status(context).url))) return;
     const result = await hacklet.context(context).invoke<AlignmentReport>("reels.go",
       { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
     if (!cancelled && (result.value?.status === "aligned" || result.value?.status === "satisfied")) {
@@ -198,15 +198,17 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     const page = hacklet.context(context);
     const aligned = alignment?.context === context && alignment.code === code && alignment.generation === page.state.generation &&
       performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && (action === "like" || action === "save");
-    const locate = () => page.invoke<AlignmentReport>("reels.go", {
-      reel: code, code, action, on, user: action === "follow" ? target : undefined,
+    const locate = (move: boolean) => page.invoke<AlignmentReport>("reels.go", {
+      reel: code, code, action, on, move, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
-    let result = aligned || (action === "follow" && !on) ? null : await locate();
+    const individual = !tab && action !== "follow" && individualReel(pathOf(page.state.url), code);
+    if (individual) return "individual";
+    let result = aligned || (action === "follow" && !on) ? null : await locate(true);
     // A swipe can return from scrolling before the next player has mounted.
-    if (tab && result?.value?.status === "not-found" && isReelsTabPath(pathOf(page.state.url))) {
+    if (tab && result && (result.value?.status === "not-found" || !result.value && result.outcome === "observed") && isReelsTabPath(pathOf(page.state.url))) {
       await new Promise(resolve => setTimeout(resolve, 160));
       if (!ownsTab()) return false;
-      result = await locate();
+      result = await locate(false);
     }
     if (!current()) return false;
     const status = aligned ? "recent" : result?.value?.status;

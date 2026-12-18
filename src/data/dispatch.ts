@@ -107,10 +107,12 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     if (dry && (value.status === "would-click" || value.status === "would-send")) return "dry-run";
     if ("thread" in value) job.message = value.reason;
     if (value.status === "not-found" && quick && reveal && remaining() > 750) {
-      const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: 850 });
+      const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: Math.min(1450, remaining() - 400) });
       const shown = step.value?.status === "shown" || (!step.value && step.outcome === "observed");
       metric("home.target", { shown, code: step.value?.status ?? step.code ?? step.outcome, ms: elapsed(job.started) });
-      if (shown && !checkpoint.getSnapshot() && current(job)) return dispatch(hacklet, job, false);
+      // A late layout can miss the scroll deadline. The first command proved
+      // there was no click, so one final exact lookup is safe.
+      if ((shown || step.code === "DEADLINE") && !checkpoint.getSnapshot() && current(job)) return dispatch(hacklet, job, false);
     }
     return "failed";
   }

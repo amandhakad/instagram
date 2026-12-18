@@ -130,7 +130,7 @@ function clearMark(doc: Document, mark?: string) {
   for (const marked of doc.querySelectorAll(mark ? `[${MARK}="${mark}"]` : `[${MARK}]`)) marked.removeAttribute(MARK);
 }
 
-// Match exact URLs only. A poster also needs the tab route to name that reel.
+// Match exact, unshared URLs from the clips response, including posters for blob players.
 // A shared file is ambiguous, and a conflicting permalink vetoes the match.
 const playerFiles = new Map<string, string | null>();
 const playerPosters = new Map<string, string | null>();
@@ -141,18 +141,29 @@ export function rememberPlayer(code: string, file: string, poster = false) {
   if (files.size > 360) files.delete(files.keys().next().value!);
 }
 
-// Blob URLs cannot be compared with CDN files. Keep a bounded index of
-// clips authors, and refuse author evidence if a second code could match.
+// Response order guides scrolling only. Never infer the target of a click from position.
+const playerIds = new Map<string, string>();
 const playerAuthors = new Map<string, string>();
-export function rememberAuthor(code: string, user: string) {
+export function rememberAuthor(code: string, user: string, id?: string | null) {
+  if (id && /^\d+$/.test(id)) {
+    playerIds.set(id, code);
+    if (playerIds.size > 120) playerIds.delete(playerIds.keys().next().value!);
+  }
   if (!validUser(user)) return;
   playerAuthors.set(code, user.toLowerCase());
   if (playerAuthors.size > 120) playerAuthors.delete(playerAuthors.keys().next().value!);
 }
 
+export function playerDistance(from: string | undefined, to: string) {
+  const order = [...playerAuthors.keys()];
+  const a = from ? order.indexOf(from) : -1;
+  const b = order.indexOf(to);
+  return a < 0 || b < 0 ? 0 : Math.max(-4, Math.min(4, b - a));
+}
+
 function activeGroup(doc: Document, code: string) {
   const user = playerAuthors.get(code);
-  if (!user || [...playerAuthors.values()].filter(name => name === user).length !== 1) return null;
+  if (!user || postRef(pathOf(doc))?.code !== code) return null;
   // Some players have no group role. The single-video boundary still
   // separates their action rail and author from the next reel.
   const candidates: Element[] = [];
@@ -198,7 +209,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
   const groups = new Set<Element>();
   const path = pathOf(doc);
   const tabCode = path.startsWith("/reels/") ? postRef(path)?.code : undefined;
-  const active = tabCode === code || path === "/reels/" ? activeGroup(doc, code) : null;
+  const active = tabCode === code ? activeGroup(doc, code) : null;
   for (const video of doc.querySelectorAll<HTMLVideoElement>("video")) {
     const fileCode = playerFiles.get(video.currentSrc || video.src);
     const posterCode = playerPosters.get(video.poster);
@@ -207,8 +218,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
     const codes = new Set<string>();
     if (fileCode) codes.add(fileCode);
     const matched = active?.contains(video);
-    if (matched && tabCode === code) codes.add(code);
-    if (posterCode && (fileCode || tabCode === posterCode || matched)) codes.add(posterCode);
+    if (posterCode) codes.add(posterCode);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
       if (node.tagName === "MAIN") break;
@@ -219,7 +229,13 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
       if (node.tagName === "ARTICLE" || (group && node.matches('[role="group"]') && (!matched || node.contains(active!)))) break;
     }
     if (!scope || !group) continue;
-    if (!fileCode && (tabCode === code || matched)) {
+    for (const node of [scope, ...scope.querySelectorAll("[data-media-id], [data-shortcode]")]) {
+      const short = node.getAttribute("data-shortcode");
+      if (validCode(short)) codes.add(short);
+      const id = node.getAttribute("data-media-id")?.split("_")[0];
+      if (id) codes.add(playerIds.get(id) ?? "unrecognized");
+    }
+    if (!fileCode) {
       for (const image of scope.querySelectorAll<HTMLImageElement>("img")) {
         const poster = playerPosters.get(image.currentSrc || image.src);
         if (poster) codes.add(poster);
@@ -231,6 +247,9 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
       const ref = url.origin === ORIGIN && postRef(url.pathname);
       if (ref) codes.add(ref.code);
     }
+    // A stale tab URL must never override a mounted player's own evidence.
+    // With no media evidence, require both the active route and a unique owner.
+    if (!codes.size && matched && [...playerAuthors.values()].filter(name => name === playerAuthors.get(code)).length === 1) codes.add(code);
     if (codes.size === 1 && codes.has(code) && (!posterCode || posterCode === code)) groups.add(action === "follow" ? scope : group);
   }
   return [...groups];
@@ -526,7 +545,7 @@ export function reveal(doc: Document, args: { code?: unknown } | undefined, orde
   return {
     steps: [{ op: "scroll", to: { by: { y: Math.round(y) } } }],
     until: now => articlesOf(now, code).length === 1,
-    deadlineMs: 700,
+    deadlineMs: 1250,
   };
 }
 

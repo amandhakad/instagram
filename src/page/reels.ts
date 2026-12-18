@@ -11,8 +11,8 @@
  * media in it matches), the captions file (`video_subtitles_uri`) and the audio page's reel count.
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { ORIGIN, validCode, videoUrl } from "../model.ts";
-import { locate, rememberAuthor, rememberPlayer } from "./act.ts";
+import { ORIGIN, postRef, validCode, videoUrl } from "../model.ts";
+import { locate, playerDistance, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { commentSource, joined, settle, type ListState } from "./lists.ts";
 import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
@@ -111,7 +111,7 @@ export function startReels(page: PageRuntime) {
       const reel = reelOf(raw);
       if (!reel) continue;
       reels.push(reel);
-      if (key === "tab") rememberAuthor(reel.code, reel.user);
+      if (key === "tab") rememberAuthor(reel.code, reel.user, reel.id);
       const media = mediaOfNode(raw)!;
       const versions = Array.isArray(media.video_versions) ? media.video_versions.slice(0, 6) : [];
       const candidates = obj(media.image_versions2)?.candidates;
@@ -281,19 +281,37 @@ export function moreReels(doc: Document, key?: unknown, back = false) {
   };
 }
 
+function scrollPlayer(doc: Document, advance: number, control?: Element) {
+  const box = reelsScroller(doc);
+  const height = box?.clientHeight || doc.documentElement.clientHeight;
+  const offset = box?.scrollTop ?? doc.defaultView?.scrollY ?? 0;
+  const top = box?.getBoundingClientRect().top ?? 0;
+  if (!height || (box && control && !box.contains(control))) return { status: "not-found" };
+  const delta = control ? control.getBoundingClientRect().top - top - height / 2 : advance * height;
+  for (const old of doc.querySelectorAll("[data-applet-align]")) old.removeAttribute("data-applet-align");
+  box?.setAttribute("data-applet-align", "");
+  const target = box ? { target: { css: "[data-applet-align]", strict: true } } : {};
+  return {
+    guard: (element: Element | null) => (!box || element === box && box.isConnected) &&
+      !doc.querySelector('[role="dialog"]') && isReelsTabPath(doc.location.pathname),
+    steps: [{ op: "scroll", ...target, to: { y: Math.max(0, Math.round(offset + delta)) } }],
+  };
+}
+
 /** The pages `reels.go` takes the hidden page to. */
 const GO = /^\/(reel\/[A-Za-z0-9_-]{5,60}\/|p\/[A-Za-z0-9_-]{5,60}\/comments\/|reels\/|reels\/audio\/\d{1,30}\/|[A-Za-z0-9._]{1,30}\/reels\/)$/;
 
 /** `reels.go({ url })`: takes the page to a reel, its comments, the tab, an audio page or a profile's reels. */
-export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown }) {
+export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown; move?: boolean }) {
   if (args?.reel !== undefined) {
-    const { control, report } = locate(doc, args);
-    if (!control && report.status === "not-found" && isReelsTabPath(doc.location.pathname) &&
-        (args.advance === 1 || args.advance === -1)) {
-      // The next player may not mount until the website itself moves.
-      const box = reelsScroller(doc);
-      const y = args.advance * (box?.clientHeight || doc.documentElement.clientHeight);
-      return { steps: [{ op: "scroll", ...(box ? { target: { css: cssPath(box), strict: true } } : {}), to: { by: { y } } }] };
+    const { report, control: wanted } = locate(doc, args);
+    // Even a liked reel needs to move into view. This lookup never dispatches a click.
+    const control = report.status === "satisfied" ? locate(doc, { ...args, on: !report.on }).control : wanted;
+    const tab = isReelsTabPath(doc.location.pathname);
+    if (!control && report.status === "not-found" && tab && validCode(args.reel)) {
+      const distance = playerDistance(postRef(doc.location.pathname)?.code, args.reel);
+      const advance = distance || (args.advance === 1 || args.advance === -1 ? args.advance : 0);
+      if (advance && args.move !== false) return scrollPlayer(doc, advance);
     }
     if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length,
       routeMatch: doc.location.pathname.split("/")[2] === args.reel, controls: report.controls };
@@ -307,14 +325,14 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
       animations: doc.getAnimations?.().filter(animation => animation.playState === "running" &&
         animation.effect?.getTiming().iterations === Infinity).length,
     };
+    if (tab) return scrollPlayer(doc, 0, control);
+    for (const old of doc.querySelectorAll("[data-applet-align]")) old.removeAttribute("data-applet-align");
+    control.setAttribute("data-applet-align", "");
     return {
-      steps: [{ op: "scroll", target: { css: cssPath(control), strict: true }, to: "intoView" }],
-      guard: (element: Element | null) => element === control && locate(doc, args).control === control,
-      until: () => {
-        const next = locate(doc, args).control;
-        return !!next && visible(next);
-      },
-      deadlineMs: 900,
+      steps: [{ op: "scroll", target: { css: "[data-applet-align]", strict: true }, to: "intoView" }],
+      guard: (element: Element | null) => element === control && control.isConnected,
+      until: () => control.isConnected && visible(control),
+      deadlineMs: 700,
     };
   }
   let url: URL;
