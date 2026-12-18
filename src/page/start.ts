@@ -14,7 +14,7 @@ import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
-  directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
+  connections, directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
   storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
@@ -687,17 +687,20 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       } else if (name === FEEDS.people) {
         const input = main.querySelector<HTMLInputElement>('input[aria-label="Search input"]');
         if (key) setFromDom("people.search", key, !!input);
+        const { avatars, suggested } = connections(main);
         if (input?.value.trim() && key) {
           const query = normQuery(input.value);
-          const results = [...main.querySelectorAll(AVATAR)].map(readPerson).filter(row => row !== null);
-          if (results.length || /No results|No users/i.test(main.textContent ?? "")) {
+          const results = avatars.map(readPerson).filter(row => row !== null);
+          if (results.length || suggested || /No results|No users/i.test(main.textContent ?? "")) {
             merge("people.results", key + ":" + query, results.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: true });
           }
           continue;
         }
         if (tapped.has(idOf(name, key))) continue;
         const keys = index.people();
-        domList<PersonRow>(name, key, () => main.querySelectorAll(AVATAR), readPerson, avatar => keys.get(avatar)!, false);
+        if (suggested && !avatars.length) {
+          merge(name, key, [], { way: "replace", max: ROWS_MAX, dom: true, complete: true });
+        } else domList<PersonRow>(name, key, () => avatars, readPerson, avatar => keys.get(avatar)!, false, suggested);
       }
     }
     if (/^\/(notifications|accounts\/activity)\/?$/.test(path)) {

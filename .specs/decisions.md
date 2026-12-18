@@ -463,3 +463,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0096: Use the same Direct evidence for readiness and rows
 
 2026-12-18, native parity phone follow-up. A navigation header can mount before the socket delivers a list. Continue bounded startup checks until Direct has rows or an explicit empty message. Measure the actual inbox scroller for the end of a short list. An open attempt owns an error only while its list remains visible.
+
+## decision-0097: Keep profile sections and share titles distinct
+
+2026-12-18, native parity phone follow-up. Instagram can append suggested accounts to a connections list. Stop at the heading even when it has no heading role. The Android share sheet receives only a URL today, so give it a plain title derived from the validated profile route. Decode entity references as text in the page heading reader.

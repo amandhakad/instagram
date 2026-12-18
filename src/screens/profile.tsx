@@ -150,7 +150,7 @@ function Header({ profile, context, actionable }: { profile: ProfileHeader; cont
           openWebsite(ORIGIN + "/accounts/edit/");
         }}>Edit profile <Icon name="external" /></button>
         {hacklet.limits.userActions ? <button type="button" className="secondary" onClick={() =>
-          void hacklet.share({ url: base }).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
+          void hacklet.share({ url: base, title: "@" + profile.user + " • Instagram" }).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
           : <OpenOnWebsite label="Share profile" />}
       </> : <>
         {profile.follow && <Follow profile={profile} label={profile.follow} context={context} actionable={actionable} />}

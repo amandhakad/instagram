@@ -2,7 +2,7 @@ import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  connections, directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
@@ -59,7 +59,7 @@ export function profileReady(doc: Document) {
 
 /** Followers and following, once a row or the empty text shows. */
 export const followsReady = (doc: Document) =>
-  check(doc) && (doc.querySelector(`main ${AVATAR}`) !== null || /No (followers|users)|isn't following anyone/i.test(doc.querySelector("main")?.textContent ?? ""));
+  check(doc) && (doc.querySelector(`main ${AVATAR}`) !== null || !!doc.querySelector("main") && connections(doc.querySelector("main")!).suggested || /No (followers|users)|isn't following anyone/i.test(doc.querySelector("main")?.textContent ?? ""));
 
 /** Explore, once the grid shows. */
 export const exploreReady = (doc: Document) => check(doc) && doc.querySelector(`main :is(${GRID})`) !== null;
@@ -94,8 +94,18 @@ export function accountEvidence(doc: Document): string | false | null {
 
 // ---- Value readers ----------------------------------------------------------------------------
 
+/** Decode literal escaped references without parsing website text as markup. */
+export function pageTitle(text: string) {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", bull: "•", middot: "·", commat: "@" };
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (raw, key: string) => {
+    if (!key.startsWith("#")) return named[key] ?? raw;
+    const point = Number(key.slice(1).replace(/^x/i, "0x"));
+    return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : raw;
+  });
+}
+
 /** The page title (`h1`), such as a hashtag on a keyword page. */
-export const title = value(doc => clean(doc.querySelector("main h1")?.textContent, 80) || null, { root: "main" });
+export const title = value(doc => clean(pageTitle(doc.querySelector("main h1")?.textContent ?? ""), 80) || null, { root: "main" });
 
 /** The search box's text, so the screen can show what the website searched for. */
 export const query = value(doc => doc.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.value ?? null, { root: 'input[placeholder="Search"]', fields: true });

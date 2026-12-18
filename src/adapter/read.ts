@@ -389,6 +389,17 @@ export const GRID = 'a[href*="/p/"], a[href*="/reel/"]';
 // ---- People ---------------------------------------------------------------------------------
 
 /** A person row (followers, following, search results): the row around one profile picture. */
+export function connections(main: Element) {
+  const avatars: Element[] = [];
+  for (const node of main.querySelectorAll(AVATAR + ', h1,h2,h3,h4,[role="heading"],span,div[dir="auto"]')) {
+    if (node.matches(AVATAR)) avatars.push(node);
+    else if (/^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
+      return { avatars, suggested: true };
+    }
+  }
+  return { avatars, suggested: false };
+}
+
 export const personRow = (avatar: Element) => rowOf(avatar, AVATAR, avatar.closest("main"));
 
 function personBase(avatar: Element): string {

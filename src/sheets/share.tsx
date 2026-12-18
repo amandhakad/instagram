@@ -35,7 +35,7 @@ export function LinkActions({ url, context, close, profile = false }: {
   const website = () => { close(); reviewWebsite(url, context); };
   return <div className="rl-options">
     {hacklet.limits.userActions ? <button type="button" className="rl-option" onClick={() => {
-      void hacklet.share({ url }).catch(() => notify("Couldn't open sharing."));
+      void hacklet.share({ url, title: profile ? "@" + new URL(url).pathname.split("/")[1] + " • Instagram" : "Instagram" }).catch(() => notify("Couldn't open sharing."));
       close();
     }}>{profile ? "Share profile" : "Share to…"}</button> : <WebAction label="Share in website" open={website} />}
     <button type="button" className="rl-option" onClick={() => {
