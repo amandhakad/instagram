@@ -9,13 +9,20 @@ import { Avatar, Icon } from "../components/ui";
 import { BottomSheet } from "../music/bottom-sheet";
 import "./account.css";
 
-const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+function waitFor(store: { subscribe(check: () => void): () => void }, ready: () => boolean, ms: number) {
+  if (ready()) return Promise.resolve();
+  return new Promise<void>(resolve => {
+    const finish = () => { clearTimeout(timer); off(); resolve(); };
+    const timer = setTimeout(finish, ms);
+    const off = store.subscribe(() => { if (ready()) finish(); });
+  });
+}
 type List = { names?: string[]; summary?: Record<string, number | boolean> };
 
 export function AccountSwitcher() {
   const hacklet = useHacklet();
   const { active, back } = useRouter();
-  const { settings, actions, session } = useData();
+  const { settings, actions, session, epoch: ownerChanges } = useData();
   const me = useStore(session).value;
   const { accounts } = useStore(settings);
   const [live, update] = useState<string[]>([]);
@@ -39,21 +46,11 @@ export function AccountSwitcher() {
     actions.switching.set(true);
     setBusy(inspect ? "list" : target ?? "+");
     say("Finishing…");
-    const started = Date.now();
-    let revealed = false;
     const reveal = () => {
-      if (!current()) return;
-      revealed = true;
-      finishAccountLogin(from.active, from.index, from.url);
+      if (current()) finishAccountLogin(from.active, from.index, from.url);
     };
     try {
-      if (actions.running.getSnapshot().size) {
-        await new Promise<void>(resolve => {
-          const done = () => { clearTimeout(timer); off(); resolve(); };
-          const timer = setTimeout(done, 2000);
-          const off = actions.running.subscribe(() => { if (!actions.running.getSnapshot().size) done(); });
-        });
-      }
+      await waitFor(actions.running, () => !actions.running.getSnapshot().size, 2000);
       if (!current()) return;
       if (actions.running.getSnapshot().size) return say("A change is still pending. Check it before switching accounts.");
       say(target ? "Switching accounts…" : "Opening Instagram…");
@@ -81,15 +78,19 @@ export function AccountSwitcher() {
         if (!current()) return;
         const switched = await primary.command("accounts.switch", { account, target }, { deadlineMs: 7000 });
         metric("accounts.switch", { outcome: switched.outcome });
-        await delay(Math.max(800 - (Date.now() - started), 0));
-        if (!current()) return;
-        if (String(switched.action.outcome) === "unknown") say("Check which account is active on Instagram.");
+        if (switched.outcome === "done" || switched.action.outcome === "unknown") {
+          // The session feed retires this overlay and takes the new owner Home.
+          await waitFor(ownerChanges, () => owner !== account || generation !== epoch, 5000);
+          if (current()) say("Check which account is active on Instagram.");
+          return;
+        }
       }
       reveal();
     } catch {
       if (current()) say("Couldn't open the account menu. Try again from your profile.");
     } finally {
-      if (!revealed && generation === epoch) actions.switching.set(false);
+      // changeOwner already releases the old lock. Never release a newer owner's lock.
+      if (generation === epoch) actions.switching.set(false);
       if (current()) setBusy(null);
     }
   };

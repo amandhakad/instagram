@@ -8,7 +8,7 @@ export function pageQueue() {
       await tasks[0].run();
       tasks.shift();
     }
-    if (pages.get(context) === tasks) pages.delete(context);
+    pages.delete(context);
   }
 
   function schedule<T>(context: string, write: boolean, run: () => Promise<T>, cancelled: T): Promise<T> {
@@ -33,9 +33,9 @@ export function pageQueue() {
 
   return {
     schedule,
+    // Only drain releases a context. New tasks queue behind the running head.
     clear() {
       for (const tasks of pages.values()) for (const task of tasks.splice(1)) task.cancel();
-      pages.clear();
     },
   };
 }

@@ -545,7 +545,7 @@ The create overlay protects a local photo and caption draft. Next opens the head
 
 ### Switch through Instagram's own account dialog, step 19
 
-The accounts overlay opens from Profile, Messages, Settings or a long press. The accounts.open, read, add and switch commands use the primary profile. Prior accounts and live matches appear together. Switching pauses notifications and new writes. After two seconds an unfinished write blocks switching. Reviews stay with their owner. Phone checks remain open. Confirm sign-in cancellation and return. Capture a two-account dialog title, row roles, avatar labels, Add control and challenge before confirming switches.
+The accounts overlay opens from Profile, Messages, Settings or a long press. The accounts.open, read, add and switch commands use the primary profile. Prior accounts and live matches appear together. Switching pauses notifications and new writes. After two seconds an unfinished write blocks switching. A completed switch command waits up to five seconds for the session feed to change the owner. A timeout asks the person to check the account and releases the switch lock. A verified change returns to Home. Back cannot restore the previous account's screens. Reviews stay with their owner. A running page operation keeps its context until it settles, even when the account change cancels the waiting operations. Phone checks remain open. Confirm sign-in cancellation and return. Capture a two-account dialog title, row roles, avatar labels, Add control and challenge before confirming switches.
 
 ### Start the viewer on the first tap, step 21
 
