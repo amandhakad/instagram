@@ -176,7 +176,7 @@ Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulato
 | Search | `/explore/search/` | `input[placeholder=Search]`; results sit in a `nav` inside `main`: account rows `a[href="/<user>/"]` with avatar, username, Verified and a subtitle, and hashtag rows `a[href^="/explore/tags/"]` with the tag and "N posts". Hashtags: `/explore/search/keyword/?q=%23tag` (an `h1` and a post grid); `/explore/tags/<tag>/` redirects there. The box empties on Back |
 | Notifications | `/notifications/` | Rows `div[data-pressable-container]` with text, `abbr[aria-label]` time, optional profile link and "Follow Back" button; period headings ("Today"); "Suggested for you" list |
 | Inbox | `/direct/inbox/` | No `main`; `h1` "Messages"; Notes tray; Messages and Requests tabs; `/direct/new/` |
-| Reels | `/reels/` | Redirects to `/reels/<code>/`; players play `blob:` video. Provisional write hooks use a single video group with a matching reel permalink and Like or Unlike icon, or a matching article. Follow needs an author link by the button. Verify on the phone. |
+| Reels | `/reels/` | Redirects to `/reels/<code>/`; players play `blob:` video. Identify a single player by its media id, shortcode, permalink or known video or poster. A centered player without that evidence needs the matching route and a unique owner. Follow needs an author link by the button. Verify on the phone. |
 | Stories | `/stories/<user>/` | "View as <user>?" interstitial, then the player (decision-0006) |
 | Favorites, Following feeds | `/?variant=…` | An empty feed shows an `h3` heading and no `article` |
 | Create | `/` | The header Create icon opens the Post and Story menu; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
@@ -216,8 +216,9 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | --- | --- |
 | `act` | `{ action: like, save or follow, code or user, on, id?, dryRun? }`: clicks Instagram's own control, only when one article, reel player, profile header or row proves the target and exactly one control matches; otherwise fails closed. Then waits for Instagram's answer in `mutations`. `dryRun` reports what it would click and clicks nothing |
 | `accounts.open`, `accounts.read`, `accounts.add`, `accounts.switch` | Open the own profile dialog. Read unique rows and counts. Add opens login and Switch requests a matching account. The session feed establishes the owner. |
-| `create.attach` | Verify the account, menu and single JPEG input. Select Post, attach once and wait for the editor preview and Next. |
-| `story.heart` | Check the current story for a viewer gate or a heart outside feed articles. |
+| `create.post` | Verify the account, menu and single JPEG input. Select Post and bind the input to this document and file. |
+| `create.attach` | Consume that choice once and wait for the editor. Inspect the destination if the reply is lost. |
+| `story.heart` | Read the current story heart and reply availability independently, including viewers without playback controls. |
 | `comment` | `{ code, text, parent?, id?, dryRun? }`: fills the post's own comment box and posts, under the same proof |
 | `actResult` | The outcome of the last write, when the invoke's own outcome was unknown |
 | `follow.state` | Read the relationship on the matching profile for a checked follow. The original `act` grant covers both Unfollow clicks. A withdrawal can answer without a dialog. |
@@ -227,7 +228,8 @@ One `page.net.tap` on `/api/v1/`, `/api/graphql` and `/graphql/query` copies the
 | `openStory`, `openCreate`, `message`, `search` | Open a story ring, Home's Post and Story menu, a profile's Message, or fill the search box |
 | `reels.go` | With a reel and action, locate the control and scroll it into view once. With a URL, take the page to a Reels page, a reel or a post's comments, only those |
 | `reels.more` | Checks the source key and scrolls once past the mounted players or tiles |
-| `comments.like` | `{ code, id, on }`: clicks the heart of the comment Instagram lists on the post's comments page |
+| `comments.like` | Click the heart of one matching comment on the post's comments page. |
+| `comments.likeResult`, `comments.state` | Read evidence for that submission or read the same comment's current heart on return from review. |
 | `openThread`, `sendMessage` | Open a chat by its row key; send through Instagram's own message box, only in the chat whose id the URL and header prove, through the data layer's writes, with `dryRun` |
 
 Response shapes not yet confirmed on a signed-in device: the timeline connection, `reels_tray`, media info and `web_info`, both comment answers, `web_profile_info` and the user query, the grid answers (`user_timeline`, clips, `usertags`, saved, `explore_grid`, `top_serp`, tags), `topsearch`, the `friendships` answers, `news/inbox`, the count answers (`notifications/badge`, `direct_v2/get_badge_count`, and the navigation badges' markup), and the write answers (their URLs and GraphQL mutation names in `GRAPHQL_WRITES`: a name missing from it leaves that write's outcome unknown, never wrong). Until then the DOM fills what an answer does not. Not yet taken from the request (unseen by the tap): the Home variant and the search query, both read from the page when the answer comes.
@@ -262,7 +264,7 @@ The page module publishes a list only when a row, the order or `complete` change
 
 ## Screens
 
-A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, three viewports ahead. They ask after a scroll or when the list is too short to scroll. A scrollable Home waits for interaction before requesting another page. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, seven viewports ahead on Home, 4000 pixels on Explore and three viewports on other lists. They ask after a scroll or when the list is too short to scroll. A scrollable Home waits for interaction before requesting another page. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
 
 ### Stories
 
@@ -412,7 +414,7 @@ Step 6. An account change replaces the old screens with Home, so Back cannot reo
 | Control | Evidence and feedback |
 | --- | --- |
 | Like, Save and Follow in feeds, Reels, lists and profiles | Share the optimistic state for the same account and target. Check the live control after alignment. Show Requested on an outgoing request. Confirm Unfollow in a sheet. |
-| Comment and story hearts | Use the same journal. A comment heart waits up to eight seconds for a matching response and checks the result separately. A refusal offers Retry in the sheet. An uncertain tap offers Check. A story heart holds the viewer during the tap and explains failure. |
+| Comment and story hearts | Use the same journal. A comment heart waits up to two seconds for a response or a changed heart on the same row. Check the result again after 400 ms on an observed action. A refusal offers Retry in the sheet. An uncertain tap offers Check. A story heart holds the viewer during the tap and explains failure. |
 | Comment, message and story reply | Keep typed drafts for comments and Direct. Show a local row during submission. Match a posted comment to a new row by the current author and text. Keep the list in place. |
 
 Home Like and Save have a 3.5 second budget to start. Quick toggles, prepared Reel controls and story controls wait at most 1.2 seconds for readiness after targeting. Other writes can wait up to 15 seconds. Allow time for confirmation after a click. A refusal offers recovery. A possible write stays pending review. Needs checking opens the matching website entry. Done reads the current like, save or follow control when proven. I checked applies that observation and clears the review. A dispatching or unread receipt still blocks another write.
@@ -497,7 +499,7 @@ Decision 0053. A mounted match still needs the live account and target guard bef
 
 ### Show a comment heart only for a real action
 
-Decision 0054. The caption remains readable without Reply or Like. Pending hearts show their new state and cannot be pressed twice. Measure app.write for comment.like and check that only a matching response confirms. A synthetic comment key alone cannot confirm a server mutation.
+Decision 0054. The caption remains readable without Reply or Like. Pending hearts show their new state and cannot be pressed twice. Measure app.write for comment.like and check the evidence under decision 0116. A synthetic comment key alone cannot confirm a server mutation.
 
 ### Return from checking a write to its source
 
@@ -653,11 +655,11 @@ Decision 0087. On website return, the active document may update only its own co
 
 Decisions 0088 and 0089. Home scrolls the site to its measured end and rechecks a quiet tail. Late articles can extend the list after the site replaces every mounted row. Reels advances one viewport at a time. At a quiet bottom it steps back once and returns. Check again can restart the tab and wait for players to mount. In memory, the page readers published 160 unique posts and 84 unique reels from supplied responses and retained the last 150 and 40 respectively. Verify that live scrolling fetches 150 posts and 80 distinct reels. Check app.more, app.home.recovered after a delayed page, and app.reels.page after Check again.
 
-Decision 0090. A comment heart can use a unique author, timestamp and full-text match when the document lacks an identifier. Conflicts block the tap. Confirmation still requires the matching website response. Check app.comment.target, app.comment.evidence and app.write, the spoken button name and the error message and Retry inside the sheet.
+Decision 0090. A comment heart can use a unique author, timestamp and full-text match when the document lacks an identifier. Conflicts block the tap. Decision 0116 also accepts a stable heart change on the exact same comment. A matching response takes precedence. Check app.comment.target, app.comment.evidence and app.write, the spoken button name and the error message and Retry inside the sheet.
 
 Decision 0091. Home remembers the active feed position while covered and reveals its mode row on return. Home and grids keep usable rows through an incomplete reset until replacement or confirmed empty. Verify Search → Home and Back with app.home.return and app.tab. Compare app.resume.frame with a recording after short and longer absences. The applet cannot keep an Android surface visible before the renderer runs.
 
-Decisions 0092, 0093 and 0109. Start on posters. After input and scrolling settle, play one card with the highest observed visible fraction of at least 60 percent. Release the player when covered, hidden or idle for eight seconds. Prefer the smallest available HD video with a short edge of at least 720 pixels. Home rows and grid cells skip unchanged renders. Image loads reveal the image without another React render. Keep at most 300 post height measurements per list.
+Decisions 0092, 0093 and 0109. Start on posters. After input and scrolling settle, play one card with the highest observed visible fraction of at least 60 percent. Release the player when covered, hidden or idle for eight seconds. Prefer the largest rendition within the short-edge budget, or the smallest one above it. Reels use 1.5 times the short viewport edge, clamped to 480 through 720 pixels. Home rows and grid cells skip unchanged renders. Image loads reveal the image without another React render. Keep at most 300 post height measurements per list.
 
 ### Second phone follow-up
 
@@ -665,7 +667,7 @@ Decisions 0094, 0095 and 0103. Reel Unfollow opens the author's profile. A new w
 
 Decisions 0096 and 0097. Direct waits for rows or an explicit empty message. A short inbox can finish without paging. Leaving the inbox clears an open error. Check cold delivery, chat return and empty Requests. The earlier long delay needs a live timing trace. Connections stop at suggested accounts. Check a short list and a filtered one. The page heading reader decodes entity references. Profile shares supply a plain title. Check the preview Android generates.
 
-Decisions 0098, 0099 and 0103. Verify app.create.attach and app.create.return with a caption and photo, including Done after a redirect. Each story video starts muted. Progress follows playback. A heart tap waits for the viewer and can reload the document once before dispatch. Check app.story.play and app.story.target, pause, sound and the next item. Compare the same Home post's counts before and after dismissal. Decision 0107 retains the shown posts when dismissal replaces the document.
+Decisions 0098, 0099 and 0103. Verify app.create.attach and app.create.return with a caption and photo, including Done after a redirect. Each story video starts muted. Progress follows playback. A heart tap checks the current viewer at most twice and never reloads it. Check app.story.play and app.story.target, pause, sound and the next item. Compare the same Home post's counts before and after dismissal. Decision 0107 retains the shown posts when dismissal replaces the document.
 
 Decisions 0100 through 0102. Back from an Explore detail keeps the originating context. Search restores the Explore address and excludes stale profile grids. Verify Back during a Reels transition too. Check the front dialog, viewer, tabs, review row, link targets, spoken labels and focus return with the keyboard open and closed. The own profile root omits Back. On restart, Home follows feed growth for up to twelve seconds. Touch ends restoration. Verify app.scroll.restore against the available feed.
 
@@ -675,7 +677,7 @@ These changes passed local checks. The phone journeys and latency targets remain
 
 🦚 Peacock · Problem ID `instagram-native-parity` · Problem: "Build the Moksha Instagram applet to match the official Instagram app in speed, ease and intuitiveness"
 
-Decisions 0104 and 0111. Direct recognizes the longer empty chat message outside interactive rows. Followers and Following accept visible matching username links when a profile image has no useful description. Stop before suggestions and exclude the profile itself. Home remeasures a quiet tail after increasing waits of 1.3, 2.6 and 5.2 seconds. Recovery remains bounded.
+Decisions 0104 and 0111. Direct recognizes the longer empty chat message outside interactive rows. Followers and Following accept visible matching username links when a profile image has no useful description. Stop before suggestions and exclude the profile itself. Decision 0118 replaces the earlier Home retry schedule.
 
 Decisions 0105 through 0108. Back from a profile section restores Posts. Back from a profile opened in a Reel restores the viewer, including a Reel opened through Explore. The own profile has a Back arrow. Story dismissal preserves the displayed Home order and richer counts while new rows wait behind New posts. Refresh, choosing a new order or changing account retires the retained window. Profile sharing sends a plain title and link. The comment and caption inputs, comment heart and viewer Save button have explicit names. The review dialog uses the moving sheet panel for its bounds.
 
@@ -685,7 +687,24 @@ Interactive Home fell from 432,790 to 428,024 minified JavaScript bytes. Count t
 
 Typecheck, 73 existing tests, applet check, build and whitespace passed locally. The five-context warning remains. Synthetic checks covered empty Requests, two 49-person list shapes, Reel controls and restart guards, attachment replies, checked state after a lost write, owner replacement, player selection and idle cleanup. These changes have no device measurements.
 
+### Native parity after phone run 8
+
+🦚 Peacock · Problem ID `instagram-native-parity` · Problem: "Build the Moksha Instagram applet to match the official Instagram app in speed, ease and intuitiveness"
+
+Decisions 0114 through 0117 and 0123. A settled tab swipe moves the covered player without navigation. Movement can use position, but a click requires the target again. Conflicting media evidence blocks it. A matching individual permalink skips a separate preparation call. A refused write restores the prior state and shows a notice over the viewer. An uncertain write requires review. Never repeat it. Next selects Post before the single attachment. A checked comment reads its heart on website return and stays unresolved if the row cannot be verified. Show Send message only after finding a reply field for this story.
+
+Decisions 0118 through 0120. Allow two automatic Reels restarts across all tails per visit. Manual retry remains available. A quiet Home boundary gets two more scroll attempts after waits of 2.5 and 5 seconds within one 16-second deadline. A late page clears the notice. Keep one account-scoped Explore grid and its offset on tile return. Save Home position on scroll end and hide. Allow layout to settle before accepting the restored offset. A shorter or reordered feed can still lose the anchor.
+
+Covered pages pause media and most CSS animations while retaining layout for paging. The website keeps its own dialogs and story progress. Use one current reel video with adjacent posters. Skip redundant height updates and stop watching the comment sheet scroll once expanded. Bound recent lists and viewer data. The SDK manages resting when no active work requires the page.
+
+Decisions 0121 and 0122. Give the four fields and heart controls explicit names. Open the review sheet at its final position. Replace temporary rows on the first matching connections response. Exclude duplicates and suggestions without capping the result at the header total.
+
+Typecheck, 73 existing tests, applet check, build and whitespace passed. The five-context warning remains. Synthetic checks covered conflicting targets, a replaced heart, a reverted heart, one-use photo selection, stories without reply controls, paging, rendition selection and connections. Website behavior, Android accessibility and all timing budgets need a phone run. A blank return with a populated document needs a shell frame trace.
+
 #### Phone verification still required
+
+- Return after 16 and 70 seconds without touching the screen. Compare page time origin, first frame and Home offset. Repeat Back after an Explore tile and compare the grid and offset.
+- Force quiet boundaries with changing tails and count automatic restarts. Check the review sheet's hit targets after Done. Compare Followers and Following in both orders. Check story controls with and without a reply box.
 
 - With logging on, repeat ten cold starts. Compare app.first.data for Home against 2500 ms median and 3500 ms worst. Time first visible content and delayed results for Direct, Explore, profile and comments. Confirm that late results replace waiting notices without Retry.
 - Reach 150 posts and at least 80 distinct reels without manual retries. Compare app.more and app.reels.page. Check the first post, counts and position across a story. Repeat Back through Tagged, both Reel entry paths and the own profile.
