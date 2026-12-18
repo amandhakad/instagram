@@ -1,4 +1,3 @@
-import { installMusic } from "../music/install";
 import { boot } from "../data/metrics.ts";
 import { useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -20,7 +19,6 @@ function Ready({ hacklet, children }: { hacklet: Hacklet; children: ReactNode })
 
 /** The React renderer: the screens read the data layer through `DataContext` and the router through the SDK's provider. */
 export const renderReact: Renderer = (container, { hacklet, router, data }) => {
-  installMusic(hacklet, router);
   const root = createRoot(container);
   root.render(<HackletProvider hacklet={hacklet} router={router}>
     <DataContext.Provider value={data}>

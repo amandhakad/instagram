@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { useScreen } from "hacklet/sdk/react";
-import { isMusicContext } from "./install.ts";
+import { MUSIC_CONTEXT_IDS } from "../shared/music.ts";
 
 /**
  * The screens with a guard: a music context's page matches Instagram's routes by path (its "/" is
@@ -10,7 +10,7 @@ import { isMusicContext } from "./install.ts";
 export function guardMusic(screens: Record<string, ComponentType>): Record<string, ComponentType> {
   const out: Record<string, ComponentType> = {};
   for (const [id, Screen] of Object.entries(screens)) {
-    const Guarded = () => (isMusicContext(useScreen()?.context) ? null : <Screen />);
+    const Guarded = () => (MUSIC_CONTEXT_IDS.includes(useScreen()?.context ?? "") ? null : <Screen />);
     Guarded.displayName = `Guarded(${Screen.displayName ?? Screen.name ?? id})`;
     out[id] = Guarded;
   }

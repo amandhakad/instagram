@@ -24,7 +24,10 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
-  const hacklet = await connect();
+  const connecting = connect();
+  const rendering = elapsed();
+  const loading = import("./view/react").catch(() => null);
+  const hacklet = await connecting;
   const connected = elapsed();
   const router = createRouter(hacklet, {
     routes: ROUTES,
@@ -44,8 +47,6 @@ async function start() {
     const key = homeKey(new URL(primary.url).searchParams.get("variant"));
     data.feed(FEEDS.home, key, "primary");
   }
-  const rendering = elapsed();
-  const loading = import("./view/react").catch(() => null);
   bindReels(hacklet, router, data);
   const stopNavigation = installNavigation(hacklet, router, data);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
@@ -74,7 +75,9 @@ async function start() {
   let unwatchSettings = () => {};
   const stopSwitch = data.actions.switching.subscribe(configure);
   const stopWaiting = viewers.subscribe(() => {
-    if (!viewers.getSnapshot()) return;
+    const modules = viewers.getSnapshot();
+    if (!modules) return;
+    modules.installMusic(hacklet, router);
     unwatchSettings = data.settings.subscribe(configure);
     configure();
   });

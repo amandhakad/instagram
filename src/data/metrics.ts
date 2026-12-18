@@ -24,6 +24,11 @@ interface Visit {
   kept?: boolean;
   logged?: boolean;
 }
+let homeDelivery: number | undefined;
+export function deliveredHome(embedded: boolean) {
+  homeDelivery = performance.now();
+  metric("home.delivery", { ms: elapsed(), embedded });
+}
 let visit: Visit | undefined;
 const first = new Set<string>();
 function report(v: Visit) {
@@ -40,7 +45,8 @@ export function visible(feed: string, snapshot: FeedSnapshot, seed = false, auxi
   const source = replay ? "disk" : seed ? "seed" : kept ? "kept" : embedded ? "seed" : "net";
   if (!first.has(feed)) {
     first.add(feed);
-    metric("first.data", { feed, ms: elapsed(), source });
+    metric("first.data", { feed, ms: elapsed(), source, visit_ms: Math.max(0, Date.now() - visit.start),
+      ...(feed === "home" && homeDelivery !== undefined ? { delivery_ms: elapsed(homeDelivery) } : {}) });
   }
   if (auxiliary || (feed === "grid" && visit.screen === "profile") ||
       (feed === "comments" && visit.screen !== "comments")) return;

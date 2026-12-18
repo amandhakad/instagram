@@ -17,7 +17,7 @@ import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
 import { viewers, loadViewers } from "./startup";
 
 // Load the other screens only on demand or after Home paints.
-function deferred(name: Exclude<keyof typeof import("./viewers"), "createAlerts" | "prefsOf">, kind: SkeletonKind = "rows"): ComponentType {
+function deferred(name: Exclude<keyof typeof import("./viewers"), "createAlerts" | "prefsOf" | "installMusic">, kind: SkeletonKind = "rows"): ComponentType {
   return function Destination() {
     const modules = useStore(viewers);
     useEffect(loadViewers, []);

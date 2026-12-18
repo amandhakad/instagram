@@ -411,3 +411,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0083: Read chat in visual order and inset comment actions
 
 2026-12-18, native parity follow-up. The inspected chat uses a reversed flex scroller. Read visual positions in one pass rather than assuming source order, and keep document order if layout is unavailable. The applet owns the comment footer and can reserve room for the shell badge.
+
+## decision-0084: Start Home rendering alongside the connection
+
+2026-12-18, native parity follow-up. The supplied evidence separates seeded and network launches but omits individual chunk and delivery timestamps. Defer playlist setup until viewers load and overlap the renderer request with SDK connection. Read an embedded timeline as its script arrives and preserve the later document path for missing data. Report the interval after Home delivery.

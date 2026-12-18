@@ -1,6 +1,6 @@
 import type { Router } from "hacklet/sdk/router";
 import { epoch, identify, scoped } from "./account.ts";
-import { elapsed, measuring, metric } from "./metrics.ts";
+import { deliveredHome, elapsed, measuring, metric } from "./metrics.ts";
 import type { Hacklet } from "hacklet/sdk";
 import { createScheduler, feedStore, type FeedSnapshot, type FeedStore, type Store } from "hacklet/sdk/data";
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
@@ -158,7 +158,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       known.learnPosts(items as PostView[]);
       if (firstHome && items.length && measuring()) {
         firstHome = false;
-        metric("home.delivery", { ms: elapsed(), embedded: !!items[0].embedded });
+        deliveredHome(!!items[0].embedded);
       }
     }
       : name === FEEDS.post ? () => { const post = snapshot().value as PostView | null; if (post) known.learnPosts([post]); }

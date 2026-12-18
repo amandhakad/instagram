@@ -8,7 +8,7 @@ export { FeedPostScreen, PostScreen } from "./screens/post";
 export { ProfileScreen } from "./screens/profile";
 export { SettingsScreen } from "./screens/settings";
 export { StoryScreen } from "./stories/viewer";
-export { AddToPlaylistSheet } from "./music/index";
+export { AddToPlaylistSheet, installMusic } from "./music/index";
 export { AudioHost, AudioScreen, ReelHost, ReelsHost, ReelsScreen } from "./reels/index";
 export { WriteFeedback } from "./components/write-feedback";
 export { PostMenus } from "./sheets/more";

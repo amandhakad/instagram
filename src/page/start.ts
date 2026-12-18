@@ -762,9 +762,12 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       if (json) reels(json);
       return;
     }
-    if (doc.location.pathname !== "/" || tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) return;
-    const texts = scripts(doc);
-    const json = embeddedAnswer(texts, ["xdt_api__v1__feed__timeline__connection", "xdt_api__v1__feed__reels_tray"]);
+    if (doc.location.pathname !== "/") return;
+    const names = [];
+    if (!tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) names.push("xdt_api__v1__feed__timeline__connection");
+    if (!tapped.has(FEEDS.stories)) names.push("xdt_api__v1__feed__reels_tray");
+    if (!names.length) return;
+    const json = embeddedAnswer(scripts(doc), names);
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
@@ -773,7 +776,26 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   const initial = page.document;
   const initialUrl = page.location.href;
   if (initial.location.pathname === "/" && initial.readyState === "loading") {
+    // Only during parsing. Inspect new JSON scripts once instead of repeatedly
+    // scanning the whole document while waiting for the first timeline.
+    const name = "xdt_api__v1__feed__timeline__connection";
+    const home = idOf(FEEDS.home, keyHere(FEEDS.home));
+    const parser = typeof MutationObserver !== "function" ? null : new MutationObserver(records => {
+      if (page.location.href !== initialUrl || tapped.has(home)) return parser?.disconnect();
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeName !== "SCRIPT" || (node as Element).getAttribute("type") !== "application/json") continue;
+        const text = node.textContent;
+        if (!text?.includes(name)) continue;
+        const json = embeddedAnswer([text], [name]);
+        if (!json) continue;
+        posts(nodesOf(json.data[name]), FEEDS.home, homeKey(new URL(initialUrl).searchParams.get("variant")),
+          false, hasMore(json.data[name]) === false ? true : undefined, true);
+        if (tapped.has(home)) return parser?.disconnect();
+      }
+    });
+    parser?.observe(initial, { childList: true, subtree: true });
     initial.addEventListener("readystatechange", () => {
+      parser?.disconnect();
       if (initial.readyState !== "interactive" || page.location.href !== initialUrl) return;
       try { seed(initial); } catch { /* The document handler below can still recover. */ }
       if (!tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) seeded = null;

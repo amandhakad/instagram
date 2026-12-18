@@ -632,3 +632,7 @@ Decision 0082. Covered Reel pages pause CSS motion and remove filters, including
 ### Order chat bubbles and inset the comment button
 
 Decision 0083. The message reader sorts bubbles by measured top position when every bubble has layout. Equal positions preserve source order. The comment composer reserves 44 pixels beyond its Post button and scrolls to a newly submitted pending row. Keyboard submission still works. Compare older groups with the website in both directions and verify repeated identical messages. Check the Post target in portrait and landscape with the keyboard open. Shell placement and live delivery need phone verification.
+
+### Start the renderer and embedded feed sooner
+
+Decision 0084. Renderer loading overlaps connection. Music setup moves to the viewer module. A parser observer reads new timeline scripts until the first usable feed or interactive state. The normal document and response readers remain available. Interactive Home now needs 433,769 JavaScript bytes. Compare app.boot, app.chunk, app.home.delivery and app.first.data delivery_ms and visit_ms on cold opens. The prior summary did not report each interval. First-post latency, network waits and startup contention need live measurement.
