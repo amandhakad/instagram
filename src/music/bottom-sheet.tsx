@@ -1,5 +1,6 @@
 import { elapsed, measuring, metric } from "../data/metrics.ts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useHacklet } from "hacklet/sdk/react";
 
 /**
@@ -45,9 +46,18 @@ const DAMPING = 38;
 const FLICK = 0.8; // px per ms
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Each sheet lives outside the clipped screen stack. A second sheet can cover the first.
+const layers: HTMLElement[] = [];
+function syncLayers() {
+  const app = document.querySelector<HTMLElement>(".app");
+  if (app) app.inert = layers.length > 0;
+  for (const layer of layers) layer.inert = layer !== layers.at(-1);
+}
+
 export function BottomSheet({ open, onClose, label, header, children, tone = "theme", low = 0.62, high = 0.92, expand = false, footer, onClosed, className }: BottomSheetProps) {
   const hacklet = useHacklet();
   const [mounted, setMounted] = useState(open);
+  const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -108,7 +118,10 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
 
   useLayoutEffect(() => {
     if (!mounted || !open) return;
+    const layer = panel.current!.parentElement!;
     returnFocus.current = document.activeElement;
+    layers.push(layer);
+    syncLayers();
     paint(heights().closed);
     velocity.current = 0;
     const started = measuring() ? performance.now() : 0;
@@ -119,6 +132,11 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     });
     panel.current?.focus({ preventScroll: true });
     return () => {
+      const front = layers.at(-1) === layer;
+      layers.splice(layers.indexOf(layer), 1);
+      layer.inert = true;
+      syncLayers();
+      if (!front) return;
       const element = returnFocus.current;
       if (element instanceof HTMLElement && element.isConnected) element.focus({ preventScroll: true });
     };
@@ -130,7 +148,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   useEffect(() => {
     if (!open) return;
     const off = hacklet.onBack(() => { closeRef.current(); return true; });
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); closeRef.current(); } };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && layers.at(-1) === panel.current?.parentElement) { event.stopPropagation(); closeRef.current(); } };
     document.addEventListener("keydown", onKey, true);
     return () => { off(); document.removeEventListener("keydown", onKey, true); };
   }, [open, hacklet]);
@@ -176,9 +194,11 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
   };
 
   if (!mounted) return null;
-  return <div className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
+  return createPortal(<div role="dialog" aria-modal="true" aria-labelledby={titleId}
+    className={["music-layer", tone === "dark" ? "music-dark" : "", className ?? ""].filter(Boolean).join(" ")}>
+    <span id={titleId} className="sr-only">{label}</span>
     <div className="music-backdrop" ref={backdrop} onClick={() => closeRef.current()} aria-hidden="true" />
-    <div className="nv-sheet music-sheet" ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+    <div className="nv-sheet music-sheet" ref={panel} tabIndex={-1}
       style={{ height: `${high * 100}vh` }}>
       <div className="music-drag" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div className="nv-sheet-grip music-grip" aria-hidden="true"><span /></div>
@@ -187,5 +207,5 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
       <div className="music-body">{children}</div>
     </div>
     {footer && <div className="music-footer" ref={foot}>{footer}</div>}
-  </div>;
+  </div>, document.body);
 }

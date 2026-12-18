@@ -133,10 +133,10 @@ export function ModeTabs({ label, options, active, icons }: {
 }
 
 /** A screen's top bar with Back and a title. The top-right corner stays clear for the Hacklet menu. */
-export function TopBar({ title, children }: { title: ReactNode; children?: ReactNode }) {
+export function TopBar({ title, children, showBack = true }: { title: ReactNode; children?: ReactNode; showBack?: boolean }) {
   const { back } = useRouterActions();
   return <header className="top-bar">
-    <button type="button" className="icon-button" aria-label="Back" onClick={back}><Icon name="left" /></button>
+    {showBack && <button type="button" className="icon-button" aria-label="Back" onClick={back}><Icon name="left" /></button>}
     <h1>{title}</h1>
     <div className="top-actions">{children}</div>
   </header>;

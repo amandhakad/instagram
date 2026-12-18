@@ -479,3 +479,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0100: Return Explore to its own page
 
 2026-12-18, native parity phone follow-up. Keep tile and author pushes in the Explore context. If Android Back has no entry under a detail, restore Explore. Selecting Search on an unrelated page restores its start address. Reject profile grids left mounted during an address change. Use explicit Explore responses or the unprefixed grid links visible there.
+
+## decision-0101: Keep covered controls out of the focus order
+
+2026-12-18, native parity phone follow-up. The screen stack clips sheets above a separate tab bar. Draw shared sheets at the document level. Only the front sheet accepts input until Back restores focus. Hide the tabs under viewers and give unresolved writes their own row. Keep captions at their existing line height while expanding links. Expose text names for icon controls to the WebView.

@@ -149,7 +149,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
 
     <div className="post-actions">
       <button type="button" className={`action${like.shown ? " liked" : ""}${bounce.pop ? " pop" : ""}`} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown} disabled={!actionable}
-        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><Icon name="heart" filled={like.shown} /></button>
+        aria-label={like.shown ? "Unlike" : "Like"} onClick={like.toggle} onAnimationEnd={bounce.onAnimationEnd}><span className="sr-only">{like.shown ? "Unlike" : "Like"}</span><Icon name="heart" filled={like.shown} /></button>
       {post.likes && <span className="count">{post.likes}</span>}
       <button type="button" className="action" aria-label="Comments" {...tap(() => open(comments))}><Icon name="comment" /></button>
       {post.comments && <span className="count">{post.comments}</span>}
@@ -160,7 +160,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
         aria-label={save.shown ? "Remove from saved" : "Save"} onClick={save.toggle}><Icon name="save" filled={save.shown} /></button>
     </div>
     {post.caption.length > 0 && <div className="caption">
-      <RichText parts={post.caption} className={focus || expanded ? "rich" : "rich clamp"} lead={<strong className="username">{post.user} </strong>} />
+      <RichText parts={post.caption} className={focus || expanded ? "rich" : "rich clamp"} lead={<><a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>{post.user}</a>{" "}</>} />
       {post.excerpt && (expanded || fromFeed) && <button type="button" className="link" {...tap(() => open(post.url))}>See full post</button>}
       {!focus && !expanded && (post.excerpt || post.caption.reduce((n, part) => n + part.text.length, 0) > 55 || post.caption.some(part => part.text.includes("\n"))) &&
         <button type="button" className="link muted" onClick={() => expand(true)}>more</button>}

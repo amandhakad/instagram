@@ -2,7 +2,7 @@ import { rememberStory } from "../navigation";
 import { epoch } from "../data/account";
 import { claim, release } from "../ui/video.ts";
 import { watched } from "../data/watched.ts";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
@@ -587,6 +587,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const [pop, setPop] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => () => onTyping(false), [onTyping]);
   const own = reel.key.startsWith("highlight:") ? null : item.id;
@@ -680,12 +681,13 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
       <button type="button" className="link" onClick={() => { setNote(null); setRetry(null); onTyping(focused); }}>Dismiss</button>
     </>}</p>}
     <form className="sv-reply" onSubmit={event => { event.preventDefault(); void send(text); }}>
-      <input ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
+      <label className="sr-only" htmlFor={inputId}>Send message to {reel.user}</label>
+      <input id={inputId} ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
         enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />
       {text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>
         : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Unlike story" : "Like story"} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
-          onClick={() => void onLike()}><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
+          onClick={() => void onLike()}><span className="sr-only">{liked ? "Unlike story" : "Like story"}</span><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
     </form>
   </div>;
 }

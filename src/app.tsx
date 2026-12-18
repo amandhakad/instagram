@@ -195,7 +195,8 @@ function Tabs() {
   const pending = useStore(requestedTab);
   const unread = useStore(data.feed<never, { dm: number | null }>("badges", undefined, "primary")).value?.dm;
 
-  return <nav className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
+  const viewer = top?.id === "story" || top?.id === "media";
+  return <nav inert={viewer} aria-hidden={viewer || undefined} className={top?.id === "reels" ? "tabs dark" : "tabs"} aria-label="Sections">
       {TABS.map(tab => {
         const here = tab.id === (pending ?? current);
         return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.id === "messages" && account && unread ? `Messages, ${unread} unread` : tab.label}
