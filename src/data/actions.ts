@@ -270,6 +270,14 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       reviews.set(kept ?? []);
       switching.set(false);
     },
+    reconcile(states: ReturnType<typeof import("../page/act.ts").postStates>) {
+      for (const { code, action, on } of states) {
+        const key = keyOf(action, code);
+        const entry = overlay.get(key);
+        if (!entry || entry.phase === "done") overlay.set(key, { on, phase: "done" });
+      }
+      if (states.length) bump();
+    },
     shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
     move<T>(context: string, run: () => Promise<T>, cancelled: T) {
       if (checkpoint.getSnapshot()) return Promise.resolve(cancelled);

@@ -1,3 +1,4 @@
+import { owner } from './data/account';
 import { checkpoint } from "./data/checkpoint";
 import { chooseTab, installTabs } from "./tabs";
 import type { Hacklet } from "hacklet/sdk";
@@ -116,8 +117,13 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   let generation: number | undefined;
   const motion = (context: string, covered: boolean) => {
     if (!["primary", "explore", "direct"].includes(context)) return;
-    void hacklet.context(context).command("page.motion", { covered }, { deadlineMs: 1000 }).then(result => {
-      if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome });
+    const turn = data.epoch.getSnapshot();
+    const version = data.actions.version.getSnapshot();
+    type States = ReturnType<typeof import("./page/act").postStates>;
+    void hacklet.context(context).command<States>("page.motion", { covered, account: owner }, { deadlineMs: 1000 }).then(result => {
+      if (covered && turn === data.epoch.getSnapshot() && version === data.actions.version.getSnapshot() &&
+          !checkpoint.getSnapshot() && Array.isArray(result.value)) data.actions.reconcile(result.value);
+      if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome, fields: result.value?.length });
     });
   };
   const syncWebsite = () => {

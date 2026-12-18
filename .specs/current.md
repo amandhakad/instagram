@@ -596,3 +596,7 @@ Decision 0073. Home keeps targeting keys when the media batch shrinks. A missing
 ### Recognize comment mutations and count unique reviews
 
 Decision 0074. The page reads comment identifiers from links and attributes and recognizes additional website and GraphQL responses. A new identifier must belong to the original row. The review sheet and count share one list keyed by action and target. Numbered rows distinguish separate receipts on the same post. Check app.comment.evidence for numeric identifiers, named answers and matches, then compare app.review row counts. Live mutation shapes and the reported duplicate remain unverified.
+
+### Read post controls on website return
+
+Decision 0075. On cover the page returns a bounded set of like and save states for matching articles and reels. Home, detail, menus and viewers read the same overlay. Newer taps and account changes invalidate a late reading. The click guard also compares the current state with the one it located. Check app.page.motion fields after a manual change and confirm the icon on Home and the detail page. A page without a proven control cannot supply that field.

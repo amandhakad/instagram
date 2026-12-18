@@ -5,7 +5,7 @@ import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
   attachPost, openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
-import { act, actResult, comment, locate, reveal } from "./page/act.ts";
+import { act, actResult, comment, locate, postStates, reveal } from "./page/act.ts";
 import { quietMotion } from "./page/quiet.ts";
 import { startPage } from "./page/start.ts";
 import { storyHeart, storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
@@ -122,7 +122,11 @@ export default definePageModule({
     reveal: ({ document }, args) => reveal(document, args),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
-    "page.motion": ({ document }, args) => document.location.origin === ORIGIN && quietMotion(document, args?.covered === true),
+    "page.motion": ({ document }, args) => {
+      if (document.location.origin !== ORIGIN) return [];
+      quietMotion(document, args?.covered === true);
+      return args?.covered && sameAccount(document, args) ? postStates(document) : [];
+    },
     loadMore: ({ document }, args) => loadMore(document, args),
     openStory: ({ document }, args) => openStory(document, args),
     // The native story viewer's website side (decision-0020, `src/stories/page.ts`).

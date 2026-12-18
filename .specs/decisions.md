@@ -375,3 +375,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0074: Match comment hearts to a server comment
 
 2026-12-18, native parity follow-up. The phone saw delivered likes without confirmation. Accept a matching comment mutation from GraphQL or the website endpoint. Do not infer server success from a heart changing. Keep separate receipts for separate comments even when their parent and action label match.
+
+## decision-0075: Read live controls on website return
+
+2026-12-18, native parity follow-up. Completed applet overlays can outlive a manual website edit. Use only uniquely proven controls in the same account and document. A live reading updates display, never a pending decision or an uncertain receipt.

@@ -277,6 +277,21 @@ export function locate(doc: Document, args: ActArgs): { report: ActReport; contr
   return { report: report({ ...base, status: "would-click", proven, controls, state, wouldClick: [`[${MARK}]`, ...confirm] }), control: element };
 }
 
+export function postStates(doc: Document) {
+  const codes = new Set([...doc.querySelectorAll("article")].map(article => permalinkOf(article)?.code));
+  const path = pathOf(doc);
+  codes.add(postRef(path)?.code);
+  const states: { code: string; action: "like" | "save"; on: boolean }[] = [];
+  for (const code of [...codes].slice(-24)) {
+    if (!code) continue;
+    for (const action of ["like", "save"] as const) {
+      const { report } = locate(doc, { code, action, on: true, reel: path.startsWith("/reels/") ? code : undefined });
+      if (report.controls === 1 && report.state !== "unknown") states.push({ code, action, on: report.state === "on" });
+    }
+  }
+  return states;
+}
+
 /** `act`: a report (dry run, refusal, satisfied), or the steps that click and wait for the answer. */
 export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   const { report: found, control } = locate(doc, args);
@@ -327,8 +342,11 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   }
   steps.push({ op: "click", target, timeoutMs: 750 });
   return {
-    guard: (element, completed) => (steps.length === 2 && completed === 0 || element === control) &&
-      control.isConnected && locate(doc, args).control === control,
+    guard: (element, completed) => {
+      if (!control.isConnected || !(steps.length === 2 && completed === 0 || element === control)) return false;
+      const live = locate(doc, args);
+      return live.control === control && live.report.state === found.state && live.report.status === "would-click";
+    },
     steps,
     until: settled,
     deadlineMs: pathOf(doc) === "/" && found.action !== "follow" ? 2300 : WRITE_MS,
