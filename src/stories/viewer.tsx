@@ -9,7 +9,7 @@ import { FEEDS } from "../shared/feeds.ts";
 import { BLOCKED, sameStory } from "../data/actions.ts";
 import { useData, useList } from "../ui/data.ts";
 import { useVisibleScreen } from "../ui/data.ts";
-import { metric, measuring, visible, type WriteClock } from "../data/metrics.ts";
+import { metric, measuring, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
 import { RingSpinner } from "../motion/loader.tsx";
@@ -566,6 +566,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const hacklet = useHacklet();
   const { actions } = useData();
   const state = useSyncExternalStore(actions.version.subscribe, () => actions.shown("story.like", item.id));
+  const [canReply, setCanReply] = useState(false);
   const [initial, setInitial] = useState(item.liked);
   const liked = state?.on ?? initial ?? false;
   const [retry, setRetry] = useState<string | null>(null);
@@ -575,9 +576,11 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     const page = hacklet.context(STORY_CONTEXT);
     const read = () => {
       if (!live || !page.state.url?.includes("/" + item.id + "/")) return;
-      void page.command<{ liked: boolean | null }>("story.heart", { item: item.id }, { deadlineMs: 1000 }).then(result => {
-        if (live && typeof result.value?.liked === "boolean") setInitial(result.value.liked);
-      });
+      void page.command<{ liked: boolean | null; reply: boolean }>("story.heart", { item: item.id }, { deadlineMs: 1000 }).then(result => {
+        if (!live || !page.state.url?.includes("/" + item.id + "/") || !result.value) return;
+        setCanReply(result.value.reply);
+        if (typeof result.value.liked === "boolean") setInitial(result.value.liked);
+      }).catch(() => {});
     };
     const timers = [300, 1000, 2400].map(ms => setTimeout(read, ms));
     return () => { live = false; timers.forEach(clearTimeout); };
@@ -606,34 +609,26 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     visibleNow.current = front;
     return () => { visibleNow.current = false; };
   }, [front]);
-  const prepareHeart = async (clock: WriteClock) => {
+  const prepareHeart = async () => {
     const turn = epoch;
     const page = hacklet.context(STORY_CONTEXT);
-    const live = () => turn === epoch && visibleNow.current && input.current?.isConnected;
-    let loaded = false;
-    let gate = false;
+    const live = () => turn === epoch && visibleNow.current && sameStory(page.state.url, url);
     const start = performance.now();
-    while (live() && performance.now() - start < 6500) {
-      if (sameStory(page.state.url, url) && page.state.bound && !page.state.loading) {
-        const result = await page.command<{ liked: boolean | null; gate: boolean }>("story.heart", { item: item.id }, { deadlineMs: 700 });
-        if (!live()) return false;
-        if (typeof result.value?.liked === "boolean" && sameStory(page.state.url, url)) {
-          metric("story.target", { ready: true, loaded, ms: Math.round(performance.now() - start) });
+    // StoryScreen owns navigation and the gate. Never reload for a heart.
+    for (let probe = 0; probe < 2 && live(); probe++) {
+      if (page.state.bound && !page.state.loading) {
+        const result = await page.command<{ liked: boolean | null; reply: boolean }>("story.heart", { item: item.id }, { deadlineMs: 500 });
+        if (!live() || result.outcome !== "done") break;
+        if (result.value) setCanReply(result.value.reply);
+        if (typeof result.value?.liked === "boolean") {
+          setInitial(result.value.liked);
+          metric("story.target", { ready: true, loaded: false, ms: Math.round(performance.now() - start) });
           return "here" as const;
         }
-        if (result.value?.gate && !gate && sameStory(page.state.url, url)) {
-          gate = true;
-          await page.command("storyView", { item: item.id }, { deadlineMs: 1200 });
-        }
       }
-      if (!loaded && live() && performance.now() - start > 650) {
-        loaded = true;
-        if (clock) clock.navigated = true;
-        await page.navigate(url, { mode: "replace", sameDocument: false });
-      }
-      await new Promise(resolve => setTimeout(resolve, 180));
+      if (!probe) await new Promise(resolve => setTimeout(resolve, 220));
     }
-    metric("story.target", { ready: false, loaded, ms: Math.round(performance.now() - start) });
+    metric("story.target", { ready: false, loaded: false, ms: Math.round(performance.now() - start) });
     return false;
   };
   const onLike = () => {
@@ -643,8 +638,8 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     onTyping(true);
     setNote("Updating like…");
     void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: !liked, prepare: prepareHeart }).then(outcome => {
-      if (!input.current?.isConnected) return;
-      onTyping(input.current.matches(":focus"));
+      if (!visibleNow.current) return;
+      onTyping(input.current?.matches(":focus") ?? false);
       setNote(outcome === "unknown" || outcome === "blocked" ? "Check this like on Instagram before trying again."
         : outcome === "failed" ? "Couldn't verify this story or account. Open it on Instagram."
         : outcome === "dry-run" ? "Dry run. Nothing sent." : null);
@@ -652,7 +647,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   };
   const send = async (message: string) => {
     const body = message.trim();
-    if (!body || sending) return;
+    if (!canReply || !body || sending) return;
     if (!own) return onWebsite();
     setSending(true);
     setRetry(null);
@@ -680,7 +675,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   };
 
   return <div className={focused ? "sv-bottom typing" : "sv-bottom"}>
-    {focused && <div className="sv-reactions" role="group" aria-label="Quick reactions">
+    {canReply && focused && <div className="sv-reactions" role="group" aria-label="Quick reactions">
       {REACTIONS.map(emoji => <button key={emoji} type="button" className="sv-reaction" disabled={sending}
         onPointerDown={event => event.preventDefault()} onClick={() => void send(emoji)}>{emoji}</button>)}
     </div>}
@@ -689,10 +684,10 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
       <button type="button" className="link" onClick={() => { setNote(null); setRetry(null); onTyping(focused); }}>Dismiss</button>
     </>}</p>}
     <form className="sv-reply" onSubmit={event => { event.preventDefault(); void send(text); }}>
-      <label className="sr-only" htmlFor={inputId}>Send message to {reel.user}</label>
+      {canReply && <><label className="sr-only" htmlFor={inputId}>Send message to {reel.user}</label>
       <input id={inputId} ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
-        enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />
-      {text.trim()
+        enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} /></>}
+      {canReply && text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>
         : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Unlike story" : "Like story"} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
           onClick={() => void onLike()}><span className="sr-only">{liked ? "Unlike story" : "Like story"}</span><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}

@@ -67,8 +67,11 @@ function storyControl(doc: Document, item: string) {
   const dialog = icon.closest('[role="dialog"]');
   if ([...doc.querySelectorAll('[role="dialog"]')].some(other => other !== dialog)) return null;
   const scope = dialog ?? doc;
-  const viewer = [...scope.querySelectorAll([REPLY, PLAY, PAUSE].join(","))].some(node =>
-    !node.closest('article, [role="article"], [aria-hidden="true"]'));
+  const has = (selector: string) => [...scope.querySelectorAll(selector)].some(node =>
+    !node.closest('article, [role="article"], [aria-hidden="true"], nav, [role="navigation"]'));
+  const viewer = has([REPLY, PLAY, PAUSE].join(",")) ||
+    has('svg[aria-label="Close"]') && has('svg[aria-label="Direct"]') &&
+    has('svg[aria-label="Toggle audio"], svg[aria-label="Menu"]');
   return viewer && icon.closest('button,[role="button"]') ? icon : null;
 }
 
@@ -76,7 +79,11 @@ export function storyHeart(doc: Document, args?: Record<string, unknown>) {
   const item = itemArg(args);
   const icon = storyControl(doc, item);
   const gate = storyHere(doc)?.item === item && [...doc.querySelectorAll(GATE)].some(node => clean(node.textContent) === "View story");
-  return { liked: icon?.matches(UNLIKE) ?? null, gate };
+  const replies = [...doc.querySelectorAll<HTMLTextAreaElement>(REPLY)].filter(box =>
+    !box.disabled && !box.readOnly && !box.closest('article, [role="article"], [aria-hidden="true"], [hidden]'));
+  const reply = storyHere(doc)?.item === item && !gate && replies.length === 1 &&
+    (!icon || icon.closest('[role="dialog"]') === replies[0].closest('[role="dialog"]'));
+  return { liked: icon?.matches(UNLIKE) ?? null, gate, reply };
 }
 
 /** Toggle only the unique control on this exact story. */
@@ -107,7 +114,7 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
   if (!text || text.length > 1000) throw new Error("A reply needs 1 to 1000 characters");
   proveItem(doc, item);
   const boxes = doc.querySelectorAll<HTMLTextAreaElement>(REPLY);
-  if (boxes.length !== 1) throw new Error("The website shows no one reply box");
+  if (boxes.length !== 1 || !storyHeart(doc, args).reply) throw new Error("The website shows no one reply box");
   if (clean(boxes[0]!.value) && clean(boxes[0]!.value) !== clean(text)) throw new Error("The reply box holds other text");
   if (args?.dryRun) return { status: "would-send" };
   expectSend();

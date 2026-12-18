@@ -543,3 +543,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0116: Read the same comment heart after a toggle and review
 
 2026-12-18, implementation choice after phone run 8. Extend decisions 0090 and 0105. The phone showed that responses can omit a usable identifier. Keep exact mutation evidence first. For a DOM transition, check the original row identity and desired state again after a settling interval. A missing or conflicting read keeps the review open.
+
+## decision-0117: Keep story targeting independent of reply availability
+
+2026-12-18, implementation choice after phone run 8. Extend decision 0099. A heart can sit next to Direct without a composer. Accept that layout only with story chrome and an exact item. Leave full loads to the existing once-per-account media fallback. A heart tap never reloads the page.
