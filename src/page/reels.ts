@@ -366,13 +366,24 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   const since = Date.now();
   const time = row.querySelector("time")!;
   const fingerprint = commentFingerprint(time);
+  const originalId = commentId(row);
   const evidence = () => {
-    if (/^\d+$/.test(id)) return commentLikeOf(id, on, since);
-    // A first like may add a liked_by link. Require the original row and content.
-    if (!row.isConnected || doc.location.pathname !== path || !row.contains(time) ||
-        commentFingerprint(time) !== fingerprint) return null;
-    const server = commentId(row);
-    return server ? commentLikeOf(server, on, since) : null;
+    const server = /^\d+$/.test(id) ? id : originalId;
+    const answer = server && commentLikeOf(server, on, since);
+    if (answer) return answer;
+    if (doc.location.pathname !== path || doc.querySelector('[role="dialog"]')) return null;
+    // A first like may add a liked_by link, an unlike may remove it and
+    // React may replace the SVG. Re-find the row, never the nearest heart.
+    const current = commentRowOf(doc, code, id).row;
+    const stamp = current?.querySelector("time");
+    if (!current || !stamp || commentFingerprint(stamp) !== fingerprint) return null;
+    const now = commentId(current);
+    if (now === "" || server && now && server !== now) return null;
+    const named = now && commentLikeOf(now, on, since);
+    if (named) return named;
+    const toggle = commentHeart(current);
+    return toggle && (toggle.heart.getAttribute("aria-label") === "Unlike") === on
+      ? { ok: true, dom: true } : null;
   };
   lastLike = { since, id, on, write: args.write, evidence, by: target.by };
   return {
@@ -381,11 +392,11 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
       heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
     steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
     until: () => evidence() !== null,
-    deadlineMs: 8000,
+    deadlineMs: 2000,
   };
 }
 
-let lastLike: { by: string; since: number; id: string; on: boolean; write?: string; evidence: () => ReturnType<typeof commentLikeOf> } | undefined;
+let lastLike: { by: string; since: number; id: string; on: boolean; write?: string; evidence: () => { ok: boolean; dom?: boolean } | null } | undefined;
 
 function commentRowOf(doc: Document, code: string, id: string) {
   const times = [...doc.querySelectorAll("main time")];
@@ -412,9 +423,20 @@ function commentRowOf(doc: Document, code: string, id: string) {
   return { by, matches: found.length, row: conflict ? null : row };
 }
 
+export function commentState(doc: Document, args: { code?: unknown; id?: unknown }) {
+  const { code, id } = args;
+  if (!validCode(code) || typeof id !== "string" || !id || id.length >= 80 ||
+      !new RegExp("^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/" + code + "/comments/?$").test(doc.location.pathname) ||
+      doc.querySelector('[role="dialog"]')) return null;
+  const row = commentRowOf(doc, code, id).row;
+  const control = row && commentHeart(row);
+  return control ? { on: control.heart.getAttribute("aria-label") === "Unlike" } : null;
+}
+
 export function likeCommentResult(_doc: Document, args: { id?: unknown; on?: unknown; write?: unknown }) {
   const like = lastLike;
   if (!like || args.write !== like.write || args.id !== like.id || args.on !== like.on) return { answer: null };
   lastLike = undefined;
-  return { by: like.by, answer: like.evidence()?.ok ?? null, numeric: /^\d+$/.test(like.id), ...commentEvidence(like.since) };
+  const evidence = like.evidence();
+  return { by: evidence?.dom ? "heart" : like.by, answer: evidence?.ok ?? null, numeric: /^\d+$/.test(like.id), ...commentEvidence(like.since) };
 }

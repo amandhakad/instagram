@@ -121,7 +121,10 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   if ((result.outcome === "failed" || result.outcome === "cancelled") && !result.completedSteps && !result.partial) return "failed";
   if (action === "send") return result.outcome === "observed" ? "ok" : "unknown";
   if (action === "comment.like") {
-    const read = await page.invoke<{ answer: boolean | null; by?: string; numeric?: boolean; responses?: number; named?: number }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
+    // Read again after Instagram has had time to undo a transient heart.
+    if (result.outcome === "observed") await new Promise(resolve => setTimeout(resolve, 400));
+    if (!current(job) || checkpoint.getSnapshot()) return "unknown";
+    const read = await page.invoke<{ answer: boolean | null; by?: string; numeric?: boolean; responses?: number; named?: number }>("comments.likeResult", { account: job.account, id: target, on, write: submission }, { deadlineMs: 1200 });
     const { numeric, responses, named } = read.value ?? {};
     metric("comment.evidence", { by: read.value?.by, numeric, responses, named, matched: read.value?.answer != null });
     return read.value?.answer === true ? "ok" : read.value?.answer === false ? "failed" : "unknown";

@@ -161,20 +161,22 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       const page = hacklet.context(input.context);
       const { generation, url } = page.state;
       const follow = input.action === "follow";
-      const result = await page.invoke<{ on: boolean; requested?: boolean }>(follow ? "follow.state" : "post.state",
-        { user: input.target.toLowerCase(), code: input.target, action: input.action, account: job.account }, { deadlineMs: 1500 });
+      const comment = input.action === "comment.like";
+      const result = await page.invoke<{ on: boolean; requested?: boolean }>(follow ? "follow.state" : comment ? "comments.state" : "post.state",
+        { user: input.target.toLowerCase(), code: comment ? input.post : input.target, id: input.target, action: input.action, account: job.account }, { deadlineMs: 1500 });
       if (!active() || turn !== epoch || page.state.generation !== generation || page.state.url !== url) return;
       state = result.value ?? null;
       metric("review", { event: input.action, observed: !!state });
     };
     const item: Review = {
       key, context: input.context, label: verb(input), url: website(input),
-      read: input.action === "follow" || input.action === "like" || input.action === "save"
+      read: input.action === "follow" || input.action === "like" || input.action === "save" || input.action === "comment.like"
         ? () => reading = observe() : undefined,
       async checked() {
         if (reading) await reading.catch(() => {});
         else if (item.read) await item.read().catch(() => {});
         if (!active()) return;
+        if (input.action === "comment.like" && !state) throw new Error("Comment heart unavailable");
         // Clear this exact review even if the journal reply was lost. An
         // unread receipt still blocks a new dispatch through reserveReceipt.
         reviews.set(reviews.getSnapshot().filter(entry => entry !== item));

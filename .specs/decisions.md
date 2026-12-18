@@ -539,3 +539,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0115: Choose Post before delivering the photo
 
 2026-12-18, implementation choice after phone run 8. Extend decisions 0106 and 0113. Wait for the menu to settle, tap its unique Post option and bind the one JPEG input to this choice. Consume that choice before attaching. A lost editor response only permits inspection.
+
+## decision-0116: Read the same comment heart after a toggle and review
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0090 and 0105. The phone showed that responses can omit a usable identifier. Keep exact mutation evidence first. For a DOM transition, check the original row identity and desired state again after a settling interval. A missing or conflicting read keeps the review open.

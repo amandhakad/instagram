@@ -13,7 +13,7 @@ import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
-import { goReels, likeComment, likeCommentResult, moreReels, reelLimit, restartableReels, startReels } from "./page/reels.ts";
+import { commentState, goReels, likeComment, likeCommentResult, moreReels, reelLimit, restartableReels, startReels } from "./page/reels.ts";
 import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
 
 /**
@@ -166,8 +166,9 @@ export default definePageModule({
     "reels.limit": ({ document }) => reelLimit(document),
     "reels.more": ({ document }, args) => moreReels(document, args?.key, args?.back === true),
     "reels.go": ({ document }, args) => goReels(document, args),
+    "comments.state": ({ document }, args) => sameAccount(document, args) ? commentState(document, args) : null,
     "comments.like": ({ document }, args) => likeComment(document, args),
-    "comments.likeResult": ({ document }, args) => likeCommentResult(document, args),
+    "comments.likeResult": ({ document }, args) => sameAccount(document, args) ? likeCommentResult(document, args) : null,
     "music.openAdd": musicCommand("openAdd"),
     "music.add": musicCommand("add"),
     "music.like": musicCommand("like"),

@@ -104,7 +104,7 @@ export function WriteFeedback() {
         <button type="button" className="link" onClick={() => show(item)}>View website ↗</button>
         {visited === item && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}
       </div>)}
-      {error && <p role="alert">Couldn't save this check. Try again.</p>}
+      {error && <p role="alert">Couldn't verify this change. View the item on Instagram again.</p>}
     </BottomSheet>
     <BottomSheet open={!!unfollow} label="Unfollow" className="rl-sheet" low={0.28} high={0.38}
       onClose={() => actions.unfollow.set(null)} header={<h2>Unfollow {unfollow?.target}?</h2>}>
