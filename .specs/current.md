@@ -262,7 +262,7 @@ The page module publishes a list only when a row, the order or `complete` change
 
 ## Screens
 
-A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, three viewports ahead. They ask after a scroll or when the list is too short to scroll. Home can prefetch the second page at idle. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
+A `ScreenStack` holds the screens; covered ones stay mounted and asleep. Long lists and grids are `VirtualList`s with a load-more sentinel, three viewports ahead. They ask after a scroll or when the list is too short to scroll. A scrollable Home waits for interaction before requesting another page. Pull to refresh reloads a screen's context, moving the list down with a ring spinner in the gap. Each screen loads with a skeleton of its layout (`src/motion/`), and Home merges a reload in place (decision-0019). In a post, the play control plays a video in place, the media opens the `media` viewer that grows from it, and the rest of the card opens the post (decision-0014). The media is a carousel with double tap, pinch and a delayed single tap (`src/gestures/`); the viewer covers the tab bar and closes on a swipe down (decision-0018).
 
 ### Stories
 
@@ -607,7 +607,7 @@ Decision 0076. Like and Save have separate entries in the context queue. Another
 
 ### Recover a stalled Reels source
 
-Decision 0077. The scroll command distinguishes a missing layout, dialog, wrong source and physical bottom. It guards a short selector for the scroller. Only a missing layout gets two delayed measurements. Check again opens the tab root once in place of reloading a specific clip. The existing sliding delivery keeps new codes. Check app.reels.page and app.more through 80 reels and one manual retry. The previous error did not identify the rejected command or guarantee the site has more clips.
+Decision 0077. The scroll command distinguishes a missing layout, dialog, wrong source and physical bottom. It guards a short selector for the scroller. Decision 0089 extends the wait for a missing player layout and retries the final viewport once. Check again opens the tab root once in place of reloading a specific clip. The existing sliding delivery keeps new codes. Check app.reels.page and app.more through 80 reels and one manual retry. The previous error did not identify the rejected command or guarantee the site has more clips.
 
 ### Keep long lists moving without automatic paging loops
 
@@ -615,7 +615,7 @@ Decision 0078. The 150-item windows slide on new results. The page remembers a b
 
 ### Use distinct avatar sources
 
-Decision 0079. Post cards can use a second image from the same author in an Instagram response, a matching mounted profile picture or a known profile. The image component skips redundant retries of the same avatar. It keeps the signed URL intact and uses the original referrer policy. Inspect app.media by family, distinct, connected and decoded and compare app.avatar.cancel during recycling. The browser error event gives no HTTP status. Verify that the second source loads and check the first dozen authors.
+Decision 0079. Post cards can use a second image from the same author in an Instagram response, a matching mounted profile picture or a known profile. Decision 0092 allows a single retry of a Facebook CDN avatar in anonymous mode. It keeps the signed URL intact and uses the original referrer policy. Inspect app.media by family, distinct, connected and decoded and compare app.avatar.cancel during recycling. The browser error event gives no HTTP status. Verify that the second source loads and check the first dozen authors.
 
 ### Keep the last screen through context recovery
 
@@ -639,7 +639,7 @@ Decision 0084. Renderer loading overlaps connection. Music setup moves to the vi
 
 ### Native parity review verification
 
-No change after `404a063` has been verified on a device. The following results are local only.
+A phone pass exercised part of the build at `309fef6`. The follow-up changes below still need device verification.
 
 Decision 0085. A sliding list keeps the end reported by Instagram and shows the last incomplete grid row. A connection search sends only a changed query. A short audio grid waits for a pointer or scroll event for each page. Returning to a shorter list stops restoration on touch or after three seconds. Reels page commands load with the viewer chunk. Check Back, the final tiles and idle page activity on a device.
 
@@ -649,4 +649,14 @@ At the Home window limit, an explicit end also needs a matching final key in the
 
 Decision 0087. On website return, the active document may update only its own completed post fields or add new ones. Pending and uncertain decisions stay protected at the 500-field limit. Retry after a failed Reel toggle uses the last explicit choice. The detector restarts for a different account key. Verify a manual website change, Back, a rapid double toggle and alert ownership on a device.
 
-Interactive Home uses 428,442 JavaScript bytes across the entry, renderer and shared chunks. The viewer chunk loads separately. Local checks passed with the existing five-context warning. The byte count does not measure launch time.
+### Phone follow-up
+
+Decisions 0088 and 0089. Home scrolls the site to its measured end and checks once more if the tail stays put. Late articles can extend the list after the site replaces every mounted row. Reels advances one viewport at a time. At a quiet bottom it steps back once and returns. Check again can restart the tab and wait for players to mount. In memory, the page readers published 160 unique posts and 84 unique reels from supplied responses and retained the last 150 and 40 respectively. Verify that live scrolling fetches 150 posts and 80 distinct reels. Check app.more, app.home.recovered after a delayed page, and app.reels.page after Check again.
+
+Decision 0090. A comment heart can use a unique author, timestamp and full-text match when the document lacks an identifier. Conflicts block the tap. Confirmation still requires the matching website response. Check app.comment.target, app.comment.evidence and app.write, the spoken button name and the error message and Retry inside the sheet.
+
+Decision 0091. Home remembers the active feed position while covered and reveals its mode row on return. Home and grids keep usable rows through an incomplete reset until replacement or confirmed empty. Verify Search → Home and Back with app.home.return and app.tab. Compare app.resume.frame with a recording after short and longer absences. The applet cannot keep an Android surface visible before the renderer runs.
+
+Decisions 0092 and 0093. Prefer Instagram images for the same author and defer retries until scrolling settles. Check app.media by family and request mode. The network cause remains unknown. Feed cards show posters during scrolling, then mount one player for the most visible eligible card. Verify app.feed.play, viewer handoff, frame times, idle CPU and memory after repeated reel swipes.
+
+Interactive Home uses 431,348 JavaScript bytes across the entry, renderer and shared chunks. The viewer chunk loads separately. Local checks passed with the existing five-context warning. The byte count does not measure launch time.
