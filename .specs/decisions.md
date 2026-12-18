@@ -287,3 +287,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0052: Keep paged results across streamed answers
 
 2026-12-18, native parity phone follow-up. X2 showed more website articles without a matching delivery. Multiple lines of one GraphQL answer can repeat a connection. Preserve edges from each line. Aim the Home scroll at the observed loading indicator after the last article. For X9 distinguish an unchanged bottom without a spinner from an explicit end flag. A person can still request another check.
+
+## decision-0053: Match the active blob player and wait for actionable buttons
+
+2026-12-18, native parity phone follow-up. X4 persisted before decision 0045. The website uses blob video URLs that cannot match clips file URLs. Accept additional evidence only when the tab code, clips author, unique visible player group, Share label and author link agree. Reject conflicts. X3 did not record why the page refused the tap. Give a moving control time to settle and report the reason.

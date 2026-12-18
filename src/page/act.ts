@@ -137,12 +137,45 @@ export function rememberPlayer(code: string, file: string, poster = false) {
   if (files.size > 360) files.delete(files.keys().next().value!);
 }
 
+// Blob URLs cannot be compared with CDN files. Keep a bounded index of
+// clips authors, and refuse author evidence if a second code could match.
+const playerAuthors = new Map<string, string>();
+export function rememberAuthor(code: string, user: string) {
+  if (!validUser(user)) return;
+  playerAuthors.set(code, user.toLowerCase());
+  if (playerAuthors.size > 120) playerAuthors.delete(playerAuthors.keys().next().value!);
+}
+
+function activeGroup(doc: Document, code: string) {
+  const user = playerAuthors.get(code);
+  if (!user || [...playerAuthors.values()].filter(name => name === user).length !== 1) return null;
+  const matches = [...doc.querySelectorAll('div[role="group"]')].filter(group => {
+    if (!group.querySelector('[aria-label="Video player"] video') || group.querySelectorAll("video").length !== 1) return false;
+    const shares = group.querySelectorAll('div[aria-label^="Share post by "]');
+    if (shares.length !== 1 || shares[0].getAttribute("aria-label")?.toLowerCase() !== "share post by " + user) return false;
+    return [...group.querySelectorAll("a[href]")].some(link => {
+      const href = link.getAttribute("href");
+      if (!href) return false;
+      try {
+        const url = new URL(href, ORIGIN);
+        const label = (link.getAttribute("aria-label") ?? link.textContent ?? "").trim().toLowerCase();
+        return url.origin === ORIGIN && label === user + " reels";
+      } catch { return false; }
+    });
+  });
+  if (matches.length !== 1) return null;
+  const rect = matches[0].getBoundingClientRect();
+  const height = doc.documentElement.clientHeight;
+  return height > 0 && rect.top <= height * .1 && rect.bottom >= height * .9 ? matches[0] : null;
+}
+
 // The tab can mount several players at once. A URL or the first visible video alone
 // cannot identify the control. Stop at the smallest single-player action group.
 function reelGroups(doc: Document, code: string, action: ActAction) {
   const groups = new Set<Element>();
   const path = pathOf(doc);
   const tabCode = path.startsWith("/reels/") ? postRef(path)?.code : undefined;
+  const active = tabCode === code ? activeGroup(doc, code) : null;
   for (const video of doc.querySelectorAll<HTMLVideoElement>("video")) {
     const fileCode = playerFiles.get(video.currentSrc || video.src);
     const posterCode = playerPosters.get(video.poster);
@@ -150,6 +183,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
     let scope: Element | null = null;
     const codes = new Set<string>();
     if (fileCode) codes.add(fileCode);
+    if (active?.contains(video) && (video.currentSrc || video.src)?.startsWith("blob:")) codes.add(code);
     if (posterCode && (fileCode || tabCode === posterCode)) codes.add(posterCode);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
@@ -157,7 +191,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
       scope = node;
       if (!group && node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]') &&
           (action !== "save" || node.querySelector('svg[aria-label="Save"], svg[aria-label="Remove"]'))) group = node;
-      if (node.tagName === "ARTICLE") break;
+      if (node.tagName === "ARTICLE" || (group && node.matches('div[role="group"]') && node.querySelector('[aria-label="Video player"]'))) break;
     }
     if (!scope || !group) continue;
     if (!fileCode && tabCode === code) {
@@ -279,9 +313,23 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
     // this click, and `confirmUnfollow` clicks the dialog's button when there is one.
     return done || (unfollow && unfollowButton(now) !== null);
   };
+  // A sticky header can cover a control whose center is technically
+  // inside the viewport. Move it clear before asking for the guarded click.
+  const target = { css: "[" + MARK + '="' + token + '"]', strict: true };
+  const steps: CommandSteps["steps"] = [];
+  if (pathOf(doc) === "/" && found.action !== "follow" && doc.elementFromPoint) {
+    const rect = control.getBoundingClientRect();
+    const y = rect.top + rect.height / 2;
+    const hit = doc.elementFromPoint(rect.left + rect.width / 2, y);
+    if (hit && !control.contains(hit) && rect.height > 0) {
+      steps.push({ op: "scroll", to: { by: { y: Math.round(y - doc.documentElement.clientHeight / 2) } } });
+    }
+  }
+  steps.push({ op: "click", target, timeoutMs: 750 });
   return {
-    guard: element => element === control && control.isConnected && locate(doc, args).control === control,
-    steps: [{ op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } }],
+    guard: (element, completed) => (steps.length === 2 && completed === 0 || element === control) &&
+      control.isConnected && locate(doc, args).control === control,
+    steps,
     until: settled,
     deadlineMs: WRITE_MS,
   };

@@ -293,6 +293,11 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const result = await page.invoke<Report>(command, args, { deadlineMs: action === "comment.like" ? 1600 : 18_000 });
   const value = result.value;
   job.code = value?.status ?? result.code ?? result.outcome;
+  if (measuring() && (result.code === "NOT_ACTIONABLE" || result.code === "DEADLINE")) {
+    const reason = ["covered", "hidden", "disabled", "detached"].find(value => value === result.reason);
+    metric("write.refusal", { command, code: result.code, reason: reason ?? "other",
+      completed: result.completedSteps ?? 0, partial: !!result.partial, ms: elapsed(job.started) });
+  }
   if (!current(job)) return "unknown";
   if (result.noop) return "satisfied";
   if (value?.status) {

@@ -12,7 +12,7 @@
  */
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { ORIGIN, validCode, videoUrl } from "../model.ts";
-import { locate, rememberPlayer } from "./act.ts";
+import { locate, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { joined, settle, type ListState } from "./lists.ts";
 import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
@@ -109,6 +109,7 @@ export function startReels(page: PageRuntime) {
       const reel = reelOf(raw);
       if (!reel) continue;
       reels.push(reel);
+      if (key === "tab") rememberAuthor(reel.code, reel.user);
       const media = mediaOfNode(raw)!;
       const versions = Array.isArray(media.video_versions) ? media.video_versions.slice(0, 6) : [];
       const candidates = obj(media.image_versions2)?.candidates;

@@ -482,3 +482,7 @@ Decision 0051. Only the current Reels slot gets a player. Applet videos share pl
 ### Keep paged results across streamed answers
 
 Decision 0052. Home can append new articles after the last mounted overlap even when Instagram removed the published tail. A repeated response cannot prove completion. Reels inspects the same scroller again after a stalled delivery. The temporary end note offers Check again. Use app.more to distinguish bottom, end, stalled and ready.
+
+### Match the active blob player and wait for actionable buttons
+
+Decision 0053. A mounted match still needs the live account and target guard before a click. Inspect app.reels.target, app.write and app.write.refusal for timing and failed checks. A deadline after a possible effect still opens Needs checking. The shared receipt path covers chat on the released host. Verify cold sends and the first write per reel on a phone.
