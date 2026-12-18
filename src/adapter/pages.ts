@@ -213,27 +213,44 @@ export function photoEditor(doc: Document) {
       /^new photo post$/i.test(clean(node.textContent, 60)));
 }
 
-/** Only the Post picker accepts exactly one JPEG. Never select a Story or avatar input. */
-export function attachPost(doc: Document, args?: Record<string, unknown>) {
+// One selection belongs to one document, account and picked file.
+const selections = new WeakMap<Document, { account: string; file: string; input: Element }>();
+
+export function choosePost(doc: Document, args?: Record<string, unknown>) {
+  selections.delete(doc);
   const account = accountEvidence(doc);
-  const valid = () => path(doc) === "/" && typeof account === "string" && account.toLowerCase() === args?.account &&
-    accountEvidence(doc) === account;
-  const menu = doc.querySelector(CREATE_MENU);
+  const file = args?.file;
+  const menus = doc.querySelectorAll(CREATE_MENU);
+  const menu = menus[0];
   const options = menu?.querySelectorAll('svg[aria-label="Post"]');
   const post = options?.length === 1 ? options[0].closest('button,[role="button"],a,[role="menuitem"]') : null;
   const files = doc.querySelectorAll(POST_FILE);
-  if (!valid() || !menu || !post || !menu.contains(post) || files.length !== 1 || typeof args?.file !== "string") {
-    return { status: "unavailable" };
-  }
-  if (args.dryRun) return { status: "located" };
+  if (path(doc) !== "/" || typeof account !== "string" || account.toLowerCase() !== args?.account ||
+      typeof file !== "string" || menus.length !== 1 || !post || !menu.contains(post) ||
+      post.querySelector('svg[aria-label="Story"]') || files.length !== 1) return { status: "unavailable" };
+  if (args?.dryRun) return { status: "located" };
   return {
-    steps: [
-      { op: "click", target: { css: cssPath(post), strict: true } },
-      { op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [args.file], via: "input" },
-    ],
-    guard: (element, completed) => valid() && (completed === 0
-      ? element === post && menu.isConnected && menu.contains(post)
-      : completed === 1 && element === files[0] && doc.querySelectorAll(POST_FILE).length === 1),
+    steps: [{ op: "click", gesture: "tap", target: { css: cssPath(post), strict: true } }],
+    guard: element => path(doc) === "/" && accountEvidence(doc) === account && element === post &&
+      menu.isConnected && menu.contains(post) && post.contains(options[0]) && doc.querySelectorAll(CREATE_MENU).length === 1,
+    until: now => {
+      if (now !== doc || !files[0].isConnected || doc.querySelectorAll(POST_FILE).length !== 1) return false;
+      selections.set(doc, { account, file, input: files[0] });
+      return true;
+    },
+    deadlineMs: 1500,
+  } satisfies CommandSteps;
+}
+
+export function attachPost(doc: Document, args?: Record<string, unknown>) {
+  const choice = selections.get(doc);
+  selections.delete(doc);
+  if (!choice || choice.file !== args?.file || choice.account.toLowerCase() !== args.account || args.dryRun)
+    return { status: "unavailable" };
+  return {
+    steps: [{ op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [choice.file], via: "input" }],
+    guard: element => path(doc) === "/" && accountEvidence(doc) === choice.account &&
+      element === choice.input && doc.querySelectorAll(POST_FILE).length === 1,
     until: now => photoEditor(now) || !now.querySelector(CREATE_MENU) && [...now.querySelectorAll('[role="dialog"], main')].some(editor =>
       !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
       [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next")),

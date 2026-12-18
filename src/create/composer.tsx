@@ -99,8 +99,18 @@ export function CreateScreen() {
       const opened = await site.command("openCreate", {}, { deadlineMs: 5000 });
       if (turn !== epoch || !mounted.current) return;
       if (opened.outcome !== "done") return say("Open Create on Instagram to continue.");
-      attempted = !dryRun;
-      const result = await site.command<{ status?: string }>("create.attach", { account: owner, file: file.id, dryRun }, { deadlineMs: 8000 });
+      const args = { account: owner, file: file.id, dryRun };
+      const generation = site.state.generation;
+      // The dialog appears before its entrance transition finishes.
+      await new Promise(resolve => setTimeout(resolve, 250));
+      if (!live() || generation !== site.state.generation) return;
+      const selected = await site.command<{ status?: string }>("create.post", args, { deadlineMs: 2000 });
+      if (!live()) return;
+      if (selected.value?.status === "located") return say("Dry run. Found the photo input. Nothing was attached.");
+      if (selected.outcome !== "done" || selected.value?.status || generation !== site.state.generation)
+        return say("Couldn't select Post. Open Create on Instagram to continue.");
+      attempted = true;
+      const result = await site.command<{ status?: string }>("create.attach", args, { deadlineMs: 8000 });
       if (turn !== epoch || !mounted.current) return;
       // Navigation can retire the original command after the picker accepted
       // its file. Only inspect the destination. Never attach a second time.
@@ -108,9 +118,8 @@ export function CreateScreen() {
       const editor = observed || await editorOpen();
       if (turn !== epoch || !mounted.current) return;
       metric("create.attach", { outcome: result.outcome, status: result.value?.status, editor, dryRun });
-      if (result.value?.status === "located") return say("Dry run. Found the photo input. Nothing was attached.");
       if (editor) return showEditor();
-      if (result.action.partial || result.action.outcome === "unknown" || (result.action.completedSteps ?? 0) >= 2) {
+      if (result.action.partial || result.action.outcome === "unknown" || (result.action.completedSteps ?? 0) >= 1) {
         lock(true);
         return say("Check the editor on Instagram before trying again.");
       }
