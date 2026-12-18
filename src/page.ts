@@ -1,7 +1,7 @@
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
-  openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
+  attachPost, openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, locate, reveal } from "./page/act.ts";
 import { quietMotion } from "./page/quiet.ts";
@@ -126,6 +126,7 @@ export default definePageModule({
     storyLike: ({ document }, args) => storyLike(document, args),
     storyReply: ({ document }, args) => storyReply(document, args),
     storyReplyResult: ({ document }) => storyReplyResult(document),
+    "create.attach": ({ document }, args) => attachPost(document, args),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),
     search: ({ document }, args) => search(document, args),

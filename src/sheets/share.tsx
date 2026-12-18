@@ -3,7 +3,7 @@ import { Icon } from "../components/ui";
 import { useData } from "../ui/data";
 import { reviewWebsite } from "../navigation";
 
-async function copy(text: string): Promise<boolean> {
+export async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

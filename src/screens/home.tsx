@@ -4,7 +4,7 @@ import { REPLACE_MS } from "../data/refresh.ts";
 import { measuring, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useCommand, useRouterActions, useScreenActive, useStore, VirtualList } from "hacklet/sdk/react";
+import { useRouterActions, useScreenActive, useStore, VirtualList } from "hacklet/sdk/react";
 import { ORIGIN, reelKey, type PostView, type StoryRing } from "../model";
 import { FEEDS, POSTS_MAX } from "../shared/feeds";
 import { POST_HEIGHT, usePostHeights, useRow, useRows, WindowStart, type Rows } from "../components/window";
@@ -28,17 +28,9 @@ const VARIANTS = [
   { id: "favorites", label: "Favorites" },
 ];
 
-/**
- * Set by "+" on Following or Favorites: open the create menu once Home has loaded. The screen
- * mounts again for the new page, so the request lives here, and only until Home is ready or for
- * `CREATE_WAIT_MS` after the tap, so a later visit to Home never opens the menu without a tap.
- */
-let createAfterHome: { expires: number; epoch: number } | null = null;
-const CREATE_WAIT_MS = 15_000;
-
 /** Home: the stories tray and the feed, with Instagram's Following and Favorites feeds as modes. */
 export function HomeScreen() {
-  const { navigate, viewWebsite } = useRouterActions();
+  const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("home");
   const epoch = useData().epoch.getSnapshot();
   const feed = useFeed<PostView>(FEEDS.home, key(FEEDS.home), context);
@@ -107,28 +99,14 @@ export function HomeScreen() {
     <LoadMore key={scope} context={context} prefetch={!variant && fresh} keys={stable.keys} after={here && fresh ? stable.keys.at(-1) ?? null : null} complete={feed.complete && feed.keys.length > 0} />
   </ScreenState>;
 
-  // instagram.com's mobile pages have no New post page; creating starts from the Post and Story
-  // menu of the website's own Home, so "+" opens that menu and shows the page (decision-0010).
-  const openCreate = useCommand("openCreate", "primary");
-  const homeReady = here && page.status === "ready" && !page.stale && !variant;
-  useEffect(() => {
-    if (!createAfterHome || !homeReady) return;
-    const fresh = createAfterHome.epoch === epoch && Date.now() < createAfterHome.expires && actionable;
-    createAfterHome = null;
-    if (fresh) void openCreate();
-  }, [homeReady, openCreate, epoch, actionable]);
   const create = () => {
-    if (signedOut) return navigate({ url: `${ORIGIN}/accounts/login/`, context: "primary" });
-    if (variant) {
-      createAfterHome = { expires: Date.now() + CREATE_WAIT_MS, epoch };
-      navigate({ url: `${ORIGIN}/`, context: "primary", mode: "replace" });
-    } else void openCreate();
-    viewWebsite("primary");
+    if (signedOut) return navigate({ url: ORIGIN + "/accounts/login/", context: "primary" });
+    navigate({ screen: "create" });
   };
 
   return <PageScroller busy={refresh.busy} context={context} pull={!signedOut}>
     <header className="home-bar" ref={bar}>
-      <button type="button" className="icon-button" aria-label="Create on Instagram" onClick={create}>
+      <button type="button" className="icon-button" aria-label="Create" onClick={create}>
         <Icon name="plus" />
       </button>
       <h1 className="wordmark">Instagram</h1>

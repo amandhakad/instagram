@@ -30,7 +30,7 @@ function deferred(name: keyof typeof import("./viewers"), kind: SkeletonKind = "
 }
 
 const SCREENS = guardMusic({
-  home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
+  create: deferred("CreateScreen"), home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
   search: deferred("SearchScreen", "search"), keyword: deferred("KeywordScreen", "grid"),
   "feed-post": deferred("FeedPostScreen", "posts"), post: deferred("PostScreen", "posts"),
   comments: deferred("CommentsScreen"), profile: deferred("ProfileScreen", "profile"),
@@ -51,7 +51,7 @@ function MusicSheet() {
  * The media and story viewers grow from what the person tapped, over the screen it came from. A
  * post's comments are a sheet over the post (decision-0021).
  */
-const PRESENTATIONS = { media: "viewer", story: "viewer", comments: "sheet" } as const;
+const PRESENTATIONS = { create: "sheet", media: "viewer", story: "viewer", comments: "sheet" } as const;
 
 
 /**

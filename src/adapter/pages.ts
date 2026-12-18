@@ -176,37 +176,32 @@ export function message(doc: Document): CommandResult {
   return { steps: [{ op: "click", target: { css: "main header :is([role=button], button)", text: "Message", exact: true } }], navigates: true };
 }
 
-const CREATE = 'a[href="#"]:has(svg)';
-const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"])';
-/** The desktop layout's Create opens a small menu with a "Post" entry, or the "Create new post" dialog. */
-const DESKTOP_CREATE = ':is([role="dialog"], [role="menu"]):has(svg[aria-label="Post"], svg[aria-label="New post"])';
-const createShown = (doc: Document) =>
-  doc.querySelector(CREATE_MENU) !== null || doc.querySelector(DESKTOP_CREATE) !== null
-  || [...doc.querySelectorAll('[role="dialog"] h1, [role="dialog"] [role="heading"]')].some(heading => clean(heading.textContent, 40) === "Create new post");
-/** The desktop side bar's other `#` links, by their icons' labels. */
-const OTHER_LINKS = ["Notifications", "Settings", "Search", "More", "Threads", "Also from Meta"].map(label => `svg[aria-label="${label}"]`).join(", ");
+const CREATE = ':is(header, nav, [role=navigation]) :is(button, [role=button], a):has(svg[aria-label="Create"])';
+const CREATE_MENU = '[role="dialog"]:has(svg[aria-label="Post"]):has(svg[aria-label="Story"])';
+const POST_FILE = 'form input[type=file][accept="image/jpeg"]:not([multiple])';
 
-/**
- * Opens the Post and Story menu of the "+" in Home's top bar. Instagram links it to `#` and labels
- * its icon "Home", so the locator is the one `#` link with an icon. A wide window (landscape) gets
- * the desktop layout, whose side bar also links Notifications and Settings (and at times Search)
- * to `#`, each with its labelled icon: Create is the one `#` link left, and when more than one is
- * left nothing is clicked. The link is scrolled into view first, and the desktop Create surface (its
- * menu or the "Create new post" dialog) counts as open as well as the mobile menu. Home shows the
- * website either way, so a Create that can't be driven still leaves the person on the real page.
- */
 export function openCreate(doc: Document): CommandResult {
-  if (createShown(doc)) return { satisfied: true };
-  const links = [...doc.querySelectorAll(CREATE)];
-  const left = links.filter(link => !link.querySelector(OTHER_LINKS));
-  const nth = left.length === 1 ? links.indexOf(left[0]!) : -1;
-  if (nth < 0) throw new Error("This page has no single create button");
-  // The desktop side bar can put Create below the fold on a short landscape screen.
+  if (doc.querySelector(CREATE_MENU)) return { satisfied: true };
+  if (path(doc) !== "/" || doc.querySelectorAll(CREATE).length !== 1) throw new Error("No unique Create control");
   return {
-    steps: [{ op: "scroll", target: { css: CREATE, nth }, to: "intoView" }, { op: "click", target: { css: CREATE, nth } }],
-    until: createShown,
-    deadlineMs: 5000,
+    steps: [{ op: "click", target: { css: CREATE, strict: true } }],
+    until: now => !!now.querySelector(CREATE_MENU),
+    deadlineMs: 4000,
   };
+}
+
+/** Only the Post picker accepts exactly one JPEG. Never select a Story or avatar input. */
+export function attachPost(doc: Document, args?: Record<string, unknown>) {
+  const files = doc.querySelectorAll(POST_FILE);
+  const account = accountEvidence(doc);
+  const valid = () => path(doc) === "/" && typeof account === "string" && account.toLowerCase() === args?.account &&
+    accountEvidence(doc) === account && !!doc.querySelector(CREATE_MENU);
+  if (!valid() || files.length !== 1 || typeof args?.file !== "string") return { status: "unavailable" };
+  if (args.dryRun) return { status: "located" };
+  return {
+    steps: [{ op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [args.file], via: "input" }],
+    guard: element => element === files[0] && valid(),
+  } satisfies CommandSteps;
 }
 
 /** Types a search into the website's search box; the results follow the box. */

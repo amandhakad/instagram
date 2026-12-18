@@ -68,7 +68,7 @@ export const signInUrl = (url: string) => (url.startsWith(`${ORIGIN}/`) ? "/acco
  * Settings, and the native Reels' pager and audio page (decision-0021), which the hidden page's
  * moves from reel to reel never remount.
  */
-export const OVERLAY_SCREENS = ["feed-post", "media", "story", "settings", "reels", "audio"];
+export const OVERLAY_SCREENS = ["create", "feed-post", "media", "story", "settings", "reels", "audio"];
 
 /** The tab bar's tabs. */
 export type TabId = "home" | "reels" | "messages" | "search" | "profile";

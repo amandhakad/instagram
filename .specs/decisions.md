@@ -335,3 +335,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0064: Return profile edits to the same profile
 
 2026-12-18, native parity step 17. Keep edit and safety forms on Instagram. Resync on return and use only highlight links and archive destinations that the current page supplies. Shared profile links come from the route name.
+
+## decision-0065: Hand the selected photo to the website editor
+
+2026-12-18, native parity step 18. The inspected Home menu exposed only Post and Story. A single JPEG was the only proven Post input. Stop at attachment because no capture showed crop, filter, caption, Share or success. Leave publishing to the user and never repeat an uncertain attachment.

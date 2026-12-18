@@ -50,7 +50,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 2 Home | Share and More sheets, top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, video poster with play badge, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Instagram recipients, report, video playback | GIF comments |
 | 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020) | "Your story" ring | Camera, editor; a reply or like that fails, and highlights' replies | |
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
-| 5 Creation | "+" opens Instagram's Post and Story menu (decision-0010) | | Picker, editor, post details | Reel timeline editor, Live from the web |
+| 5 Creation | Create sheet, JPEG picker, preview and caption draft | | Editing and final Share | Reel timeline editor, Live from the web |
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
 | 7 Profiles | Profile menus, sharing, linked highlights, own and other profile header, Posts / Reels / Tagged / Saved (own) grids, follow and unfollow, Message, followers and following with row follow, post screen, comments screen with posting | Saved collections | Edit profile, close friends, archive | Reposts tab, grid reorder |
 | 8 Notifications | Activity rows grouped by period, Follow Back | | Notification settings | |
@@ -152,7 +152,7 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 | profile-reels, profile-tagged, profile-saved, profile | profile | | `ready.profile` |
 | `website-<reserved>` (Instagram paths `/:user` would match) | website | | |
 
-Overlay screens (`OVERLAY_SCREENS`): `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
+Overlay screens (`OVERLAY_SCREENS`): `create`, `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
 
 Back and Done leave New message and Edit profile through their website routes without a user pin. A website opened for Share or More from a feed post returns to the feed. View website from a Reels viewer remembers the overlay. Back closes the top layer first. At Messages, Explore, the own profile or the Reels tab it goes Home. On a Home variant it restores For you. On scrolled Home it returns to the top before leaving. The five duplicate reserved paths now use only the earlier website routes.
 
@@ -179,7 +179,7 @@ Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulato
 | Reels | `/reels/` | Redirects to `/reels/<code>/`; players play `blob:` video. Provisional write hooks use a single video group with a matching reel permalink and Like or Unlike icon, or a matching article. Follow needs an author link by the button. Verify on the phone. |
 | Stories | `/stories/<user>/` | "View as <user>?" interstitial, then the player (decision-0006) |
 | Favorites, Following feeds | `/?variant=…` | An empty feed shows an `h3` heading and no `article` |
-| Create | `/` | The top bar's "+" is `a[href="#"]` with an icon labelled "Home"; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
+| Create | `/` | The header Create icon opens the Post and Story menu; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
 | Chat | `/direct/t/<id>/` | The inbox stays in the DOM inside `[role=navigation]` with the account's own name in an `h2`; on Direct without bottom navigation only one valid username in that region can identify the sender. The chat title is the first `h2` outside it |
 
 ## Page module
@@ -532,3 +532,7 @@ The Requests route reads its own list and empty state. Chats use the tapped row 
 ### Return profile edits to the same profile, step 17
 
 The profile menu opens Settings, Saved, Archive, Close friends and Instagram settings. Other profiles offer sharing and website safety actions. The profile.links feed supplies linked highlights and archive destinations. Edit profile requests a fresh snapshot on return. Phone checks remain open. Confirm Back and Done without saving edits. Check a profile with highlights and the archive link.
+
+### Hand the selected photo to the website editor, step 18
+
+The create overlay protects a local photo and caption draft. Next opens the header menu and create.attach requires one matching file input and a verified account. The user can copy the draft and finish on Instagram. The picker releases files on removal or exit. Phone checks remain open. Verify input uniqueness and capture editor stages, the final Share control and confirmation. Native publishing remains blocked.
