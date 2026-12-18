@@ -310,7 +310,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
       Math.max(0, remaining - (performance.now() - started)), clock);
     return ok && current() ? "individual" : false;
   } }).then(outcome => {
-    if (restoreIndex !== undefined && outcome !== "unknown" && ownsTab()) {
+    if (restoreIndex !== undefined && outcome !== "unknown" && outcome !== "superseded" && ownsTab()) {
       const from = restoreIndex;
       void serial(context, async () => {
         const page = hacklet.context(context);

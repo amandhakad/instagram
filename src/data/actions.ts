@@ -35,6 +35,7 @@ export interface WriteInput {
 type Decision = Omit<WriteInput, "action"> & { action: Kind; parent?: string; text?: string };
 type Job = {
   input: Decision; key: string; account: string; epoch: number; started: number; clock: WriteClock;
+  individual?: boolean; next?: Decision;
   locked?: boolean; code: string; dry: boolean; submission?: string; message?: string; requested?: boolean;
 };
 export interface Review {
@@ -154,7 +155,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       job.locked = true;
       const place = await input.prepare(job.clock, end - performance.now());
       if (!place || place === "busy") { job.code = place || "TARGET"; return "failed"; }
-      if (place === "individual") input.reel = undefined;
+      if (place === "individual") job.individual = true;
     }
     if (!await waitReady(job, quickToggle(input) ? Math.min(end, performance.now() + 1000) : end)) { job.code = "NOT_READY"; return "failed"; }
     job.locked = true;
@@ -216,6 +217,23 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     }
     const clock = startWrite(action, context);
     const waiting = jobs.get(key);
+    if (input.reel && (action === "like" || action === "save")) {
+      const same = waiting?.input.reel === input.reel && waiting.input.context === context;
+      metric("reels.queue", { action, depth: jobs.size, same, locked: !!waiting?.locked });
+      if (waiting && same) {
+        if (waiting.locked) {
+          // The in-flight grant is immutable. Keep only the latest explicit intent.
+          waiting.next = waiting.input.on === input.on ? undefined : input;
+        } else {
+          // Preparation captures the desired state as well as the reel, so replace both.
+          Object.assign(waiting.input, input);
+        }
+        clock?.finish("superseded");
+        overlay.set(key, { on: input.on, phase: "pending" });
+        bump();
+        return { outcome: "superseded" };
+      }
+    }
     if (waiting && !waiting.locked && !input.text && waiting.input.context === context && !input.prepare && !waiting.input.prepare) {
       waiting.clock?.finish("superseded");
       waiting.clock = clock;
@@ -256,6 +274,9 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       } else overlay.set(key, { on: input.on, phase: outcome === "unknown" ? "unknown" : "done", requested: job.requested });
       if (overlay.size > 500) for (const [id, item] of overlay) if (item.phase === "done") { overlay.delete(id); break; }
       bump();
+    }
+    if (job.next && (outcome === "ok" || outcome === "satisfied") && job.dry === flag("dryRun")) {
+      return submit(job.next);
     }
     feedback(job, outcome);
     return { outcome, message: job.message };
@@ -316,7 +337,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const command = action === "send" ? "sendMessage" : action === "comment.like" ? "comments.like"
     : action === "story.like" ? "storyLike" : action === "story.reply" ? "storyReply" : action === "comment" ? "comment" : "act";
   const args = {
-    account: job.account, ...(input.parent ? { parent: input.parent } : {}), receipt: submission, write: submission, dryRun: dry, action, on, text, reel,
+    account: job.account, ...(input.parent ? { parent: input.parent } : {}), receipt: submission, write: submission, dryRun: dry, action, on, text, reel: job.individual ? undefined : reel,
     ...(action === "follow" ? { user: target, id } : action === "send" ? { thread: target }
       : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
   };

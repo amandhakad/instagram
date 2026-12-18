@@ -600,3 +600,7 @@ Decision 0074. The page reads comment identifiers from links and attributes and 
 ### Read post controls on website return
 
 Decision 0075. On cover the page returns a bounded set of like and save states for matching articles and reels. Home, detail, menus and viewers read the same overlay. Newer taps and account changes invalidate a late reading. The click guard also compares the current state with the one it located. Check app.page.motion fields after a manual change and confirm the icon on Home and the detail page. A page without a proven control cannot supply that field.
+
+### Coalesce repeated reel controls
+
+Decision 0076. Like and Save have separate entries in the context queue. Another tap on the same queued field replaces its desired state and targeting callback. During dispatch only the final explicit opposite choice waits. Failure or uncertainty cancels that choice. No text, follow or account action uses this rule. Compare app.reels.queue action, depth, same and locked with app.write during quick taps. Verify the final website state. The recorded pending refusals do not identify the control pairs.

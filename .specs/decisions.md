@@ -379,3 +379,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0075: Read live controls on website return
 
 2026-12-18, native parity follow-up. Completed applet overlays can outlive a manual website edit. Use only uniquely proven controls in the same account and document. A live reading updates display, never a pending decision or an uncertain receipt.
+
+## decision-0076: Queue independent reel fields and coalesce repeated taps
+
+2026-12-18, native parity follow-up. A refusal for a pending key requires the same action and target. The report lacks the action pairs. Preserve distinct keys for likes and saves. Let a later tap replace an unsent reel choice. After dispatch only a confirmed outcome can release a different explicit choice.
