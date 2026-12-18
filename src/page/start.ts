@@ -676,6 +676,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (json) graphql({ url: doc.location.href, method: "GET", status: 200, body: "" }, json, true);
   };
 
+  // At interactive the parser has finished, but deferred scripts can still
+  // delay DOMContentLoaded. Leave onDocument available if this pass misses.
+  const initial = page.document;
+  const initialUrl = page.location.href;
+  if (initial.location.pathname === "/" && initial.readyState === "loading") {
+    initial.addEventListener("readystatechange", () => {
+      if (initial.readyState !== "interactive" || page.location.href !== initialUrl) return;
+      try { seed(initial); } catch { /* The document handler below can still recover. */ }
+      if (!tapped.has(idOf(FEEDS.home, keyHere(FEEDS.home)))) seeded = null;
+    }, { once: true });
+  }
+
   let firstDocument = true;
   let teardown: (() => void) | undefined;
   page.onDocument(doc => {

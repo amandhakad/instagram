@@ -134,6 +134,8 @@ export function embeddedAnswer(texts: Iterable<string>, names: readonly string[]
       if (--left < 0 || found === names.length) break;
       const child = (value as Json)[key];
       if (names.includes(key) && isObject(child)) {
+        // An empty preload placeholder must not hide a later populated timeline.
+        if (key === "xdt_api__v1__feed__timeline__connection" && !nodesOf(child).length) continue;
         if (!(key in data)) { data[key] = child; found++; }
       } else if (child && typeof child === "object") walk(child, depth + 1);
     }

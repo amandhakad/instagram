@@ -133,12 +133,20 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
   const settings = createSettings(hacklet);
   const drafts = createDrafts(hacklet);
   const detachDrafts = settings.subscribe(() => drafts.select(settings.getSnapshot().key));
+  let firstHome = true;
   const learning = new Map<string, () => void>();
 
   // Posts, tiles and profiles the stores deliver fill the table of known ones.
   const learn = (id: string, name: string, store: FeedStore<any, any>) => {
     const snapshot = () => store.getSnapshot();
-    const read = name === FEEDS.home ? () => known.learnPosts(snapshot().items as PostView[])
+    const read = name === FEEDS.home ? () => {
+      const items = snapshot().items;
+      known.learnPosts(items as PostView[]);
+      if (firstHome && items.length && measuring()) {
+        firstHome = false;
+        metric("home.delivery", { ms: elapsed(), embedded: !!items[0].embedded });
+      }
+    }
       : name === FEEDS.post ? () => { const post = snapshot().value as PostView | null; if (post) known.learnPosts([post]); }
       : name === FEEDS.grid ? () => known.learnTiles(snapshot().items as GridItem[])
       : name === FEEDS.profile ? () => {

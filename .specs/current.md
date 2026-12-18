@@ -502,3 +502,7 @@ Decision 0056. Home returns through the recorded primary history. Back still res
 ### Keep Explore tile sources ready for a fling
 
 Decision 0057. Explore uses a 4000 px lead for loading more. Profile grids and search results keep their delivery windows. Compare app.more with app.media and scroll.frames after long flings and Back. The earlier trigger can hide website latency without changing its duration.
+
+### Read the first Home answer as soon as parsing ends
+
+Decision 0058. When the restored route is Home, reuse one feed watch across startup and rendering. Compare app.home.delivery with app.first.data, app.boot and page.timing. The website still determines whether and when it supplies any posts.

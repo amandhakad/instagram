@@ -307,3 +307,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0057: Keep Explore tile sources ready for a fling
 
 2026-12-18, native parity phone follow-up. X8 showed blank tiles after scrolling. A windowed feed needs a second delivery after a jump. Keep up to 150 Explore records in memory. The virtual list still limits mounted images and native lazy loading limits decoding. Start the next slow page earlier after scrolling.
+
+## decision-0058: Read the first Home answer as soon as parsing ends
+
+2026-12-18, native parity phone follow-up. Six of ten launches used an embedded Home answer. Four waited for the network. A parsed document can be ready before deferred scripts finish. Try the same structured data at interactive, ignore empty timeline placeholders and retain the normal document and network paths. No private feed goes to disk.

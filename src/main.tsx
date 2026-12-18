@@ -1,4 +1,5 @@
 import { script, viewers, loadViewers } from "./startup";
+import { FEEDS, homeKey } from "./shared/feeds";
 import { installMetrics, elapsed } from "./data/metrics.ts";
 import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
@@ -39,6 +40,11 @@ async function start() {
     router.navigate({ context: "primary", url: ORIGIN + "/", mode: "replace", sameDocument: false, skipGuard: true });
     return true;
   });
+  const primary = router.status("primary");
+  if (router.state.active === "primary" && router.screen()?.id === "home" && primary.url && primary.signedIn !== false) {
+    const key = homeKey(new URL(primary.url).searchParams.get("variant"));
+    data.feed(FEEDS.home, key, "primary");
+  }
   installMusic(hacklet, router);
   bindReels(hacklet, router, data);
   const stopNavigation = installNavigation(hacklet, router, data);
