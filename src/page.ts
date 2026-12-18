@@ -3,7 +3,7 @@ import { accountDialog } from "./account/page.ts";
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
-  attachPost, openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
+  attachPost, photoEditor, openCreate, openStory, openThread, postReady, profileReady, query, search, searchReady, sendMessage, threadReady, title,
 } from "./adapter/pages.ts";
 import { act, actResult, comment, locate, postStates, reveal } from "./page/act.ts";
 import { quietMotion } from "./page/quiet.ts";
@@ -153,6 +153,7 @@ export default definePageModule({
     "accounts.read": ({ document }, args) => accountDialog(document, "read", args),
     "accounts.add": ({ document }, args) => accountDialog(document, "add", args),
     "accounts.switch": ({ document }, args) => accountDialog(document, "switch", args),
+    "create.editor": ({ document }) => photoEditor(document),
     "create.attach": ({ document }, args) => attachPost(document, args),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),

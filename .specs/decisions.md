@@ -499,3 +499,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0105: Read the reviewed control before leaving the website
 
 2026-12-18, native parity phone follow-up. A resync can replay the old feed. For Like and Save, read the exact control in the reviewed document with current account evidence. Keep uncertain submissions locked until acknowledged. A Reels tab tap must use its own player or report a refusal. Only explicit Unfollow may need the profile. Extend decisions 0090, 0094, 0095 and 0099. Keep feedback inside the active viewer or dialog.
+
+## decision-0106: Use the Post picker on both editor paths
+
+2026-12-18, native parity phone follow-up. Finish in Instagram previously opened an empty menu. Route it through the same guarded attachment as Next. Recognize the website photo editor after navigation and keep the handle locked on a lost reply. Done restores the draft. Decision 0098 still reserves publishing for Instagram.

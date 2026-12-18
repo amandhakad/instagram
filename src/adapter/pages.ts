@@ -214,6 +214,13 @@ export function openCreate(doc: Document): CommandResult {
   };
 }
 
+/** The mobile editor can replace the menu with a routed photo preview. */
+export function photoEditor(doc: Document) {
+  return doc.location.origin === ORIGIN && /^\/create\/style\/?$/.test(path(doc)) &&
+    [...doc.querySelectorAll('h1,h2,header,[role="heading"],span')].some(node =>
+      /^new photo post$/i.test(clean(node.textContent, 60)));
+}
+
 /** Only the Post picker accepts exactly one JPEG. Never select a Story or avatar input. */
 export function attachPost(doc: Document, args?: Record<string, unknown>) {
   const account = accountEvidence(doc);
@@ -235,7 +242,7 @@ export function attachPost(doc: Document, args?: Record<string, unknown>) {
     guard: (element, completed) => valid() && (completed === 0
       ? element === post && menu.isConnected && menu.contains(post)
       : completed === 1 && element === files[0] && doc.querySelectorAll(POST_FILE).length === 1),
-    until: now => !now.querySelector(CREATE_MENU) && [...now.querySelectorAll('[role="dialog"], main')].some(editor =>
+    until: now => photoEditor(now) || !now.querySelector(CREATE_MENU) && [...now.querySelectorAll('[role="dialog"], main')].some(editor =>
       !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
       [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next")),
     deadlineMs: 6500,
