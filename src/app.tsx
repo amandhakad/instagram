@@ -1,3 +1,4 @@
+import { metric } from "./data/metrics";
 import { checkpoint } from "./data/checkpoint";
 import { chooseTab, requestedTab, scrollFrontToTop } from "./tabs";
 import { useEffect, useRef, type ComponentType } from "react";
@@ -120,7 +121,10 @@ function Tabs() {
   const url = status("primary").url;
   const path = url ? new URL(url).pathname : "/";
   const hacklet = useHacklet();
-  const saved = (hacklet.saved?.app as { primary?: string } | undefined)?.primary;
+  const loaded = useStore(viewers);
+  const initial = hacklet.saved?.app as { primary?: string; top?: number; screen?: string } | undefined;
+  const saved = initial?.primary;
+  const position = useRef(data.epoch.getSnapshot() === 0 ? initial : undefined);
   const lastPrimary = useRef<TabId>(saved === "profile" || saved === "reels" ? saved : "home");
   const primary = primaryTabOf(path, account?.user ?? null);
   // Remember the highlight for details without a tab of their own.
@@ -132,8 +136,42 @@ function Tabs() {
   useEffect(() => {
     if (signedOut) return;
     if (reelsTab) lastPrimary.current = "reels";
-    hacklet.save({ app: { primary: lastPrimary.current } });
-  }, [current, reelsTab, signedOut, hacklet]);
+    const root = document.querySelector<HTMLElement>(".stage:not([inert]) .pull-body")?.parentElement;
+    const screen = status(active).routeId;
+    const restoring = position.current;
+    if (!root || top || !screen || !["home", "profile", "explore"].includes(screen)) {
+      if (screen && !["home", "profile", "explore"].includes(screen)) position.current = undefined;
+      hacklet.save({ app: { primary: lastPrimary.current } });
+      return;
+    }
+    const save = () => {
+      if (document.hidden || !root.isConnected || root.closest("[inert]") || position.current?.top) return;
+      hacklet.save({ app: { primary: lastPrimary.current, screen, top: Math.round(root.scrollTop) } });
+    };
+    const target = restoring?.screen === screen ? restoring.top ?? 0 : 0;
+    const stop = () => { position.current = undefined; observer.disconnect(); };
+    const restore = () => {
+      if (!position.current || root.scrollHeight <= root.clientHeight || !root.querySelector(".feed, .tiles")) return;
+      root.scrollTop = target;
+      if (Math.abs(root.scrollTop - target) < 2) {
+        stop();
+        metric("scroll.restore", { screen, matched: true });
+      }
+    };
+    const observer = new ResizeObserver(restore);
+    if (target > 0 && root.firstElementChild) {
+      observer.observe(root.firstElementChild);
+      restore();
+    } else { stop(); save(); }
+    root.addEventListener("pointerdown", stop, { passive: true });
+    root.addEventListener("scrollend", save);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("pointerdown", stop);
+      root.removeEventListener("scrollend", save);
+    };
+  }, [current, reelsTab, signedOut, hacklet, active, loaded, top, state.contexts[active].index,
+    state.contexts[active].page.status, state.contexts[active].generation]);
 
   const choose = (tab: TabId) => {
     if (signedOut) {

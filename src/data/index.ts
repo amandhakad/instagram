@@ -60,10 +60,24 @@ export interface HeldStore<R = unknown, V = unknown> extends FeedStore<R, V> {
 /** `store` counting its outside subscribers; the data layer's own subscription goes to `store`. */
 export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
   let holders = 0;
+  let last: FeedSnapshot<R, V> | undefined;
+  let stale: FeedSnapshot<R, V> | undefined;
+  const read = () => {
+    const next = store.getSnapshot();
+    if (last && (next.status === "loading" || next.status === "stale") &&
+        !next.items.length && next.value === null && !next.window?.keys.length) {
+      return stale ??= { ...last, status: "stale" };
+    }
+    if (next !== last) {
+      last = next.items.length || next.value !== null || next.window?.keys.length ? next : undefined;
+      stale = undefined;
+    }
+    return next;
+  };
   return {
     get watch() { return store.watch; },
     get holders() { return holders; },
-    getSnapshot: () => store.getSnapshot(),
+    getSnapshot: read,
     subscribe(listener) {
       holders += 1;
       const off = store.subscribe(listener);
@@ -75,7 +89,7 @@ export function held<R, V>(store: FeedStore<R, V>): HeldStore<R, V> {
         off();
       };
     },
-    close: () => store.close(),
+    close() { last = stale = undefined; store.close(); },
   };
 }
 

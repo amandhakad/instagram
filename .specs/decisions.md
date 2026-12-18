@@ -395,3 +395,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0079: Retry a different profile picture
 
 2026-12-18, native parity follow-up. The failing URLs had future expiry hints and changing policy rarely helped. The known-profile fallback was frequently the same URL supplied by the post. Use a distinct owner picture or another variant delivered by Instagram. Keep all URLs in memory and log only structural failure clues.
+
+## decision-0080: Keep screen data in memory and save only a position
+
+2026-12-18, native parity follow-up. The host can discard a context before it closes the applet. Keep usable snapshots within their account-bound stores through loading. The router already saves the route. Pair its restored entry with a scroll offset and cancel restoration on touch. Never save feed records or item identifiers.

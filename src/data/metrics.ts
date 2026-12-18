@@ -100,9 +100,16 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
       report(v);
     }));
   };
+  const resume = hacklet.onResume(() => {
+    if (visit) {
+      visit.start = Date.now();
+      metric("resume.screen", { screen: visit.screen, kept: visit.data !== undefined });
+    }
+  });
   const off = routes.subscribe(observe);
   observe();
   return () => {
+    resume();
     off();
     first.clear();
     visit = router = client = undefined;

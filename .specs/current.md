@@ -616,3 +616,7 @@ Decision 0078. The 150-item windows slide on new results. The page remembers a b
 ### Use distinct avatar sources
 
 Decision 0079. Post cards can use a second image from the same author in an Instagram response, a matching mounted profile picture or a known profile. The image component skips redundant retries of the same avatar. It keeps the signed URL intact and uses the original referrer policy. Inspect app.media by family, distinct, connected and decoded and compare app.avatar.cancel during recycling. The browser error event gives no HTTP status. Verify that the second source loads and check the first dozen authors.
+
+### Keep the last screen through context recovery
+
+Decision 0080. Each held feed can show its last usable snapshot as stale during a transient reset. Closing the store clears the snapshot. The applet saves a screen kind and pixel offset with the selected tab. After router restoration it follows layout changes until the offset fits or the person interacts. Check app.resume.screen and app.scroll.restore on Home and profile after short and long absences. A full process closure still needs live data. A shorter or reordered feed can only approximate the previous location.
