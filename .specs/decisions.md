@@ -579,3 +579,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0125: Limit work before the first post and after delivery
 
 2026-12-18, implementation choice after phone run 9. Refine decisions 0084 and 0120. Catch timeline script text that arrives after its element. On covered pages use simple motion rules for feeds and players. Keep the playlist, account, checkpoint and incoming message watches. The SDK decides when the website can rest.
+
+## decision-0126: Open the selected reel before a write when the tab misses
+
+2026-12-18, implementation choice after phone run 9. Supersede the tab refusal in decisions 0105 and 0114. A scroll alone does not prove the reel. Use a visible matched control or open the tapped permalink once, as in the earlier successful phone run. Unfollow still uses the profile. Show pending status through navigation. Restore the tab after a resolved action and leave uncertain actions for review.

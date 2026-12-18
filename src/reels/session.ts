@@ -196,36 +196,33 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     if (!current()) return false;
     const started = performance.now();
     const page = hacklet.context(context);
-    const aligned = alignment?.context === context && alignment.code === code && alignment.generation === page.state.generation &&
-      performance.now() - alignment.at < 3000 && isReelsTabPath(pathOf(page.state.url)) && (action === "like" || action === "save");
-    const locate = (move: boolean) => page.invoke<AlignmentReport>("reels.go", {
-      reel: code, code, action, on, move, user: action === "follow" ? target : undefined,
+    const path = pathOf(page.state.url);
+    const profile = action === "follow" && !on;
+    if (!profile && individualReel(path, code)) return "individual";
+    // A swipe may have scrolled without ever changing the active player.
+    // Only use the tab directly when both the route and the control match.
+    const routeMatch = postRef(path)?.code === code;
+    const aligned = routeMatch && alignment?.context === context && alignment.code === code &&
+      alignment.generation === page.state.generation && performance.now() - alignment.at < 3000 &&
+      isReelsTabPath(path) && (action === "like" || action === "save");
+    const result = aligned || profile ? null : await page.invoke<AlignmentReport>("reels.go", {
+      reel: code, code, action, on, move: false, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
-    const individual = !tab && action !== "follow" && individualReel(pathOf(page.state.url), code);
-    if (individual) return "individual";
-    let result = aligned || (action === "follow" && !on) ? null : await locate(true);
-    // A swipe can return from scrolling before the next player has mounted.
-    if (tab && result && (result.value?.status === "not-found" || !result.value && result.outcome === "observed") && isReelsTabPath(pathOf(page.state.url))) {
-      await new Promise(resolve => setTimeout(resolve, 160));
-      if (!ownsTab()) return false;
-      result = await locate(false);
-    }
-    if (!current()) return false;
+    if (!ownsTab()) return false;
     const status = aligned ? "recent" : result?.value?.status;
-    const here = aligned || result?.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, routeMatch: result?.value?.routeMatch, controls: result?.value?.controls, players: result?.value?.players, proven: result?.value?.proven, ms: Math.round(performance.now() - started) });
+    const here = aligned || routeMatch && (status === "aligned" || status === "satisfied");
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, routeMatch, controls: result?.value?.controls, players: result?.value?.players, proven: result?.value?.proven, ms: Math.round(performance.now() - started) });
     if (here) return "here";
     if (status === "busy") return "busy";
-    if (status === "ambiguous" || status === "bad-args") return false;
-    if (tab && !(action === "follow" && !on)) return false;
+    if (!profile && !aligned && (!status || status === "bad-args")) return false;
     if (tab && isReelsTabPath(pathOf(page.state.url))) restoreIndex = page.state.index;
     // The Following menu belongs to the profile. An individual permalink
     // can instead present an unrelated author's suggested follow button.
-    const profile = action === "follow" && !on;
     const destination = profile ? "/" + target.toLowerCase() + "/" : "/reel/" + code + "/";
     const ok = await go(context, ORIGIN + destination, path => profile ? path.toLowerCase() === destination : individualReel(path, code),
       Math.max(0, remaining - (performance.now() - started)), clock);
-    return ok && current() ? "individual" : false;
+    if (measuring()) hacklet.debug("reels.destination", { profile, ready: ok, ms: Math.round(performance.now() - started) });
+    return ok && ownsTab() ? "individual" : false;
   } }).then(outcome => {
     if (restoreIndex !== undefined && outcome !== "unknown" && outcome !== "superseded" && ownsTab()) {
       const from = restoreIndex;

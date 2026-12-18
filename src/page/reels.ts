@@ -308,13 +308,19 @@ const GO = /^\/(reel\/[A-Za-z0-9_-]{5,60}\/|p\/[A-Za-z0-9_-]{5,60}\/comments\/|r
 export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown; move?: boolean; measure?: boolean }) {
   if (args?.reel !== undefined) {
     const { report, control: wanted } = locate(doc, args);
+    if (args.move === false) {
+      const box = wanted?.getBoundingClientRect();
+      const visible = box && box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;
+      return { status: wanted ? visible ? "aligned" : "offscreen" : report.status,
+        controls: report.controls, proven: report.proven, players: doc.querySelectorAll("video").length };
+    }
     // Even a liked reel needs to move into view. This lookup never dispatches a click.
     const control = report.status === "satisfied" ? locate(doc, { ...args, on: !report.on }).control : wanted;
     const tab = isReelsTabPath(doc.location.pathname);
     if (!control && report.status === "not-found" && tab && validCode(args.reel)) {
       const swipe = args.advance === 1 || args.advance === -1 ? args.advance : 0;
       const advance = playerDistance(doc, args.reel, swipe);
-      if (advance && args.move !== false) return scrollPlayer(doc, advance);
+      if (advance) return scrollPlayer(doc, advance);
     }
     if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length,
       routeMatch: doc.location.pathname.split("/")[2] === args.reel, controls: report.controls };

@@ -104,7 +104,7 @@ export function useReelWrite(action: WriteAction, target: string, id: string | n
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const set = useCallback((on: boolean) => writeReel({ action, target, id, on, code, context }), [action, target, id, code, context]);
-  return { shown: entry?.on ?? value, uncertain: entry?.phase === "unknown", requested: entry?.requested, set };
+  return { shown: entry?.on ?? value, pending: entry?.phase === "pending", uncertain: entry?.phase === "unknown", requested: entry?.requested, set };
 }
 
 /** "1,234" as Instagram shortens it: 1,234 · 12.3K · 1.2M. */

@@ -571,8 +571,10 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
   useEffect(() => { if (!current) setOpen(false); }, [current]);
 
   return <div className="rl-chrome">
+    {(like.pending || save.pending || follow.pending) &&
+      <span role="status" className="rl-toast">Updating on Instagram…</span>}
     <div className="rl-rail">
-      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike reel" : "Like reel"} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown}
+      <button type="button" className={like.shown ? "rl-action liked" : "rl-action"} aria-label={like.shown ? "Unlike reel" : "Like reel"} aria-busy={like.pending} data-unconfirmed={like.uncertain || undefined} aria-pressed={like.shown}
         onClick={() => { like.set(!like.shown); setBounce(value => value + 1); }}>
         <span className="sr-only">{like.shown ? "Unlike reel" : "Like reel"}</span>
         <span key={bounce} className={bounce ? "rl-bounce" : undefined}><Icon name="heart" filled={like.shown} /></span>
@@ -584,7 +586,7 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
       <button type="button" className="rl-action" aria-label="Share" onClick={onShare}>
         <Icon name="send" />{reel.shares && <span className="rl-count">{reel.shares}</span>}
       </button>
-      <button type="button" className="rl-action" aria-label={save.shown ? "Remove reel from saved" : "Save reel"} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
+      <button type="button" className="rl-action" aria-label={save.shown ? "Remove reel from saved" : "Save reel"} aria-busy={save.pending} data-unconfirmed={save.uncertain || undefined} aria-pressed={save.shown} onClick={() => save.set(!save.shown)}>
         <span className="sr-only">{save.shown ? "Remove reel from saved" : "Save reel"}</span>
         <Icon name="save" filled={save.shown} />
       </button>
@@ -602,7 +604,7 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
           <span className="rl-name">{reel.user}</span>
           {reel.verified && <Verified />}
         </button>
-        {showFollow && <button type="button" className="rl-follow" data-unconfirmed={follow.uncertain || undefined} aria-pressed={follow.shown}
+        {showFollow && <button type="button" className="rl-follow" disabled={follow.pending} aria-busy={follow.pending} data-unconfirmed={follow.uncertain || undefined} aria-pressed={follow.shown}
           aria-label={follow.shown ? `Following ${reel.user}` : `Follow ${reel.user}`}
           onClick={() => (follow.shown ? onUnfollow(reel.user, () => follow.set(false)) : follow.set(true))}>
           {follow.shown ? follow.requested ? "Requested" : "Following" : "Follow"}

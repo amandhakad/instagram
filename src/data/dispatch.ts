@@ -14,7 +14,7 @@ export async function execute(
 ): Promise<Outcome> {
   if (checkpoint.getSnapshot()) return "failed";
   const { input } = job;
-  const end = quickToggle(input) ? job.started + 3500 : performance.now() + (input.reel && input.on ? 3500 : 15_000);
+  const end = quickToggle(input) ? job.started + 3500 : performance.now() + 15_000;
   if (performance.now() >= end) { job.code = "QUEUE_TIMEOUT"; return "failed"; }
   if (!current(job)) return "failed";
   if (input.prepare) {
