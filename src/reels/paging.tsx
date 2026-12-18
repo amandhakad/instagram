@@ -9,6 +9,7 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
   const [stalled, setStalled] = useState<string>();
   const [bottom, setBottom] = useState<string>();
   const retry = useRef<string | undefined>(undefined);
+  const restarts = useRef(0);
   const enabled = near && !!tail && !complete;
   const current = useRef({ rows, complete });
   current.current = { rows, complete };
@@ -43,11 +44,15 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
       const retry = () => {
         if (!currentTurn()) return;
         clearTimeout(timer);
-        if (restart || params.source !== "tab") return timeout();
+        if (restart || params.source !== "tab" || restarts.current >= 2) return timeout();
         // The site often stops at the last mounted player without an end
         // marker. Retire the old scroller before replacing the source once.
         attempt++;
-        timer = setTimeout(() => request(true), 900);
+        timer = setTimeout(() => {
+          if (!live) return;
+          restarts.current++;
+          request(true);
+        }, 900);
       };
       timer = setTimeout(retry, restart ? 12_000 : params.source === "tab" ? 6500 : 4000);
       void moreReels(params, currentTurn, restart).catch(() => false).then(ok => {

@@ -8,7 +8,7 @@ import { InlineError } from "./ui";
 export function LoadMore({ context, keys, list, grid = false, after, complete = false }: {
   context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
-  const scroll = useBoundedCommand<{ grid: boolean; list?: string }, { layout?: boolean }>("loadMore", context);
+  const scroll = useBoundedCommand<{ grid: boolean; list?: string; recross?: boolean }, { layout?: boolean }>("loadMore", context);
   const [loading, setLoading] = useState(false);
   const front = useScreenActive();
   const { actions } = useData();
@@ -42,7 +42,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     let timer: ReturnType<typeof setTimeout>;
     let failure = "stalled";
     const home = !grid && !list;
-    const deadline = setTimeout(() => finish(false, true), home ? 20_000 : 10_000);
+    const deadline = setTimeout(() => finish(false, true), home ? 16_000 : 10_000);
     function finish(retire: boolean, expired = false) {
       if (running.current !== job) return;
       const now = current.current;
@@ -64,12 +64,12 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       void actions.move(context, async () => {
         job.check();
         if (running.current !== job) return;
-        const result = await scroll({ grid, list }, { deadlineMs: 1200 });
+        if (actions.running.getSnapshot().has(context)) return;
+        const result = await scroll({ grid, list, recross: home && attempt > 0 }, { deadlineMs: 1200 });
         if (running.current !== job) return;
-        if (home && attempt < 3) {
-          // A quiet last viewport may need another scroll after the spacer grows.
-          timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
-        } else if (result.value?.layout === false && attempt < 2) {
+        if (home && attempt < 2) {
+          timer = setTimeout(() => measure(attempt + 1), 2500 * 2 ** attempt);
+        } else if (!home && result.value?.layout === false && attempt < 2) {
           timer = setTimeout(() => measure(attempt + 1), 400 * 2 ** attempt);
         } else if (result.outcome === "failed" || result.value?.layout === false) {
           failure = "failed";
@@ -105,7 +105,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       asked = true;
       ask();
     };
-    const lead = grid && context === "explore" ? 4000 : 3 * scroller.clientHeight;
+    const lead = grid && context === "explore" ? 4000 : (grid || list ? 3 : 7) * scroller.clientHeight;
     const observer = new IntersectionObserver(entries => {
       near = entries.some(entry => entry.isIntersecting);
       go();

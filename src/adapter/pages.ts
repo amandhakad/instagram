@@ -161,15 +161,24 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
     const page = doc.scrollingElement;
     return page ? { steps: [{ op: "scroll", to: { y: page.scrollHeight } }] } : { layout: false };
   }
-  if (!args?.grid && path(doc) === "/") {
+  if (!args?.grid) {
+    if (path(doc) !== "/" || doc.querySelector('[role="dialog"],[role="alert"]')) return { layout: false };
     const view = doc.defaultView;
     const page = doc.scrollingElement;
     if (!page || !view?.innerHeight || !doc.querySelector("main article")) return { layout: false };
     // The first progress bar can belong to an earlier batch. Measure once per
     // command, even when the last mounted article is above the viewport.
     const y = Math.max(0, page.scrollHeight - view.innerHeight);
-    homeSteps.set(doc, { href: doc.location.href, y });
-    return { steps: [{ op: "scroll", to: { y } }] };
+    const href = doc.location.href;
+    homeSteps.set(doc, { href, y });
+    const steps: CommandSteps["steps"] = [];
+    // A stationary bottom does not generate another intersection. Cross
+    // the threshold again only after the foreground wait found no new key.
+    if (args?.recross && y > 0 && view.scrollY >= y - 2) {
+      steps.push({ op: "scroll", to: { y: Math.max(0, y - view.innerHeight) } });
+    }
+    steps.push({ op: "scroll", to: { y } });
+    return { steps, guard: () => doc.location.href === href && !doc.querySelector('[role="dialog"],[role="alert"]') };
   }
   const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
   if (y === null) return { layout: false };
