@@ -213,9 +213,13 @@ export function openCreate(doc: Document): CommandResult {
 
 /** The mobile editor can replace the menu with a routed photo preview. */
 export function photoEditor(doc: Document) {
-  return doc.location.origin === ORIGIN && /^\/create\/style\/?$/.test(path(doc)) &&
-    [...doc.querySelectorAll('h1,h2,header,[role="heading"],span')].some(node =>
-      /^new photo post$/i.test(clean(node.textContent, 60)));
+  if (doc.location.origin !== ORIGIN) return false;
+  if (/^\/create\/style\/?$/.test(path(doc)) &&
+      [...doc.querySelectorAll('h1,h2,header,[role="heading"],span')].some(node =>
+        /^new photo post$/i.test(clean(node.textContent, 60)))) return true;
+  return !doc.querySelector(CREATE_MENU) && [...doc.querySelectorAll('[role="dialog"], main')].some(editor =>
+    !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
+    [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next"));
 }
 
 // One selection belongs to one document, account and picked file.
@@ -256,10 +260,8 @@ export function attachPost(doc: Document, args?: Record<string, unknown>) {
     steps: [{ op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [choice.file], via: "input" }],
     guard: element => path(doc) === "/" && accountEvidence(doc) === choice.account &&
       element === choice.input && doc.querySelectorAll(POST_FILE).length === 1,
-    until: now => photoEditor(now) || !now.querySelector(CREATE_MENU) && [...now.querySelectorAll('[role="dialog"], main')].some(editor =>
-      !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
-      [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next")),
-    deadlineMs: 6500,
+    // The editor may still be mounting when the file events finish.
+    // The caller checks create.editor independently of event dispatch.
   } satisfies CommandSteps;
 }
 

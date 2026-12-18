@@ -63,7 +63,7 @@ export function CreateScreen() {
   };
   const website = () => {
     if (busy || attaching.current) return;
-    if (file && !attached) void next(true);
+    if (file && !attached) void next();
     else reveal(attached);
   };
   const choose = () => {
@@ -76,7 +76,7 @@ export function CreateScreen() {
     }).catch(() => say("Couldn't open the picker. Try again or continue on Instagram."))
       .finally(() => wait(false));
   };
-  const next = async (finish = false) => {
+  const next = async () => {
     if (!file || !owner || busy || attached || writing || attaching.current || turn !== epoch) return;
     attaching.current = true;
     wait(true);
@@ -90,8 +90,7 @@ export function CreateScreen() {
     };
     const showEditor = () => {
       lock(true);
-      if (finish) return reveal(true);
-      say("Check your photo in the Instagram editor. Paste your caption there before sharing.");
+      reveal(true);
     };
     say("Opening the Instagram editor…");
     try {
@@ -106,33 +105,29 @@ export function CreateScreen() {
       if (!live() || generation !== site.state.generation) return;
       const selected = await site.command<{ status?: string }>("create.post", args, { deadlineMs: 2000 });
       if (!live()) return;
+      metric("create.selection", { outcome: selected.outcome, status: selected.value?.status });
       if (selected.value?.status === "located") return say("Dry run. Found the photo input. Nothing was attached.");
       if (selected.outcome !== "done" || selected.value?.status || generation !== site.state.generation)
         return say("Couldn't select Post. Open Create on Instagram to continue.");
       attempted = true;
       const result = await site.command<{ status?: string }>("create.attach", args, { deadlineMs: 8000 });
       if (turn !== epoch || !mounted.current) return;
-      // Navigation can retire the original command after the picker accepted
-      // its file. Only inspect the destination. Never attach a second time.
-      const observed = result.outcome === "done" && !result.value?.status && result.action.outcome === "observed";
-      const editor = observed || await editorOpen();
-      if (turn !== epoch || !mounted.current) return;
-      metric("create.attach", { outcome: result.outcome, status: result.value?.status, editor, dryRun });
-      if (editor) return showEditor();
-      if (result.action.partial || result.action.outcome === "unknown" || (result.action.completedSteps ?? 0) >= 1) {
-        lock(true);
-        return say("Check the editor on Instagram before trying again.");
-      }
-      if (result.value?.status === "unavailable" || result.outcome === "failed") return say("Couldn't identify the photo input. Use Post on Instagram.");
-      lock(true);
-      say("Check the editor on Instagram before trying again.");
+      // Delivery only proves the file events ran. The user asked to open
+      // Instagram, so reveal this document even if the editor is still mounting.
+      const delivered = result.outcome === "done" && !result.value?.status && result.action.outcome === "observed";
+      const possible = delivered || result.outcome === "retry" || result.action.partial || result.action.outcome === "unknown" ||
+        (result.action.completedSteps ?? 0) > 0;
+      const editor = possible && await editorOpen();
+      if (!live()) return;
+      metric("create.attach", { outcome: result.outcome, status: result.value?.status, delivered, editor, dryRun });
+      if (possible) return showEditor();
+      say("Couldn't identify the photo input. Use Post on Instagram.");
     } catch {
       const editor = await editorOpen();
       if (!live()) return;
       if (attempted) metric("create.attach", { outcome: "lost", editor, dryRun: false });
-      if (editor) return showEditor();
-      lock(attempted);
-      say(attempted ? "Check the editor on Instagram before trying again." : "Couldn’t open Create. Try again.");
+      if (attempted) return showEditor();
+      say("Couldn't open Create. Try again.");
     } finally { attaching.current = false; wait(false); }
   };
   return <BottomSheet open label="Create" onClose={() => back()} low={file ? 0.88 : 0.44} high={0.94} expand={!!file}
@@ -144,7 +139,7 @@ export function CreateScreen() {
         <label id={captionId + "-label"} htmlFor={captionId}>Caption</label>
         <textarea id={captionId} name="post-caption" aria-labelledby={captionId + "-label"} disabled={busy} rows={3} placeholder="Write a caption…" aria-label="Caption" maxLength={2200} value={caption} onChange={event => edit(event.target.value)} />
         {caption && <button type="button" className="secondary" onClick={() => void copy(caption).then(ok => say(ok ? "Caption copied" : "Select the caption to copy it."))}>Copy caption</button>}
-        {!attached && <button className="primary" type="button" disabled={busy || writing || !owner} onClick={() => void next()}>Next</button>}
+        {!attached && <button className="primary" type="button" disabled={busy || writing || !owner} onClick={website} aria-label="Next, open Instagram editor">Next ↗</button>}
         {!busy && (attached || !writing && owner) && <WebAction label="Finish in Instagram" open={website} />}
       </> : <>
         {hacklet.limits.userActions ? <button type="button" className="rl-option" disabled={busy} onClick={choose}>Post a photo</button> : <WebAction label="Post in Instagram" open={website} />}

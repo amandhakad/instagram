@@ -587,3 +587,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0127: Prepare viewer controls before dispatch
 
 2026-12-18, implementation choice after phone run 9. Extend decisions 0073 and 0117. When Instagram has removed a Home article, open its post before submitting the media viewer action. Keep the overlay visible and restore Home after a resolved result. On stories, inspect the exact item and named controls independently of replies. Permit a single full load for a stale viewer, never a second effect. Keep feedback inside the active viewer.
+
+## decision-0128: Show the Instagram editor on the first handoff
+
+2026-12-18, implementation choice after phone run 9. Refine decisions 0113 and 0115. Run 9 reached the editor when Finish revealed the existing page after Next. Both buttons now request that same reveal after the one attachment. Treat dispatch as evidence of delivery to the control only. Read editor evidence separately. A possible attachment locks the file. Done restores the draft, and publishing stays with Instagram.
