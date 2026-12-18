@@ -467,3 +467,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0097: Keep profile sections and share titles distinct
 
 2026-12-18, native parity phone follow-up. Instagram can append suggested accounts to a connections list. Stop at the heading even when it has no heading role. The Android share sheet receives only a URL today, so give it a plain title derived from the validated profile route. Decode entity references as text in the page heading reader.
+
+## decision-0098: Retain the photo through the website editor
+
+2026-12-18, native parity phone follow-up. The website menu can remain open after a successful file input event. Choose Post within the verified menu before delivering the file once. Require the editor to appear before reporting success. Carry the photo handle and caption across this website visit in memory only. Release on discard or account change. Never advance to Share.

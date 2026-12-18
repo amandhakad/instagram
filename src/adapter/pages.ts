@@ -211,15 +211,29 @@ export function openCreate(doc: Document): CommandResult {
 
 /** Only the Post picker accepts exactly one JPEG. Never select a Story or avatar input. */
 export function attachPost(doc: Document, args?: Record<string, unknown>) {
-  const files = doc.querySelectorAll(POST_FILE);
   const account = accountEvidence(doc);
   const valid = () => path(doc) === "/" && typeof account === "string" && account.toLowerCase() === args?.account &&
-    accountEvidence(doc) === account && !!doc.querySelector(CREATE_MENU);
-  if (!valid() || files.length !== 1 || typeof args?.file !== "string") return { status: "unavailable" };
+    accountEvidence(doc) === account;
+  const menu = doc.querySelector(CREATE_MENU);
+  const options = menu?.querySelectorAll('svg[aria-label="Post"]');
+  const post = options?.length === 1 ? options[0].closest('button,[role="button"],a,[role="menuitem"]') : null;
+  const files = doc.querySelectorAll(POST_FILE);
+  if (!valid() || !menu || !post || !menu.contains(post) || files.length !== 1 || typeof args?.file !== "string") {
+    return { status: "unavailable" };
+  }
   if (args.dryRun) return { status: "located" };
   return {
-    steps: [{ op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [args.file], via: "input" }],
-    guard: element => element === files[0] && valid(),
+    steps: [
+      { op: "click", target: { css: cssPath(post), strict: true } },
+      { op: "attachFiles", target: { css: POST_FILE, strict: true }, files: [args.file], via: "input" },
+    ],
+    guard: (element, completed) => valid() && (completed === 0
+      ? element === post && menu.isConnected && menu.contains(post)
+      : completed === 1 && element === files[0] && doc.querySelectorAll(POST_FILE).length === 1),
+    until: now => !now.querySelector(CREATE_MENU) && [...now.querySelectorAll('[role="dialog"], main')].some(editor =>
+      !!editor.querySelector('canvas, img[src^="blob:"], img[src^="data:image/"]') &&
+      [...editor.querySelectorAll('button,[role="button"]')].some(button => buttonLabel(button) === "Next")),
+    deadlineMs: 6500,
   } satisfies CommandSteps;
 }
 
