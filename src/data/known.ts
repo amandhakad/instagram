@@ -9,7 +9,7 @@ import { preferredAvatar } from "../model.ts";
 import { profileKey } from "../shared/feeds.ts";
 
 /** Entries kept per table; the oldest go first. */
-const KEEP = 400;
+const KEEP = 240;
 
 /** What a profile's header can show before its page answers. */
 export type ProfileSeed = Pick<ProfileHeader, "user" | "avatar" | "verified"> & { name: string | null };

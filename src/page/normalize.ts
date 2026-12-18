@@ -228,8 +228,8 @@ export function bestImage(media: unknown, width = 1080): { src: string; width: n
   return sorted.find(candidate => (candidate.width ?? 0) >= width) ?? sorted[sorted.length - 1];
 }
 
-/** Prefer the least expensive HD rendition, keeping Instagram's first usable fallback. */
-export function bestVideo(media: unknown): string | null {
+/** Prefer the largest rendition within budget, then the smallest above it. */
+export function bestVideo(media: unknown, budget = 720): string | null {
   let fallback: string | null = null;
   let best: string | undefined;
   let edge = Infinity;
@@ -238,10 +238,11 @@ export function bestVideo(media: unknown): string | null {
     if (!url) continue;
     fallback ??= url;
     const size = Math.min(numberAt(version, "width") ?? 0, numberAt(version, "height") ?? 0);
-    if (size >= 720 && size < edge) {
+    if (size <= 0) continue;
+    if (edge > budget ? size < edge : size <= budget && size > edge) {
       best = url;
       edge = size;
-      if (edge === 720) break;
+      if (edge === budget) break;
     }
   }
   return best ?? fallback ?? videoUrl(stringAt(media, "video_url"));
@@ -250,9 +251,9 @@ export function bestVideo(media: unknown): string | null {
 const isVideo = (media: unknown) => numberAt(media, "media_type") === 2 || boolAt(media, "is_video") || arrayAt(media, "video_versions").length > 0;
 
 /** One slide. */
-export function slideOf(media: unknown): MediaItem | null {
+export function slideOf(media: unknown, edge = 720): MediaItem | null {
   const image = bestImage(media);
-  const video = isVideo(media) ? bestVideo(media) : null;
+  const video = isVideo(media) ? bestVideo(media, edge) : null;
   if (!image && !video) return null;
   return {
     kind: isVideo(media) ? "video" : "image",
@@ -317,7 +318,7 @@ const kindOf = (media: unknown): "post" | "reel" =>
   stringAt(media, "product_type") === "clips" || stringAt(media, "product_type") === "igtv" ? "reel" : "post";
 
 /** A v1 media object as a post. Ads, which carry no shortcode, and unknown shapes give null. */
-export function postOf(raw: unknown, now = Date.now()): PostView | null {
+export function postOf(raw: unknown, now = Date.now(), edge = 720): PostView | null {
   const media = mediaOfNode(raw);
   if (!media) return null;
   const code = media.code as string;
@@ -326,8 +327,8 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   if (!validUser(user)) return null;
   if (isObject(media.injected) || stringAt(media, "ad_id")) return null;
   const reposter = stringAt(objectAt(objectAt(media, "repost_info"), "reposter"), "username");
-  const slides = arrayAt(media, "carousel_media").map(slideOf).filter((slide): slide is MediaItem => slide !== null);
-  const own = slides.length ? slides : [slideOf(media)].filter((slide): slide is MediaItem => slide !== null);
+  const slides = arrayAt(media, "carousel_media").map(item => slideOf(item, edge)).filter((slide): slide is MediaItem => slide !== null);
+  const own = slides.length ? slides : [slideOf(media, edge)].filter((slide): slide is MediaItem => slide !== null);
   const kind = kindOf(media);
   const video = own[0]?.kind === "video";
   const caption = objectAt(media, "caption");

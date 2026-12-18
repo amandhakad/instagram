@@ -44,7 +44,7 @@ const FIRST_WINDOW_MS = 10_000;
 const DOM_VALUES_MAX = 100;
 const BYTES_MAX = 180_000;
 /** The lists the page module keeps, by feed and key; the oldest go first. */
-const LISTS_MAX = 120;
+const LISTS_MAX = 48;
 /** Query parameters that mark a request for a list's next page. */
 const CURSORS = ["max_id", "after", "next_max_id", "page", "min_id"];
 
@@ -521,6 +521,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const early = Date.now() - pageAt < FIRST_WINDOW_MS;
     if (session === null) return early ? DOM_FIRST_MS : DOM_MS;
     const path = doc.location.pathname;
+    if (!early && path === "/direct/inbox/" && filled(FEEDS.threads)) return DOM_SLOW_MS;
     if (/^\/(direct|notifications|explore\/search\/?$)/.test(path)) return DOM_MS;
     const keys: { feed: string; key?: string }[] = pageKeys(doc.location.href).filter(entry => entry.feed !== FEEDS.thread);
     if (path === "/") keys.push({ feed: FEEDS.stories });
@@ -884,7 +885,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const run = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
       try {
-        if (portalsChanged || blocked || !observed.length || direct || observed.some(root => !root.isConnected)) attach();
+        if (portalsChanged || blocked || !observed.length || observed.some(root => !root.isConnected)) attach();
         fromDom(doc);
       } catch { console.warn("Instagram applet: could not read the page"); }
     };
@@ -893,7 +894,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     pageAt = Date.now();
     if (typeof MutationObserver === "function") {
       observer = new MutationObserver(changes => {
-        if (changes.some(change => change.target === doc.body)) portalsChanged = true;
+        if (changes.some(change => change.target === doc.body || direct && change.type === "childList" &&
+            !observed.some(root => root.contains(change.target)))) portalsChanged = true;
         batch.schedule();
       });
       // Viewers can have no attachment point until a portal opens. Once roots

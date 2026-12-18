@@ -555,3 +555,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0119: Restore the grid and let Home layout settle
 
 2026-12-18, implementation choice after phone run 8. Extend decisions 0080 and 0100. Keep one in-memory Explore window on a tile push. Restore it before paint and admit subsequent tiles when paging resumes. Forget it on refresh or account change. Save Home on backgrounding and keep the offset through virtual row measurement. Never persist personalized tiles or posts.
+
+## decision-0120: Reduce work during scrolling and covered playback
+
+2026-12-18, implementation choice after phone run 8. Refine decision 0109. Two visibility thresholds suffice for playback selection. Limit the short edge of a reel to the viewport budget when Instagram offers that rendition. Do not scan animations for an unlogged swipe. Pause covered animations and use SDK activity automatically by avoiding permanent holds. Bound recent viewers, lists and media records independently.

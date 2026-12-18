@@ -31,7 +31,7 @@ function stop() {
 export function watchInlinePlayback() {
   const app = document.querySelector(".app")!;
   const activity = (event: Event) => {
-    if (document.hidden || !(event.target instanceof Element) || !event.target.closest(".stage") || event.target.closest("[inert]")) return;
+    if (!candidates.size || document.hidden || !(event.target instanceof Element) || !event.target.closest(".stage") || event.target.closest("[inert]")) return;
     const waking = idle === undefined;
     clearTimeout(idle);
     idle = window.setTimeout(stop, 8000);
@@ -83,7 +83,7 @@ function observe(poster: Element, candidate: Candidate) {
       if (item) item.ratio = entry.intersectionRatio;
     }
     choose();
-  }, { threshold: [0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1] });
+  }, { threshold: [0.6, 0.9] });
   observer.observe(poster);
   return () => {
     observer?.unobserve(poster);

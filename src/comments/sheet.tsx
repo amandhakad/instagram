@@ -134,11 +134,11 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   // Scrolling the list takes the sheet to full height, as the app does.
   useEffect(() => {
     const body = list.current?.parentElement;
-    if (!open || !body) return;
+    if (!open || !body || expanded) return;
     const onScroll = () => { if (body.scrollTop > 8) setExpanded(true); };
     body.addEventListener("scroll", onScroll, { passive: true });
     return () => body.removeEventListener("scroll", onScroll);
-  }, [open, place]);
+  }, [open, place, expanded]);
 
   const newest = pending.at(-1)?.id;
   useEffect(() => {

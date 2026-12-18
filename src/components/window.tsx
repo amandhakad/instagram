@@ -47,6 +47,7 @@ export function usePostHeights() {
       const key = (entry.target as HTMLElement).dataset.post;
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
       if (!key || !height) continue;
+      if (sizes.get(key) === height) continue;
       sizes.delete(key);
       sizes.set(key, height);
       if (sizes.size > 300) sizes.delete(sizes.keys().next().value!);

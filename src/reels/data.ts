@@ -58,7 +58,7 @@ export function useReelRows(params: PagerParams) {
     if (!entry) {
       entry = { order: [], seen: new Set(), by: new Map() };
       kept.set(key, entry);
-      if (kept.size > 12) kept.delete(kept.keys().next().value!);
+      if (kept.size > 6) kept.delete(kept.keys().next().value!);
     }
     const { order, seen, by } = entry;
     if (seedCode) {

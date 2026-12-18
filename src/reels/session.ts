@@ -169,7 +169,7 @@ export function alignPlayer(context: string, code: string, advance: number) {
     const { hacklet, router } = binding();
     if (cancelled || router.revealed() || router.state.active !== context || !isReelsTabPath(pathOf(router.status(context).url))) return;
     const result = await hacklet.context(context).invoke<AlignmentReport>("reels.go",
-      { action: "like", code, reel: code, on: true, advance }, { deadlineMs: 1000 });
+      { action: "like", code, reel: code, on: true, advance, measure: measuring() }, { deadlineMs: 1000 });
     if (!cancelled && (result.value?.status === "aligned" || result.value?.status === "satisfied")) {
       alignment = { context, code, generation: hacklet.context(context).state.generation, at: performance.now() };
     }

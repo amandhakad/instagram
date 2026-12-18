@@ -40,8 +40,8 @@ function sourceOfPath(path: string): string | null {
 }
 
 /** A v1 media object as a reel, or null when it is no video. */
-export function reelOf(raw: unknown): ReelView | null {
-  const post = postOf(raw);
+export function reelOf(raw: unknown, edge = 720): ReelView | null {
+  const post = postOf(raw, Date.now(), edge);
   const media = mediaOfNode(raw);
   if (!post || !media || post.media?.[0]?.kind !== "video" || !post.media[0].video) return null;
   const owner = obj(media.user) ?? obj(media.owner);
@@ -107,8 +107,11 @@ export function startReels(page: PageRuntime) {
   const lists = new Map<string, ListState>();
   const add = (key: string, root: unknown, embedded = false, paging = true) => {
     const reels: ReelView[] = [];
+    const view = page.document.defaultView;
+    const short = view && Math.min(view.innerWidth, view.innerHeight);
+    const edge = short ? Math.max(480, Math.min(720, Math.ceil(short * 1.5))) : 720;
     for (const raw of mediaIn(root)) {
-      const reel = reelOf(raw);
+      const reel = reelOf(raw, edge);
       if (!reel) continue;
       reels.push(reel);
       if (key === "tab") rememberAuthor(reel.code, reel.user, reel.id);
@@ -302,7 +305,7 @@ function scrollPlayer(doc: Document, advance: number, control?: Element) {
 const GO = /^\/(reel\/[A-Za-z0-9_-]{5,60}\/|p\/[A-Za-z0-9_-]{5,60}\/comments\/|reels\/|reels\/audio\/\d{1,30}\/|[A-Za-z0-9._]{1,30}\/reels\/)$/;
 
 /** `reels.go({ url })`: takes the page to a reel, its comments, the tab, an audio page or a profile's reels. */
-export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown; move?: boolean }) {
+export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; advance?: unknown; move?: boolean; measure?: boolean }) {
   if (args?.reel !== undefined) {
     const { report, control: wanted } = locate(doc, args);
     // Even a liked reel needs to move into view. This lookup never dispatches a click.
@@ -319,7 +322,7 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
       const box = el.getBoundingClientRect();
       return box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;
     };
-    if (visible(control)) return {
+    if (visible(control)) return !args.measure ? { status: "aligned" } : {
       status: "aligned",
       playing: [...doc.querySelectorAll("video")].filter(video => !video.paused).length,
       animations: doc.getAnimations?.().filter(animation => animation.playState === "running" &&
