@@ -91,6 +91,13 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   const version = signal(0);
   const unfollow = signal<WriteInput | null>(null);
   const reviews = signal<Review[]>([]);
+  const switching = signal(false);
+  const savedReviews = new Map<string, Review[]>();
+  reviews.subscribe(() => {
+    if (owner) {
+      savedReviews.set(owner, reviews.getSnapshot());
+    }
+  });
   const menu = signal<{ kind: "share" | "more"; post: PostView; context: string; actionable: boolean } | null>(null);
   const notice = signal<Notice | null>(null);
   const running = signal<ReadonlySet<string>>(new Set());
@@ -125,9 +132,9 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const { key, input } = job;
     const item: Review = { key, context: input.context, label: verb(input), url: website(input) };
     if (consume) item.checked = async () => {
-      if (!current(job) || !reviews.getSnapshot().includes(item)) return;
+      if (job.account !== owner || !reviews.getSnapshot().includes(item)) return;
       await consume();
-      if (!current(job)) return;
+      if (job.account !== owner) return;
       reviews.set(reviews.getSnapshot().filter(entry => entry !== item));
       if (overlay.get(key)?.phase === "unknown") { overlay.delete(key); bump(); }
       hacklet.context(input.context).resync();
@@ -195,6 +202,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   async function submit(input: Decision): Promise<{ outcome: Outcome; message?: string }> {
+    if (switching.getSnapshot()) return { outcome: "failed", message: "Wait for the account change." };
     const { context, target, action } = input;
     const key = keyOf(action, target);
     if (reviews.getSnapshot().some(entry => entry.key === key)) {
@@ -249,7 +257,14 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   return {
-    version, running, reviews, notice, unfollow, menu,
+    version, running, reviews, notice, unfollow, menu, switching,
+    changeOwner() {
+      const kept = owner ? savedReviews.get(owner) : undefined;
+      if (!owner) savedReviews.clear();
+      this.clear();
+      reviews.set(kept ?? []);
+      switching.set(false);
+    },
     shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
     move<T>(context: string, run: () => Promise<T>, cancelled: T) {
       return pages.schedule(context, false, run, cancelled);

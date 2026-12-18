@@ -6,6 +6,7 @@ import { ORIGIN } from "./model";
 import { markLeaving, resolveHost, takeResume } from "./reels/session";
 
 const home = ORIGIN + "/";
+export let finishAccountLogin: (source: string, index: number, url: string) => void;
 let open: (url: string, pin: boolean, reviewContext?: string) => void;
 
 export function reviewWebsite(url: string, context: string) {
@@ -43,6 +44,12 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (pin) router.viewWebsite(context);
   };
 
+  finishAccountLogin = (source, index, url) => {
+    origin = { context: "primary", index, url, pin: true,
+      review: { source, overlays: router.state.overlay.filter(item => item.id !== "accounts").map(item => ({ screen: item.id, params: { ...item.params } })) } };
+    router.viewWebsite("primary");
+  };
+
   // On a website-only route Hacklet already requested Back before calling onDone.
   // On a pinned post it only uncovered the post, so we still owe the feed one Back.
   const done = router.onDone(context => {
@@ -54,6 +61,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (router.state.active !== context || entry.pin === "auth") return;
     const oneStep = entry.index === from.index + 1 && entry.canGoBack;
     if (from.review) {
+      data.actions.switching.set(false);
       if (router.status(context).signedIn === false || router.revealed()) return;
       if (oneStep) router.back();
       else if (from.url && router.status(context).url !== from.url) {
@@ -126,6 +134,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const change = router.transition;
     if (seq === change.seq) return;
     seq = change.seq;
+    if (change.kind === "cover" && data.actions.switching.getSnapshot()) data.actions.switching.set(false);
     if (change.kind === "reveal" || change.kind === "cover") log(change.kind);
     const from = change.from;
     if (!origin?.review && change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&

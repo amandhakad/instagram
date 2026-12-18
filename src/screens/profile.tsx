@@ -65,7 +65,7 @@ export function ProfileScreen() {
   </ScreenState>;
 
   return <PageScroller busy={refresh.busy} context={context}>
-    <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
+    <TopBar title={<>{self ? <button type="button" className="link account-title" onClick={() => navigate({ screen: "accounts" })}>{self.user}<Icon name="down" /></button> : profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
       <button type="button" className="icon-button" aria-label="Profile menu" onClick={() => setMenu(true)}><Icon name={self ? "menu" : "more"} /></button>
     </TopBar>
     <BottomSheet open={menu} onClose={close} label="Profile menu" low={0.55} high={0.8}>

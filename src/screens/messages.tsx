@@ -53,7 +53,7 @@ function Chats({ requests }: { requests: boolean }) {
   return <PageScroller busy={refresh.busy} context={context}>
     {requests ? <TopBar title="Message requests" /> : <header className="home-bar">
       <span className="icon-button" />
-      <h1>Messages</h1>
+      <h1><button type="button" className="link account-title" onClick={() => navigate({ screen: "accounts" })}>Messages <Icon name="down" /></button></h1>
       <button type="button" className="icon-button website-cue" aria-label="New message on Instagram" onClick={() => website("/direct/new/")}><Icon name="plus" /><Icon name="external" /></button>
     </header>}
     {failed && <InlineError>Couldn't open this chat. Refresh the list and try again.</InlineError>}

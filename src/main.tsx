@@ -61,12 +61,13 @@ async function start() {
   const alerts = createAlerts({ hacklet, router, session: data.session });
   const configure = () => {
     const { settings, key, count } = data.settings.getSnapshot();
-    if (key) alerts.configure(prefsOf(settings), key, count ?? 1);
+    if (key && !data.actions.switching.getSnapshot()) alerts.configure(prefsOf(settings), key, count ?? 1);
     else alerts.close();
   };
   const flushDrafts = () => { if (document.visibilityState === "hidden") data.drafts.flush(); };
   document.addEventListener("visibilitychange", flushDrafts);
   let unwatchSettings = () => {};
+  const stopSwitch = data.actions.switching.subscribe(configure);
   const stopWaiting = viewers.subscribe(() => {
     if (!viewers.getSnapshot()) return;
     unwatchSettings = data.settings.subscribe(configure);
@@ -80,6 +81,7 @@ async function start() {
   hacklet.onRetired(() => {
     retired = true;
     document.removeEventListener("visibilitychange", flushDrafts);
+    stopSwitch();
     stopNavigation();
     stopMetrics();
     unmount();

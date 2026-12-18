@@ -77,5 +77,5 @@ export async function indexAccount(storage: Pick<Storage, "get" | "commit">, use
     if (!copy || Object.entries(item.value as object).some(([field, value]) =>
       JSON.stringify(copy.value[field]) !== JSON.stringify(value))) throw new Error("Account copy unavailable");
   }));
-  return { key, count: index.owners.length, copied: copies.length, renamed: !!previous };
+  return { key, accounts: index.owners.map(entry => entry.key), count: index.owners.length, copied: copies.length, renamed: !!previous };
 }

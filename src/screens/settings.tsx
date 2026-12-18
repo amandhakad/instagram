@@ -1,7 +1,7 @@
 import { epoch } from "../data/account.ts";
 import { useState } from "react";
 import { HackletError } from "hacklet/sdk";
-import { ScrollMemory, useHacklet, useStore } from "hacklet/sdk/react";
+import { ScrollMemory, useRouterActions, useHacklet, useStore } from "hacklet/sdk/react";
 import { InlineError, TopBar } from "../components/ui";
 import { useData } from "../ui/data";
 import type { Settings } from "../settings";
@@ -29,8 +29,9 @@ function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: s
  */
 export function SettingsScreen() {
   const hacklet = useHacklet();
+  const { navigate } = useRouterActions();
   const store = useData().settings;
-  const { settings, loaded, failed } = useStore(store);
+  const { settings, loaded, failed, accounts } = useStore(store);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const can = hacklet.limits.userActions === true;
@@ -59,6 +60,10 @@ export function SettingsScreen() {
   return <>
     <TopBar title="Settings" />
     <ScrollMemory className="screen settings">
+      <h2 className="settings-head">Instagram accounts</h2>
+      <button type="button" className="row" onClick={() => navigate({ screen: "accounts" })}>
+        <span className="row-text">{accounts?.join(", ") || "Switch or add account"}</span>
+      </button>
       <h2 className="settings-head">Notifications</h2>
       <Switch label="Notifications" on={settings.notify} disabled={!loaded || asking || (!can && !settings.notify)}
         sub={can ? undefined : "Not available on this phone."} onChange={turn} />

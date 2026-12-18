@@ -1,6 +1,6 @@
 import { chooseTab, requestedTab, scrollFrontToTop } from "./tabs";
 import { useEffect, useRef, type ComponentType } from "react";
-import { ScreenStack, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
+import { ScreenStack, useLongPress, useHacklet, useHold, useRouter, useStore } from "hacklet/sdk/react";
 import { ORIGIN } from "./model";
 import { primaryTabOf, type TabId } from "./routes";
 import { useForgetOnSignOut } from "./screen";
@@ -30,7 +30,7 @@ function deferred(name: keyof typeof import("./viewers"), kind: SkeletonKind = "
 }
 
 const SCREENS = guardMusic({
-  create: deferred("CreateScreen"), home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
+  accounts: deferred("AccountSwitcher"), create: deferred("CreateScreen"), home: HomeScreen, activity: deferred("ActivityScreen", "activity"), explore: deferred("ExploreScreen", "grid"),
   search: deferred("SearchScreen", "search"), keyword: deferred("KeywordScreen", "grid"),
   "feed-post": deferred("FeedPostScreen", "posts"), post: deferred("PostScreen", "posts"),
   comments: deferred("CommentsScreen"), profile: deferred("ProfileScreen", "profile"),
@@ -51,7 +51,7 @@ function MusicSheet() {
  * The media and story viewers grow from what the person tapped, over the screen it came from. A
  * post's comments are a sheet over the post (decision-0021).
  */
-const PRESENTATIONS = { create: "sheet", media: "viewer", story: "viewer", comments: "sheet" } as const;
+const PRESENTATIONS = { accounts: "sheet", create: "sheet", media: "viewer", story: "viewer", comments: "sheet" } as const;
 
 
 /**
@@ -136,6 +136,7 @@ function Tabs() {
     if (tab === "reels") clearLeaving();
     chooseTab(tab);
   };
+  const holdProfile = useLongPress(() => navigate({ screen: "accounts" }), !!account);
   const pending = useStore(requestedTab);
   const unread = useStore(data.feed<never, { dm: number | null }>("badges", undefined, "primary")).value?.dm;
 
@@ -143,7 +144,7 @@ function Tabs() {
       {TABS.map(tab => {
         const here = tab.id === (pending ?? current);
         return <button type="button" key={tab.id} className={tab.id === "messages" ? "tab center" : "tab"} aria-label={tab.label}
-          aria-current={here ? "page" : undefined} {...tap(() => choose(tab.id))}>
+          aria-current={here ? "page" : undefined} {...(tab.id === "profile" ? { ...holdProfile, onClick: () => choose(tab.id) } : tap(() => choose(tab.id)))}>
           {tab.id === "profile" && account ? <span className={here ? "tab-avatar on" : "tab-avatar"}><Avatar src={account.avatar} size={26} name={account.user} /></span>
             : <Icon name={tab.icon} filled={here} />}
           {account && tab.id === "messages" && !!unread && <span className="dm-count" aria-label={unread + " unread"}>{unread > 99 ? "99+" : unread}</span>}

@@ -36,7 +36,7 @@ export function settingsOf(stored: unknown): Settings {
   return out;
 }
 
-export interface SettingsState { settings: Settings; loaded: boolean; key?: string; count?: number; failed?: boolean }
+export interface SettingsState { settings: Settings; loaded: boolean; key?: string; accounts?: string[]; count?: number; failed?: boolean }
 
 export interface SettingsStore extends Store<SettingsState> {
   select(user: string | null, id?: string): void;
@@ -61,11 +61,11 @@ export function createSettings(hacklet: Pick<Hacklet, "storage" | "debug">): Set
       if (!user) return;
       void ordered(async () => {
         if (turn !== generation) return;
-        const { key, count, copied, renamed } = await indexAccount(hacklet.storage, user, id);
+        const { key, accounts, count, copied, renamed } = await indexAccount(hacklet.storage, user, id);
         const { document } = await hacklet.storage.get(COLLECTION, key);
         if (turn !== generation) return;
         hacklet.debug("account", { event: "indexed", count, copied, renamed });
-        set({ settings: settingsOf(document?.value), loaded: true, key, count });
+        set({ settings: settingsOf(document?.value), loaded: true, key, accounts, count });
       }).catch(() => {
         if (turn !== generation) return;
         hacklet.debug("account", { event: "storage-failed" });

@@ -46,7 +46,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 
 | PRD area | Applet | Not built | Website | Not possible on instagram.com |
 | --- | --- | --- | --- | --- |
-| 1 Onboarding | Signed-in detection, sign-in prompt | | Log in, sign up, forgot password, profile setup, switch accounts | Teen Account creation flow |
+| 1 Onboarding | Signed-in detection, sign-in prompt, account switcher | | Log in, sign up, forgot password, profile setup, sign in to another account | Teen Account creation flow |
 | 2 Home | Share and More sheets, top bar, stories tray, post cards (finger-tracked carousel, pinch zoom, video poster with play badge, likes, caption with more, comment count, time), double-tap like with a heart at the finger, like with a bounce, save, For you / Following / Favorites tabs, load more, a reload merged in place with a New posts pill, tapping Home again scrolls up and refreshes (decisions 0018, 0019) | "Caught up" marker, wordmark switcher (tabs instead) | Instagram recipients, report, video playback | GIF comments |
 | 3 Stories | Stories tray (85 dp rings, seen state), native story viewer (bars, tap thirds, hold, cube swipe between people, swipe down to close, video with sound), replies, reactions and like through the story page (decision-0020) | "Your story" ring | Camera, editor; a reply or like that fails, and highlights' replies | |
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
@@ -152,7 +152,7 @@ The router table is `ROUTES` in `src/routes.ts`, in match order. Every route exc
 | profile-reels, profile-tagged, profile-saved, profile | profile | | `ready.profile` |
 | `website-<reserved>` (Instagram paths `/:user` would match) | website | | |
 
-Overlay screens (`OVERLAY_SCREENS`): `create`, `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
+Overlay screens (`OVERLAY_SCREENS`): `accounts`, `create`, `media`, `story`, `settings`, `reels` (params `source` tab, grid, audio or code; `key`; `code`; `context`) and `audio` (`id`, `context`).
 
 Back and Done leave New message and Edit profile through their website routes without a user pin. A website opened for Share or More from a feed post returns to the feed. View website from a Reels viewer remembers the overlay. Back closes the top layer first. At Messages, Explore, the own profile or the Reels tab it goes Home. On a Home variant it restores For you. On scrolled Home it returns to the top before leaving. The five duplicate reserved paths now use only the earlier website routes.
 
@@ -536,3 +536,7 @@ The profile menu opens Settings, Saved, Archive, Close friends and Instagram set
 ### Hand the selected photo to the website editor, step 18
 
 The create overlay protects a local photo and caption draft. Next opens the header menu and create.attach requires one matching file input and a verified account. The user can copy the draft and finish on Instagram. The picker releases files on removal or exit. Phone checks remain open. Verify input uniqueness and capture editor stages, the final Share control and confirmation. Native publishing remains blocked.
+
+### Switch through Instagram's own account dialog, step 19
+
+The accounts overlay opens from Profile, Messages, Settings or a long press. The accounts.open, read, add and switch commands use the primary profile. Prior accounts and live matches appear together. Switching pauses notifications and new writes. After two seconds an unfinished write blocks switching. Reviews stay with their owner. Phone checks remain open. Confirm sign-in cancellation and return. Capture a two-account dialog title, row roles, avatar labels, Add control and challenge before confirming switches.

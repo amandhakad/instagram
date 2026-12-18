@@ -1,3 +1,4 @@
+import { accountDialog } from "./account/page.ts";
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
   accountEvidence, activityReady, commentsReady, exploreReady, feedReady, followsReady, inboxReady, keywordReady, loadMore, message,
@@ -126,6 +127,10 @@ export default definePageModule({
     storyLike: ({ document }, args) => storyLike(document, args),
     storyReply: ({ document }, args) => storyReply(document, args),
     storyReplyResult: ({ document }) => storyReplyResult(document),
+    "accounts.open": ({ document }, args) => accountDialog(document, "open", args),
+    "accounts.read": ({ document }, args) => accountDialog(document, "read", args),
+    "accounts.add": ({ document }, args) => accountDialog(document, "add", args),
+    "accounts.switch": ({ document }, args) => accountDialog(document, "switch", args),
     "create.attach": ({ document }, args) => attachPost(document, args),
     openCreate: ({ document }) => openCreate(document),
     message: ({ document }) => message(document),

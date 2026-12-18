@@ -188,7 +188,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     shutAll();
     known.clear();
     refresh.clear();
-    actions.clear();
+    actions.changeOwner();
     // Drops the copies Hacklet and the watches kept of the last account's pages, the persisted ones
     // too; a write still pending was the last account's and settles as unknown.
     hacklet.save({ router: null, app: null });
@@ -196,6 +196,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     for (const id of CONTEXTS) {
       const context = hacklet.context(id);
       const started = context.state.generation > 0 || context.state.loading;
+      void hacklet.forgetCached(id).catch(() => metric("account", { event: "cache-clear-failed" }));
       context.forget({ keepInputs: false, retireSource: true });
       if (started && id === "primary" && resetHome()) continue;
       if (started) void context.navigate("https://www.instagram.com" + paths[id], { mode: "replace" })
