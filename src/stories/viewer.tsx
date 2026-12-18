@@ -1,9 +1,10 @@
 import { watched } from "../data/watched.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
-import { useCommand, useHacklet, useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
+import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
 import { useData, useList } from "../ui/data.ts";
+import { useVisibleScreen } from "../ui/data.ts";
 import { measuring, visible } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon } from "../components/ui.tsx";
@@ -73,7 +74,7 @@ export function StoryScreen() {
   const params = screen?.params ?? {};
   const hacklet = useHacklet();
   const { back, navigate, setLeaveGuard, onConfirmLeave, viewWebsite } = useRouterActions();
-  const front = useScreenActive();
+  const front = useVisibleScreen();
   const reels = useList<StoryReel>(FEEDS.storyMedia, STORY_CONTEXT);
   const rings = useList<StoryRing>(FEEDS.stories, STORY_CONTEXT);
   const order = useMemo(() => {

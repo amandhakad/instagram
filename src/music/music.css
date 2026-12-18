@@ -34,7 +34,6 @@
 }
 .song-disc img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .song-disc::after { content: ""; position: absolute; inset: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--bg); }
-.song-disc.spinning { animation: song-spin 6s linear infinite; will-change: transform; }
 .song-disc-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .song-disc-note { font-size: 14px; line-height: 1; }
 @keyframes song-spin { to { transform: rotate(360deg); } }
@@ -43,14 +42,7 @@
   flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
   font-weight: 500; line-height: 20px;
 }
-.song-line > span { display: inline-block; }
-.song-line.scrolls > span { padding-inline-end: 32px; }
-.song-line.scrolls {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 16px), transparent);
-}
-.song-line.scrolls > span { animation: song-marquee 9s linear infinite; will-change: transform; }
-@keyframes song-marquee { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.song-line { text-overflow: ellipsis; }
 
 .song-plus {
   flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
@@ -154,7 +146,7 @@ button.music-list:disabled { opacity: .5; }
 .music-filter svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .music-filter input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; }
 
-.music-spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text); animation: song-spin .8s linear infinite; }
+.music-spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text); animation: song-spin .8s linear 4; }
 
 /* Buttons and notices */
 .music-primary, .music-secondary {
@@ -190,19 +182,17 @@ button.music-list:disabled { opacity: .5; }
 @keyframes music-toast-in { from { transform: translateY(8px); opacity: 0; } }
 
 /* Skeletons keep the size of what they stand for, so nothing moves when it arrives. */
-.music-skel { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--skeleton) 25%, var(--shimmer) 50%, var(--skeleton) 75%); background-size: 200% 100%; animation: music-shimmer 1.2s ease-in-out infinite; }
+.music-skel { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--skeleton) 25%, var(--shimmer) 50%, var(--skeleton) 75%); animation: music-pulse 1.2s ease-in-out 3; }
+@keyframes music-pulse { 50% { opacity: .55; } }
 .music-skel.art { flex: none; width: 48px; height: 48px; }
 .music-track .music-skel.art { width: 64px; height: 64px; }
 .music-skel.card { height: 64px; border-radius: 14px; }
 .music-skel.line { height: 14px; width: 70%; }
 .music-skel.line.short { width: 45%; }
 .music-skel.line.tiny { width: 25%; height: 12px; }
-@keyframes music-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .song-disc.spinning, .song-line.scrolls > span, .music-skel, .music-toast { animation: none; }
-  .song-line.scrolls > span + span { display: none; }
-  .song-line.scrolls { text-overflow: ellipsis; }
+  .music-skel, .music-toast { animation: none; }
   .music-spinner { animation-duration: 2s; }
 }
 

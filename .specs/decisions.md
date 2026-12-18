@@ -271,3 +271,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0048: Reserve playback work for the settled reel
 
 2026-12-18, native parity phone follow-up. V10 measured slow swipes. Decision 0037 still scheduled progress on each decoded frame. Use media time updates, a cached viewport height and one drag transform per display frame. Keep the previous poster, request next metadata after the current video buffers and open comment watches only for a requested sheet. The next video can take longer to start. Measure both frame time and playback delay.
+
+## decision-0049: Stop invisible foreground work
+
+2026-12-18, native parity phone follow-up. The idle Home trace attributed about 38% of one core to an invisible hairline. Use a static progress line and finite loading motion. Keep music artwork and titles still. Replace the periodic store sampler with a report on store creation. This revises decisions 0017 and 0019.

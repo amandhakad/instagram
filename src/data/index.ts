@@ -153,11 +153,12 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     read();
     learning.set(id, store.subscribe(read));
   };
-  const sampler = measuring() ? setInterval(() => {
+  const sample = () => {
+    if (!measuring()) return;
     let stores = 0;
     for (const context of open.values()) stores += context.size;
     metric("stores", { open: stores, watches: stores + 1, maps: { ...known.sizes(), learning: learning.size } });
-  }, 60_000) : undefined;
+  };
   const shut = (id: string, store: HeldStore<any, any>) => {
     learning.get(id)?.();
     learning.delete(id);
@@ -217,6 +218,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
       if (!stores) open.set(context, stores = new Map());
       const id = watchId(name, key, context);
       let store = stores.get(id);
+      const created = !store;
       if (store) stores.delete(id);
       else {
         // A screen under the stack still reads every held store: with no other free, refuse.
@@ -230,6 +232,7 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
         stores.delete(oldest);
         shut(oldest, closing);
       }
+      if (created) sample();
       return store as FeedStore<R, V>;
     },
     session,
@@ -244,7 +247,6 @@ export function createAppData(hacklet: Hacklet, router: Router, resetHome: () =>
     close() {
       refresh.clear();
       actions.clear();
-      clearInterval(sampler);
       unwatchSession();
       unregister();
       settings.select(null);

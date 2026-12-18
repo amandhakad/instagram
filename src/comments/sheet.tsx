@@ -18,7 +18,7 @@ import { epoch, owner } from "../data/account.ts";
 import { measuring } from "../data/metrics.ts";
 import { ScreenState } from "../components/state";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "../components/ui.tsx";
-import { useData, useDraft, useFeed } from "../ui/data.ts";
+import { useData, useDraft, useFeed, useVisibleScreen } from "../ui/data.ts";
 import "./comments.css";
 
 export interface CommentsSheetProps {
@@ -98,7 +98,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   useEffect(() => setAdded(0), [answered, code]);
   const base = typeof answered === "number" ? answered : count ?? null;
   const total = base === null ? null : base + added;
-  const now = useMinute(open);
+  const visible = useVisibleScreen();
+  const now = useMinute(open && visible);
   const [place, setPlace] = useState<"going" | "here" | "failed">(prepare ? "going" : "here");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);

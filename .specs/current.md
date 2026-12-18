@@ -466,3 +466,7 @@ Decision 0047. New posts appears eight pixels below the sticky Home header. Sett
 ### Limit work on each Reels swipe
 
 Decision 0048. Three slots hold at most two video elements. The previous slot shows a poster. The next asks for metadata after the current one buffers. Progress follows timeupdate. The comments sheet opens its watches on demand. Compare app.reels.play prepared and ms with app.media and frame times. Verify reverse swipes, rotation, comments, pause and Back on a phone.
+
+### Stop invisible foreground work
+
+Decision 0049. The top line fades in during a slow load. Loading indicators settle after a few turns. Music labels truncate visually and keep the full accessible name. The comment clock and story progress run only in front. Verify idle Home after loading and after Back, with and without the debug log.
