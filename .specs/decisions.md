@@ -443,3 +443,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0091: Keep the active Home position separate from launch restoration
 
 2026-12-18, native parity follow-up. The developer reported a mounted Home returning at the top with the mode row still hidden. Keep the offset in the mounted screen per feed variant and restore it before painting. Preserve usable lists during a context reset until content or a confirmed empty result arrives. Respect the existing account reset and keep website content off disk. Measure the first applet frame after resume separately from site data.
+
+## decision-0092: Prefer a working image family and wait for idle scrolling
+
+2026-12-18, native parity follow-up. Every observed Facebook CDN avatar failed, including distinct variants. The image event cannot identify a network or policy error. Prefer Instagram sources for the same author and try anonymous CORS once after a failed Facebook image when no Instagram source is available. Keep signed URLs intact and never copy session credentials. Defer retries until scrolling pauses.

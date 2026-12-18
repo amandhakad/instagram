@@ -12,7 +12,7 @@
 import { challenged, CHECK_DIALOGS } from "../shared/checkpoint.ts";
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
+import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
   accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
@@ -627,11 +627,13 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
           const variants: Row[] = [];
           for (const article of articles) {
             const post = byCode.get(postKey(article));
-            if (!post || post.alternateAvatar) continue;
+            if (!post || (post.alternateAvatar && !facebookImage(post.alternateAvatar))) continue;
             const image = article.querySelector<HTMLImageElement>(AVATAR);
             if (image?.alt.toLowerCase() !== post.user.toLowerCase() + "'s profile picture") continue;
             const src = imageUrl(image.currentSrc || image.src);
-            if (src && src !== post.avatar) variants.push({ key: post.code, value: { ...post, alternateAvatar: src } });
+            if (src && src !== post.avatar && (!post.alternateAvatar || !facebookImage(src))) {
+              variants.push({ key: post.code, value: { ...post, alternateAvatar: src } });
+            }
           }
           if (variants.length) merge(name, key, variants, { way: "append", max: POSTS_MAX, dom: true });
           const kept = new Set(byCode.keys());

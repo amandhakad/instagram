@@ -9,7 +9,7 @@
 import { hash } from "../shared/feeds.ts";
 import { audioOf } from "./audio.ts";
 import {
-  ORIGIN, ago, imageUrl, safeLink, validCode, validUser, videoUrl,
+  ORIGIN, ago, imageUrl, preferredAvatar, safeLink, validCode, validUser, videoUrl,
   type ActivityRow, type CommentView, type GridItem, type MediaItem, type PersonRow, type PostView, type ProfileHeader,
   type StoryItem, type StoryReel, type StoryRing, type TagRow, type TextPart,
 } from "../model.ts";
@@ -327,9 +327,13 @@ export function postOf(raw: unknown, now = Date.now()): PostView | null {
   const original = objectAt(objectAt(media, "clips_metadata"), "original_sound_info") ? "Original audio" : null;
   const hidden = boolAt(media, "like_and_view_counts_disabled");
   const comments = numberAt(media, "comment_count");
-  const pictures = [stringAt(owner, "profile_pic_url"), stringAt(owner, "profile_pic_url_hd"),
-    stringAt(objectAt(owner, "hd_profile_pic_url_info"), "url")].map(imageUrl);
-  const avatar = pictures.find(Boolean) ?? null;
+  const pictures = [owner, objectAt(media, "owner"), objectAt(caption, "user")]
+    .filter((person, index, all) => person && all.indexOf(person) === index && stringAt(person, "username") === user)
+    .flatMap(person => [stringAt(person, "profile_pic_url"), stringAt(person, "profile_pic_url_hd"),
+      stringAt(objectAt(person, "hd_profile_pic_url_info"), "url"),
+      ...arrayAt(person, "hd_profile_pic_versions").slice(0, 4).map(item => stringAt(item, "url"))])
+    .map(imageUrl);
+  const avatar = preferredAvatar(...pictures);
   const alternateAvatar = pictures.find(src => src && src !== avatar);
   const taken = numberAt(media, "taken_at") ?? numberAt(media, "taken_at_timestamp");
   return {

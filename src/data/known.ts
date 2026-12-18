@@ -5,6 +5,7 @@
  * and cleared when Instagram shows another account.
  */
 import type { GridItem, PersonRow, PostView, ProfileHeader } from "../model.ts";
+import { preferredAvatar } from "../model.ts";
 import { profileKey } from "../shared/feeds.ts";
 
 /** Entries kept per table; the oldest go first. */
@@ -46,7 +47,7 @@ export function createKnown(): Known {
   const seed = (seed: ProfileSeed) => {
     const key = profileKey(seed.user);
     const had = profiles.get(key);
-    profiles.set(key, { ...seed, avatar: seed.avatar ?? had?.avatar ?? null, name: seed.name ?? had?.name ?? null });
+    profiles.set(key, { ...seed, avatar: preferredAvatar(seed.avatar, had?.avatar), name: seed.name ?? had?.name ?? null });
   };
   return {
     sizes: () => ({ posts: posts.size(), tiles: tiles.size(), profiles: profiles.size() }),
@@ -57,7 +58,7 @@ export function createKnown(): Known {
       for (const post of list) {
         posts.set(post.code, post);
         const previous = profiles.get(profileKey(post.user))?.avatar;
-        seed({ user: post.user, avatar: previous || post.alternateAvatar || post.avatar, verified: post.verified, name: null });
+        seed({ user: post.user, avatar: preferredAvatar(previous, post.alternateAvatar, post.avatar), verified: post.verified, name: null });
       }
     },
     learnTiles(list) { for (const item of list) tiles.set(item.code, item); },

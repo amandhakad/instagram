@@ -297,6 +297,12 @@ export function safeLink(href: string | null | undefined, base = ORIGIN): string
 /** A CDN video URL, https on Instagram's or Facebook's CDN only. */
 export const videoUrl = (src: string | null | undefined) => imageUrl(src);
 
+/** Prefer an Instagram variant when the same author has pictures on both CDNs. */
+export const facebookImage = (src?: string | null) => !!src && /^https:\/\/(?:[a-z0-9-]+\.)*fbcdn\.net\//i.test(src);
+export function preferredAvatar(...sources: (string | undefined | null)[]) {
+  return sources.find(src => src && !facebookImage(src)) ?? sources.find(Boolean) ?? null;
+}
+
 /** A CDN image URL, https only. */
 export function imageUrl(src: string | null | undefined): string | null {
   if (!src) return null;

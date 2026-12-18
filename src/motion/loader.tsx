@@ -1,3 +1,5 @@
+import { afterScroll } from "../ui/settled";
+import { facebookImage } from "../model";
 import { useHacklet } from "hacklet/sdk/react";
 import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
@@ -81,35 +83,41 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
   const [loaded, setLoaded] = useState(false);
   const [instant, setInstant] = useState(false);
   const [retry, setRetry] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const missing = useRef(false);
   useEffect(() => {
-    if (missing && alternate && alternate !== props.src) setRetry(true);
-  }, [missing, alternate, props.src]);
+    if (missing.current && !retry && alternate && alternate !== props.src) {
+      return afterScroll(() => setRetry(true));
+    }
+  }, [retry, alternate, props.src]);
   const ref = useRef<HTMLImageElement>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const cancel = useRef<(() => void) | undefined>(undefined);
   const start = useRef(0);
   const src = retry && alternate ? alternate : props.src;
   const policy = props.referrerPolicy;
+  const anonymous = avatar && retry && facebookImage(src);
   const media = (ok: boolean) => {
     if (start.current) metric("media", {
       kind: "image", avatar, ms: elapsed(start.current), ok, retry: Number(retry),
       ...(avatar ? { distinct: !!alternate && alternate !== props.src, connected: !!ref.current?.isConnected,
         complete: !!ref.current?.complete, decoded: !!ref.current?.naturalWidth,
-        family: src?.includes(".fbcdn.net/") ? "fb" : "ig" } : {}),
+        family: facebookImage(src) ? "fb" : "ig", anonymous,
+        status: !ok && src ? (performance.getEntriesByName(src, "resource").at(-1) as PerformanceResourceTiming | undefined)?.responseStatus : undefined } : {}),
       policy, alternate: src !== props.src, expiry: expiryHint(src), loading: props.loading ?? "eager",
     });
     start.current = 0;
   };
   const done = (event: SyntheticEvent<HTMLImageElement>) => {
-    clearTimeout(timer.current);
+    cancel.current?.();
     media(true);
-    setLoaded(true);
+    if (avatar) event.currentTarget.classList.add("in");
+    else setLoaded(true);
     onLoad?.(event);
   };
   const failed = (event: SyntheticEvent<HTMLImageElement>) => {
     media(false);
-    if (avatar && !retry && (!alternate || alternate === src)) setMissing(true);
-    if (retry || !src?.startsWith("https://") || (avatar && (!alternate || alternate === src))) {
+    const waitForVariant = avatar && !facebookImage(src) && (!alternate || alternate === src);
+    if (waitForVariant) missing.current = true;
+    if (retry || !src?.startsWith("https://") || waitForVariant) {
       if (retryContext) {
         if (!attempt) hacklet.context(retryContext).resync();
         fail(true);
@@ -117,17 +125,21 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
       return onError?.(event);
     }
     // Spread failures from the same tray or grid over separate network turns.
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setRetry(true), 350 + Math.random() * 450);
+    cancel.current?.();
+    cancel.current = afterScroll(() => setRetry(true), 350 + Math.random() * 450);
   };
   useLayoutEffect(() => {
     if (measuring()) start.current = performance.now();
     const image = ref.current;
     const ready = Boolean(image && image.complete && image.naturalWidth > 0);
-    setInstant(ready);
-    if (ready) setLoaded(true);
+    if (avatar) {
+      if (ready) image?.classList.add("in");
+    } else {
+      setInstant(ready);
+      if (ready) setLoaded(true);
+    }
     return () => {
-      clearTimeout(timer.current);
+      cancel.current?.();
       if (avatar && start.current) metric("avatar.cancel", { ms: elapsed(start.current), retry: Number(retry) });
     };
   }, [src, retry, attempt]);
@@ -136,7 +148,7 @@ function PictureLoad({ retryContext, avatar = false, alternate, className, onLoa
     fail(false);
     retryManually(n => n + 1);
   }}>Photo unavailable · Retry</button>;
-  return <img key={Number(retry)} ref={ref} {...props} src={src} referrerPolicy={policy}
+  return <img key={Number(retry)} ref={ref} {...props} crossOrigin={anonymous ? "anonymous" : props.crossOrigin} src={src} referrerPolicy={policy}
     style={instant ? { ...props.style, transition: "none" } : props.style}
     className={`${className ? `${className} ` : ""}fade${loaded ? " in" : ""}`} onLoad={done} onError={failed} />;
 }

@@ -1,7 +1,7 @@
 import { loadViewers } from "../startup";
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouterActions, type PendingInput } from "hacklet/sdk/react";
-import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
+import { commentsUrl, preferredAvatar, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
 import { useData, useVisibleScreen } from "../ui/data";
 import { tap } from "../ui/press";
 import { openWebsite } from "../navigation";
@@ -123,6 +123,8 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   const index = Math.min(slide, Math.max(0, slides.length - 1));
   const shown = slides[index];
   const firstDot = Math.max(0, Math.min(index - 4, count - 10));
+  const knownAvatar = known.profile(post.user)?.avatar;
+  const avatar = preferredAvatar(post.avatar, knownAvatar, post.alternateAvatar);
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
   const website = () => focus && !fromFeed ? viewWebsite() : openWebsite(post.url, true);
@@ -146,7 +148,7 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   return <article className="post" aria-label={`Post by ${post.user}`} {...tap(openPost)}>
     <header className="post-head">
       <button type="button" className="avatar-button" aria-label={`Profile of ${post.user}`} {...tap(() => open(profileUrl(post.user)))}>
-        <Avatar src={post.avatar ?? known.profile(post.user)?.avatar ?? null} alternate={post.alternateAvatar ?? known.profile(post.user)?.avatar} size={30} name={post.user} />
+        <Avatar src={avatar} alternate={[post.alternateAvatar, knownAvatar, post.avatar].find(src => src && src !== avatar)} size={30} name={post.user} />
       </button>
       <div className="post-who">
         <a className="username" href={profileUrl(post.user)} {...tap(() => open(profileUrl(post.user)))}>
