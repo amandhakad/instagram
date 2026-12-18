@@ -289,7 +289,8 @@ export function goReels(doc: Document, args: { url?: unknown; reel?: unknown; ad
       const y = args.advance * (box?.clientHeight || doc.documentElement.clientHeight);
       return { steps: [{ op: "scroll", ...(box ? { target: { css: cssPath(box), strict: true } } : {}), to: { by: { y } } }] };
     }
-    if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length };
+    if (!control) return { status: report.status, proven: report.proven, players: doc.querySelectorAll("video").length,
+      routeMatch: doc.location.pathname.split("/")[2] === args.reel, controls: report.controls };
     const visible = (el: Element) => {
       const box = el.getBoundingClientRect();
       return box.height > 0 && box.top >= 0 && box.bottom <= doc.documentElement.clientHeight;

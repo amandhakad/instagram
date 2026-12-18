@@ -149,24 +149,27 @@ export function rememberAuthor(code: string, user: string) {
 function activeGroup(doc: Document, code: string) {
   const user = playerAuthors.get(code);
   if (!user || [...playerAuthors.values()].filter(name => name === user).length !== 1) return null;
-  const matches = [...doc.querySelectorAll('div[role="group"]')].filter(group => {
-    if (!group.querySelector('[aria-label="Video player"] video') || group.querySelectorAll("video").length !== 1) return false;
-    const shares = group.querySelectorAll('div[aria-label^="Share post by "]');
-    if (shares.length !== 1 || shares[0].getAttribute("aria-label")?.toLowerCase() !== "share post by " + user) return false;
-    return [...group.querySelectorAll("a[href]")].some(link => {
-      const href = link.getAttribute("href");
-      if (!href) return false;
+  const matches = [...doc.querySelectorAll('[role="group"], article')].filter(group => {
+    const video = group.querySelector("video");
+    if (!video || group.querySelectorAll("video").length !== 1) return false;
+    const shares = group.querySelectorAll('[aria-label^="Share post by " i], [aria-label^="Share reel by " i]');
+    if (shares.length !== 1 || shares[0].getAttribute("aria-label")?.trim().toLowerCase()
+        .replace(/^share (post|reel) by @?/, "") !== user) return false;
+    if (![...group.querySelectorAll("a[href]")].some(link => {
       try {
-        const url = new URL(href, ORIGIN);
+        const url = new URL(link.getAttribute("href")!, ORIGIN);
         const label = (link.getAttribute("aria-label") ?? link.textContent ?? "").trim().toLowerCase();
-        return url.origin === ORIGIN && label === user + " reels";
+        return url.origin === ORIGIN && (label === user + " reels" ||
+          url.pathname.toLowerCase() === "/" + user + "/" || url.pathname.toLowerCase() === "/" + user + "/reels/");
       } catch { return false; }
-    });
+    })) return false;
+    const rect = video.getBoundingClientRect();
+    const height = doc.documentElement.clientHeight;
+    return height > 0 && rect.top < height / 2 && rect.bottom > height / 2 &&
+      Math.min(rect.bottom, height) - Math.max(rect.top, 0) >= height / 2;
   });
-  if (matches.length !== 1) return null;
-  const rect = matches[0].getBoundingClientRect();
-  const height = doc.documentElement.clientHeight;
-  return height > 0 && rect.top <= height * .1 && rect.bottom >= height * .9 ? matches[0] : null;
+  // Nested wrappers can describe the same player.
+  return new Set(matches.map(group => group.querySelector("video"))).size === 1 ? matches[0] : null;
 }
 
 // The tab can mount several players at once. A URL or the first visible video alone
@@ -175,7 +178,7 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
   const groups = new Set<Element>();
   const path = pathOf(doc);
   const tabCode = path.startsWith("/reels/") ? postRef(path)?.code : undefined;
-  const active = tabCode === code ? activeGroup(doc, code) : null;
+  const active = tabCode === code || path === "/reels/" ? activeGroup(doc, code) : null;
   for (const video of doc.querySelectorAll<HTMLVideoElement>("video")) {
     const fileCode = playerFiles.get(video.currentSrc || video.src);
     const posterCode = playerPosters.get(video.poster);
@@ -183,19 +186,20 @@ function reelGroups(doc: Document, code: string, action: ActAction) {
     let scope: Element | null = null;
     const codes = new Set<string>();
     if (fileCode) codes.add(fileCode);
-    if (active?.contains(video) && (video.currentSrc || video.src)?.startsWith("blob:")) codes.add(code);
-    if (posterCode && (fileCode || tabCode === posterCode)) codes.add(posterCode);
+    const matched = active?.contains(video);
+    if (matched && tabCode === code && (video.currentSrc || video.src)?.startsWith("blob:")) codes.add(code);
+    if (posterCode && (fileCode || tabCode === posterCode || matched)) codes.add(posterCode);
     for (let node = video.parentElement; node && node !== doc.body; node = node.parentElement) {
       if (node.querySelectorAll("video").length !== 1) break;
       if (node.tagName === "MAIN") break;
       scope = node;
       if (!group && node.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]') &&
           (action !== "save" || node.querySelector('svg[aria-label="Save"], svg[aria-label="Remove"]'))) group = node;
-      if (node.tagName === "ARTICLE" || (group && node.matches('div[role="group"]') && node.querySelector('[aria-label="Video player"]'))) break;
+      if (node.tagName === "ARTICLE" || (group && node.matches('[role="group"]') && (!matched || node.contains(active!)))) break;
     }
     if (!scope || !group) continue;
-    if (!fileCode && tabCode === code) {
-      for (const image of group.querySelectorAll<HTMLImageElement>("img")) {
+    if (!fileCode && (tabCode === code || matched)) {
+      for (const image of scope.querySelectorAll<HTMLImageElement>("img")) {
         const poster = playerPosters.get(image.currentSrc || image.src);
         if (poster) codes.add(poster);
       }

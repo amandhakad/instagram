@@ -160,7 +160,7 @@ async function go(context: string, url: string, here: (path: string) => boolean,
   return waitFor(context, status => here(pathOf(status.url)) && status.status === "ready", timeout);
 }
 
-interface AlignmentReport { status: string; playing?: number; animations?: number; players?: number; proven?: number }
+interface AlignmentReport { status: string; playing?: number; animations?: number; players?: number; proven?: number; routeMatch?: boolean; controls?: number }
 
 /** Follow one settled swipe. A later write always proves its control afresh. */
 export function alignPlayer(context: string, code: string, advance: number) {
@@ -211,7 +211,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     if (!current()) return false;
     const status = aligned ? "recent" : result?.value?.status;
     const here = aligned || result?.outcome === "observed" && (!status || status === "aligned" || status === "satisfied");
-    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, players: result?.value?.players, proven: result?.value?.proven, ms: Math.round(performance.now() - started) });
+    if (measuring()) hacklet.debug("reels.target", { status: status ?? result?.outcome, here, routeMatch: result?.value?.routeMatch, controls: result?.value?.controls, players: result?.value?.players, proven: result?.value?.proven, ms: Math.round(performance.now() - started) });
     if (here) return "here";
     if (status === "busy") return "busy";
     if (status === "ambiguous" || status === "bad-args") return false;

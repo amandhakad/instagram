@@ -455,3 +455,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0094: Bind unfollow confirmation to the original click
 
 2026-12-18, native parity phone follow-up. A reel or a profile can open the website's confirmation. Accept only a new, unique confirmation for the proven trigger in the same document. Reject conflicting identities. Keep a lost response uncertain. On a website check, read the matching profile before leaving and reconcile only that field when the person acknowledges the review. Never replay the write.
+
+## decision-0095: Match controls inside the active reel
+
+2026-12-18, native parity phone follow-up. Keep decision 0053's author and reel evidence. Instagram can mount the action rail beside the player and leave margins around the video. Use the visible single-player group, tolerate markup differences in accessible labels, and reject conflicting links. Allow a matching poster and author to identify the player on the uncoded tab. Keep navigation as the fallback for an absent player.
