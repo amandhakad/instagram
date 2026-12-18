@@ -668,7 +668,10 @@ export function peopleOf(json: unknown, me: string | null): { people: PersonRow[
     const person = personOf(row, null, me);
     if (person) people.push(person);
   }
-  return { people, more: hasMore(json) };
+  // A small list can still span two pages. big_list describes its size.
+  const next = isObject(json) && json.next_max_id;
+  const cursor = typeof next === "string" ? next.length > 0 : typeof next === "number" && next > 0;
+  return { people, more: cursor || hasMore(json) };
 }
 
 /** `friendships/show_many`: the viewer's status with each user id. */

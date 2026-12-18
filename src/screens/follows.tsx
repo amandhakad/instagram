@@ -6,6 +6,7 @@ import { profileUrl, type PersonRow } from "../model";
 import { FEEDS, normQuery } from "../shared/feeds";
 import { PeopleList } from "../components/people";
 import { ModeTabs, Notice, PageScroller, Skeleton, TopBar } from "../components/ui";
+import { metric } from "../data/metrics";
 import { useFeed } from "../ui/data";
 import { useRefresh, useScreenPage } from "../screen";
 
@@ -38,14 +39,24 @@ export function FollowsScreen() {
   const rows = useMemo(() => {
     const names = new Set([user.toLowerCase()]);
     const ids = new Set<string>();
-    return people.items.filter(row => {
+    const ambiguous = new Set<string>();
+    const members = people.items.filter(row => {
       const name = row.user.toLowerCase();
-      if (names.has(name) || (row.id && ids.has(row.id))) return false;
+      if (names.has(name)) return false;
       names.add(name);
+      if (row.id && ids.has(row.id)) ambiguous.add(row.id);
       if (row.id) ids.add(row.id);
       return true;
     });
+    // A shared id cannot confirm a follow action for either username.
+    return ambiguous.size ? members.map(row => row.id && ambiguous.has(row.id)
+      ? { ...row, id: null, button: null } : row) : members;
   }, [people.items, user]);
+  useEffect(() => {
+    if (active && here && !q && !asked && people.items.length) {
+      metric("people.rows", { which, received: people.items.length, shown: rows.length, complete: people.complete });
+    }
+  }, [active, here, q, asked, which, people.items.length, rows.length, people.complete]);
   const refresh = useRefresh(page, context);
   return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={user} />
@@ -57,7 +68,7 @@ export function FollowsScreen() {
     }))} />
     {searchable && <div className="search-field"><input type="search" placeholder="Search" aria-label={which === "followers" ? "Search followers" : "Search following"} maxLength={80} value={query} onChange={event => setQuery(event.target.value)} /></div>}
     <ScreenState name="people" feed={people} loading={<Skeleton label={`Loading ${asked ?? which}`} kind="people" />} empty={<Notice title={q ? "No results" : which === "followers" ? "No followers yet" : "Not following anyone yet"} />}>
-      <PeopleList id={`people:${key(FEEDS.people) ?? ""}`} people={rows} context={context} />
+      <PeopleList id={`people:${key(FEEDS.people) ?? ""}`} people={rows} context={context} virtual={!people.complete || rows.length > 32} />
       {!q && <LoadMore list="people" context={context} keys={people.keys} after={people.keys.at(-1) ?? null} complete={people.complete} />}
     </ScreenState>
   </PageScroller>;

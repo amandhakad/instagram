@@ -595,3 +595,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0129: Name fields directly and ask about discarding a draft in the applet
 
 2026-12-18, implementation choice after phone run 9. Refine decision 0121. Android exposed HTML IDs and detached labels. Give each editor a direct accessible name. Supply text for the icon buttons and keep hidden controls out of navigation. Use the router's leave callback to show a titled sheet. Keeping the draft cancels the pending leave.
+
+## decision-0130: Keep distinct connection names and honor a continuation cursor
+
+2026-12-18, implementation choice after phone run 9. Refine decision 0122. Run 9 counted 20 of 21 after run 8 counted 23. Keep tab isolation, self exclusion and suggestion filtering. Match the feed's case-insensitive username keys. A shared id cannot prove two names are one row or safely identify their follow controls. Give an explicit next cursor priority over big_list and mount small complete lists together. Record counts only. No evidence identifies a specific missing account.
