@@ -588,3 +588,7 @@ Decision 0070. A blocked message, comment or story reply keeps its draft and ask
 ### Pause for Instagram verification
 
 Decision 0072. The checkpoint feed reports a check on recognized paths or headings. The applet stops its screens, cancels waiting work and refuses page commands. Open Instagram reveals the same document. Done returns to the explanation until that context sees a signed-in owner. Home no longer scrolls the site at idle. Further automatic paging requires scroll progress on long lists. Missing layout checks back off twice. Verify app.checkpoint, Done, Back, account recovery and app.more without interacting with a challenge automatically.
+
+### Bound Home likes and saves
+
+Decision 0073. Home keeps targeting keys when the media batch shrinks. A missing article gets one jump based on its nearest known neighbor and one guarded lookup. The tap budget includes queue time. A partial or uncertain result cannot start another lookup or offer Retry. Compare app.home.target, app.act.report and app.write on distant posts and media details. A layout miss may still require opening the post. The live confirmation target is 1200 ms.

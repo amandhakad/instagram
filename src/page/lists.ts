@@ -99,5 +99,8 @@ export function settle(state: ListState, max: number, bytes: number, keepTail = 
  * site has taken off its page lies, above or below the articles it still shows.
  */
 let feedOrder: readonly string[] = [];
-export const setFeedOrder = (keys: readonly string[]) => { feedOrder = keys; };
+export const setFeedOrder = (keys: readonly string[]) => {
+  const cut = keys.length ? feedOrder.indexOf(keys[0]) : -1;
+  feedOrder = cut > 0 ? [...feedOrder.slice(0, cut), ...keys].slice(-150) : keys;
+};
 export const feedOrderOf = () => feedOrder;

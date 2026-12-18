@@ -109,6 +109,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (options.complete !== undefined) state.complete = options.complete;
     // Published only when a row, the order or `complete` changed: each publish wakes the app.
     const tail = way === "append" && (name === FEEDS.home || name === FEEDS.grid || name === FEEDS.comments || name === FEEDS.people || name === FEEDS.threads);
+    // Retain compact targeting keys even when carousel URLs fill the wire budget.
+    const order = name === FEEDS.home ? state.rows.slice(-POSTS_MAX).map(row => row.key) : [];
     const count = state.rows.length;
     if (!settle(state, options.max, BYTES_MAX, tail)) return;
     // Drop whole grid rows to keep the columns of the remaining tiles stable.
@@ -124,7 +126,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         state.rows[0] = { ...first, value: { ...first.value as object, continues: previous } };
         settle(state, options.max, BYTES_MAX + 256, true);
       }
-      setFeedOrder(state.rows.map(row => row.key));
+      setFeedOrder(order);
     }
     handle(name, key).publish(state.rows, state.complete === undefined ? {} : { complete: state.complete });
   };
@@ -429,6 +431,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   function switchAccount() {
     meId = null;
     resetExpected();
+    setFeedOrder([]);
     users.clear();
     codes.clear();
     lists.clear();

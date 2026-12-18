@@ -331,7 +331,7 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
       control.isConnected && locate(doc, args).control === control,
     steps,
     until: settled,
-    deadlineMs: WRITE_MS,
+    deadlineMs: pathOf(doc) === "/" && found.action !== "follow" ? 2300 : WRITE_MS,
   };
 }
 
@@ -451,22 +451,25 @@ const REVEAL_SHARE = 0.8;
  * `reveal({ code })`: brings the article of post `code` back onto the page when the site has taken
  * it off (it keeps a few articles of a long feed). The feed's order (`feedOrderOf`) says whether
  * it lies above or below the articles shown; one step scrolls that way and waits for its
- * permalink. A report when it is shown already or cannot be placed; the caller repeats a few
- * times and then writes, still failing closed when the article never shows.
+ * permalink. Only a mounted permalink permits a fresh guarded lookup.
  */
 export function reveal(doc: Document, args: { code?: unknown } | undefined, order: readonly string[] = feedOrderOf()): RevealReport | CommandSteps {
   const code = validCode(args?.code) ? args.code : null;
   if (!code) return { status: "bad-args", reason: "needs a code" };
   if (articlesOf(doc, code).length) return { status: "shown" };
   const at = order.indexOf(code);
-  const shown = [...doc.querySelectorAll("article")].map(article => order.indexOf(permalinkOf(article)?.code ?? "")).filter(index => index >= 0);
-  if (at < 0 || !shown.length) return { status: "not-found", reason: "the feed does not place this post" };
-  const direction = at < Math.min(...shown) ? -1 : 1;
+  const anchors = [...doc.querySelectorAll("article")].map(article => ({
+    index: order.indexOf(permalinkOf(article)?.code ?? ""), rect: article.getBoundingClientRect(),
+  })).filter(anchor => anchor.index >= 0);
+  if (at < 0 || !anchors.length) return { status: "not-found", reason: "the feed does not place this post" };
+  const nearest = anchors.reduce((a, b) => Math.abs(a.index - at) < Math.abs(b.index - at) ? a : b);
   const height = doc.defaultView?.innerHeight || 800;
+  const stride = nearest.rect.height || height * REVEAL_SHARE;
+  const y = nearest.rect.top + (at - nearest.index) * stride;
   return {
-    steps: [{ op: "scroll", to: { by: { y: Math.round(direction * REVEAL_SHARE * height) } } }],
-    until: now => articlesOf(now, code).length > 0,
-    deadlineMs: 2500,
+    steps: [{ op: "scroll", to: { by: { y: Math.round(y) } } }],
+    until: now => articlesOf(now, code).length === 1,
+    deadlineMs: 700,
   };
 }
 

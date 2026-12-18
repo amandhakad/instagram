@@ -147,7 +147,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
 
   async function execute(job: Job): Promise<Outcome> {
     const { input } = job;
-    const end = performance.now() + 15_000;
+    const end = quickToggle(input) ? job.started + 3500 : performance.now() + 15_000;
+    if (performance.now() >= end) { job.code = "QUEUE_TIMEOUT"; return "failed"; }
     if (!current(job)) return "failed";
     if (input.prepare) {
       job.locked = true;
@@ -155,7 +156,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       if (!place || place === "busy") { job.code = place || "TARGET"; return "failed"; }
       if (place === "individual") input.reel = undefined;
     }
-    if (!await waitReady(job, end)) { job.code = "NOT_READY"; return "failed"; }
+    if (!await waitReady(job, quickToggle(input) ? Math.min(end, performance.now() + 1000) : end)) { job.code = "NOT_READY"; return "failed"; }
     job.locked = true;
     if (job.clock) job.clock.held = elapsed(job.started);
     if (job.dry) {
@@ -296,6 +297,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   };
 }
 
+const quickToggle = (input: Decision) => !input.prepare && (input.action === "like" || input.action === "save");
+
 /** Only a pre-click refusal may lead to a second lookup. Never repeat an uncertain click. */
 async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outcome> {
   if (checkpoint.getSnapshot() || !current(job)) return "failed";
@@ -310,7 +313,12 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
       : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
   };
   type Report = ActReport | SendReport | { status: string };
-  const result = await page.invoke<Report>(command, args, { deadlineMs: action === "comment.like" ? 6000 : 18_000 });
+  const quick = quickToggle(input);
+  const remaining = () => Math.floor(job.started + 3500 - performance.now());
+  if (quick && remaining() < 400) { job.code = "TARGET_TIMEOUT"; return "failed"; }
+  const result = await page.invoke<Report>(command, args, {
+    deadlineMs: quick ? Math.min(2600, remaining()) : action === "comment.like" ? 6000 : 18_000,
+  });
   const value = result.value;
   job.code = value?.status ?? result.code ?? result.outcome;
   if (measuring() && (result.code === "NOT_ACTIONABLE" || result.code === "DEADLINE")) {
@@ -320,7 +328,8 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   }
   if (!current(job) || checkpoint.getSnapshot()) return "unknown";
   if (result.noop) return "satisfied";
-  if (value?.status) {
+  const possible = result.partial || result.completedSteps || result.outcome === "unknown";
+  if (value?.status && !possible) {
     if ("controls" in value && measuring()) {
       if ("thread" in value) metric("send.report", { status: value.status, accountMatch: value.accountMatch, controls: value.controls, dryRun: dry });
       else metric("act.report", { command, status: value.status, proven: value.proven, controls: value.controls, dryRun: dry });
@@ -328,12 +337,11 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     if (value.status === "satisfied") return "satisfied";
     if (dry && (value.status === "would-click" || value.status === "would-send")) return "dry-run";
     if ("thread" in value) job.message = value.reason;
-    if (value.status === "not-found" && command === "act" && action !== "follow" && !reel && reveal) {
-      for (let i = 0; i < 1 && !checkpoint.getSnapshot() && current(job); i++) {
-        const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: 4000 });
-        if (step.value?.status === "shown" || (!step.value && step.outcome === "observed")) return dispatch(hacklet, job, false);
-        if (step.value || step.code !== "DEADLINE") break;
-      }
+    if (value.status === "not-found" && quick && reveal && remaining() > 750) {
+      const step = await page.invoke<RevealReport>("reveal", { code: target }, { deadlineMs: 850 });
+      const shown = step.value?.status === "shown" || (!step.value && step.outcome === "observed");
+      metric("home.target", { shown, code: step.value?.status ?? step.code ?? step.outcome, ms: elapsed(job.started) });
+      if (shown && !checkpoint.getSnapshot() && current(job)) return dispatch(hacklet, job, false);
     }
     return "failed";
   }
@@ -349,7 +357,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     const read = await page.invoke<{ outcome: string }>("storyReplyResult", {}, { deadlineMs: 2000 });
     return read.value?.outcome === "sent" ? "ok" : read.value?.outcome === "refused" ? "failed" : "unknown";
   }
-  const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: 3000 });
+  const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: quick ? 400 : 3000 });
   const answer = read.value?.mutation;
   if (!answer && read.value?.roots?.length) metric("act.roots", { count: read.value.roots.length });
   job.requested = answer?.requested;

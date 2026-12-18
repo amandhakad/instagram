@@ -367,3 +367,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0072: Pause the applet for account checks
 
 2026-12-18, native parity follow-up. The developer requested a manual handoff. A website-only route can send Done back to the same check. Keep the applet paused until that context reports an owner outside the check. Only the person can open and operate the website. Cancel waiting work and limit automatic page requests to avoid needless traffic. The cause of the account check is unknown.
+
+## decision-0073: Bound Home targeting before a single click
+
+2026-12-18, native parity follow-up. The developer requested a short failure path. The old reveal loop could spend eight deadlines looking for a virtualized article. Jump by measured article spacing and keep the exact permalink guard. A scroll grants no permission to click. Retain the receipt if any effect is uncertain.
