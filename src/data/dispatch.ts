@@ -1,3 +1,5 @@
+import type { Router } from "hacklet/sdk/router";
+import { ORIGIN, postRef, validCode } from "../model.ts";
 import type { Hacklet } from "hacklet/sdk";
 import type { Mutation } from "../shared/feeds.ts";
 import { current, flag, type Job, type Outcome } from "./actions.ts";
@@ -8,12 +10,47 @@ import type { SendReport } from "../adapter/pages.ts";
 import { reserveReceipt } from "./receipts.ts";
 
 export async function execute(
-  hacklet: Hacklet, job: Job, ready: (job: Job) => boolean,
+  hacklet: Hacklet, router: Router, job: Job, ready: (job: Job) => boolean,
   waitReady: (job: Job, end: number) => Promise<boolean>,
   review: (job: Job, consume?: () => Promise<void>) => void,
 ): Promise<Outcome> {
   if (checkpoint.getSnapshot()) return "failed";
   const { input } = job;
+  const page = hacklet.context(input.context);
+  const media = input.media;
+  if (media && input.action === "like" && router.status(input.context).routeId === "home") {
+    const live = () => current(job) && !checkpoint.getSnapshot() && !router.revealed() && router.screen()?.key === media;
+    if (!live() || !validCode(input.target)) return "failed";
+    const { index, url } = page.state;
+    // Resolve a virtualized article before taking a grant. A permalink
+    // navigation must never be a response to an uncertain click.
+    const check = await page.invoke<ActReport>("media.target", { action: "like", code: input.target, on: input.on }, { deadlineMs: 1200 });
+    const status = check.value?.status;
+    metric("home.media", { status, controls: check.value?.controls, proven: check.value?.proven });
+    if (!live() || page.state.url !== url || !status) return "failed";
+    if (status === "busy") { job.code = "busy"; return "failed"; }
+    if (status === "not-found" || status === "no-control") {
+      job.locked = true;
+      if (job.clock) job.clock.navigated = true;
+      const here = () => postRef(page.state.url)?.code === input.target && page.state.index === index + 1;
+      await page.navigate(ORIGIN + "/p/" + input.target + "/", { mode: "push", sameDocument: false });
+      const targeted = () => live() && here() && ready(job);
+      job.individual = true;
+      let outcome: Outcome | undefined;
+      try {
+        if (!await waitReady(job, performance.now() + 12_000) || !targeted()) {
+          job.code = "NOT_READY";
+          return "failed";
+        }
+        outcome = await perform(hacklet, job, targeted, review);
+        return outcome;
+      } finally {
+        if (live() && here() && outcome !== "unknown" && (!job.submission || outcome !== undefined)) {
+          await page.back().catch(() => metric("home.media", { status: "return-failed" }));
+        }
+      }
+    }
+  }
   const end = quickToggle(input) ? job.started + 3500 : performance.now() + 15_000;
   if (performance.now() >= end) { job.code = "QUEUE_TIMEOUT"; return "failed"; }
   if (!current(job)) return "failed";
@@ -25,6 +62,14 @@ export async function execute(
   }
   if (!await waitReady(job, quickToggle(input) || input.storyUrl || input.reel ? Math.min(end, performance.now() + 1200) : end)) { job.code = "NOT_READY"; return "failed"; }
   job.locked = true;
+  return perform(hacklet, job, () => ready(job), review);
+}
+
+async function perform(
+  hacklet: Hacklet, job: Job, ready: () => boolean,
+  review: (job: Job, consume?: () => Promise<void>) => void,
+): Promise<Outcome> {
+  const { input } = job;
   if (job.clock) job.clock.held = elapsed(job.started);
   if (job.dry) {
     const outcome = await dispatch(hacklet, job);
@@ -48,7 +93,7 @@ export async function execute(
     return input.text ? "blocked" : "unknown";
   }
   const result = await hacklet.actions.perform(job.account, receipt.key, input.on, () => current(job), async submission => {
-    if (!ready(job)) { job.code = "NOT_READY"; return "failed" as const; }
+    if (!ready()) { job.code = "NOT_READY"; return "failed" as const; }
     job.submission = submission;
     return dispatch(hacklet, job);
   }, answer => answer === "unknown" ? "unknown" : answer === "ok" || answer === "satisfied" ? "confirm" : "reject");
@@ -76,7 +121,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
       : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
   };
   type Report = ActReport | SendReport | { status: string };
-  const quick = quickToggle(input);
+  const quick = quickToggle(input) && !job.individual;
   const remaining = () => Math.floor(job.started + 3500 - performance.now());
   if (quick && remaining() < 400) { job.code = "TARGET_TIMEOUT"; return "failed"; }
   const result = await page.invoke<Report>(command, args, {

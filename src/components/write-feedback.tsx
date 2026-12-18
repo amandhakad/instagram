@@ -83,6 +83,9 @@ export function WriteFeedback() {
     </>;
   };
 
+  // Android exposes viewer dialogs separately. Keep the notice and its
+  // recovery action inside the front dialog while it is on screen.
+  const viewer = toast && document.querySelector('.stage:not([inert]):not([data-covered]) :is(.viewer, .sv)[role="dialog"]');
   return <>
     {toast && !(toast.commentPost && document.querySelector(`.cm-list[data-comments="${CSS.escape(toast.commentPost)}"]`)) && createPortal(<aside className="write-toast" role="alert">
       <span>{toast.text}</span>
@@ -93,7 +96,7 @@ export function WriteFeedback() {
         else if (toast.action === "View website") router.viewWebsite(toast.context);
         else toast.retry?.();
       }}>{toast.action}</button>}
-    </aside>, document.body)}
+    </aside>, viewer || document.body)}
     {!toast && !open && !unfollow && reviews.length > 0 &&
       <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
     <BottomSheet key={visited ? "returned" : "review"} open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}

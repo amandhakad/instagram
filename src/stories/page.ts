@@ -15,8 +15,8 @@ const STORY_PATH = /^\/stories\/([A-Za-z0-9._]{1,30})\/(\d{1,30})\/?$/;
 const GATE = 'div[role="button"], button';
 const PAUSE = 'svg[aria-label="Pause"]';
 const PLAY = 'svg[aria-label="Play"]';
-const LIKE = 'svg[aria-label="Like"]';
-const UNLIKE = 'svg[aria-label="Unlike"]';
+const LIKE = '[aria-label="Like" i]';
+const UNLIKE = '[aria-label="Unlike" i]';
 const REPLY = 'textarea[placeholder^="Reply to"], textarea[placeholder^="Send message"]';
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
@@ -58,32 +58,39 @@ export function storyPause(doc: Document, args?: Record<string, unknown>): Resul
   return { steps: [{ op: "click", target: { css: control } }], until: now => now.querySelector(want) !== null, deadlineMs: 3000 };
 }
 
-function storyControl(doc: Document, item: string) {
-  if (storyHere(doc)?.item !== item) return null;
-  const controls = [...doc.querySelectorAll(LIKE + "," + UNLIKE)].filter(icon =>
-    !icon.closest('article, [role="article"], [aria-hidden="true"]'));
-  if (controls.length !== 1) return null;
-  const icon = controls[0];
-  const dialog = icon.closest('[role="dialog"]');
-  if ([...doc.querySelectorAll('[role="dialog"]')].some(other => other !== dialog)) return null;
-  const scope = dialog ?? doc;
-  const has = (selector: string) => [...scope.querySelectorAll(selector)].some(node =>
-    !node.closest('article, [role="article"], [aria-hidden="true"], nav, [role="navigation"]'));
-  const viewer = has([REPLY, PLAY, PAUSE].join(",")) ||
-    has('svg[aria-label="Close"]') && has('svg[aria-label="Direct"]') &&
-    has('svg[aria-label="Toggle audio"], svg[aria-label="Menu"]');
-  return viewer && icon.closest('button,[role="button"]') ? icon : null;
+/** Never borrow a heart from Home behind the story or another dialog. */
+function storyControls(doc: Document, item: string) {
+  const exact = storyHere(doc)?.item === item;
+  const gate = exact && [...doc.querySelectorAll(GATE)].some(node => clean(node.textContent) === "View story");
+  const excluded = 'article, [role="article"], [aria-hidden="true"], [hidden], nav, [role="navigation"]';
+  const replies = [...doc.querySelectorAll<HTMLTextAreaElement>(REPLY)].filter(box =>
+    !box.disabled && !box.readOnly && !box.closest(excluded) && box.getBoundingClientRect().height > 0);
+  const hearts = new Map<Element, boolean>();
+  let conflict = false;
+  for (const icon of doc.querySelectorAll(LIKE + "," + UNLIKE)) {
+    const button = icon.closest('button,[role="button"]');
+    if (!button || button.closest(excluded)) continue;
+    const liked = icon.matches(UNLIKE);
+    if (hearts.has(button) && hearts.get(button) !== liked) conflict = true;
+    hearts.set(button, liked);
+  }
+  const heart = hearts.size === 1 && !conflict ? [...hearts.keys()][0] : null;
+  const dialogs = [...doc.querySelectorAll('[role="dialog"],[role="alertdialog"]')];
+  const scope = heart?.closest('[role="dialog"]') ?? replies[0]?.closest('[role="dialog"]') ?? doc;
+  const blocked = dialogs.some(dialog => dialog !== scope);
+  const has = (selector: string) => [...scope.querySelectorAll(selector)].some(node => !node.closest(excluded));
+  const reply = exact && !gate && !blocked && replies.length === 1 && scope.contains(replies[0]);
+  const viewer = reply || has([PLAY, PAUSE].join(",")) ||
+    has('[aria-label="Close"]') && has('[aria-label="Direct"]') &&
+    has('[aria-label="Toggle audio"], [aria-label="Menu"]');
+  const reason = !exact ? "item" : gate ? "gate" : blocked ? "dialog" : !viewer ? "viewer"
+    : !hearts.size ? "missing" : !heart ? "ambiguous" : "ready";
+  const liked = reason === "ready" && heart ? hearts.get(heart)! : null;
+  return { heart, report: { liked, gate, reply, reason, controls: hearts.size } };
 }
 
 export function storyHeart(doc: Document, args?: Record<string, unknown>) {
-  const item = itemArg(args);
-  const icon = storyControl(doc, item);
-  const gate = storyHere(doc)?.item === item && [...doc.querySelectorAll(GATE)].some(node => clean(node.textContent) === "View story");
-  const replies = [...doc.querySelectorAll<HTMLTextAreaElement>(REPLY)].filter(box =>
-    !box.disabled && !box.readOnly && !box.closest('article, [role="article"], [aria-hidden="true"], [hidden]'));
-  const reply = storyHere(doc)?.item === item && !gate && replies.length === 1 &&
-    (!icon || icon.closest('[role="dialog"]') === replies[0].closest('[role="dialog"]'));
-  return { liked: icon?.matches(UNLIKE) ?? null, gate, reply };
+  return storyControls(doc, itemArg(args)).report;
 }
 
 /** Toggle only the unique control on this exact story. */
@@ -91,16 +98,17 @@ export function storyLike(doc: Document, args?: Record<string, unknown>): Result
   const item = itemArg(args);
   proveItem(doc, item);
   const on = args?.on !== false;
-  const state = storyHeart(doc, args).liked;
+  const { heart, report: { liked: state } } = storyControls(doc, item);
   if (state === on) return { satisfied: true };
-  const icon = storyControl(doc, item);
-  const heart = icon?.closest('button,[role="button"]');
   if (state === null || !heart) return { status: "no-control" };
   if (args?.dryRun) return { status: "would-click" };
   const token = String(args?.write);
   expect({ token, action: "like", on, id: item });
   return {
-    guard: element => element === heart && heart.contains(icon!) && storyHeart(doc, args).liked === state,
+    guard: element => {
+      const live = storyControls(doc, item);
+      return element === heart && live.heart === heart && live.report.liked === state;
+    },
     steps: [{ op: "click", target: { css: cssPath(heart), strict: true } }],
     until: () => resultOf(token) !== null,
     deadlineMs: 6000,

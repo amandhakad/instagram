@@ -25,14 +25,14 @@ export function invoked<A>(input: PendingInput, command: string): A | undefined 
  * A like, save or follow as it shows: the write's state while it runs or after it was taken, the
  * record's otherwise. A failed write shows the record's state again and says so.
  */
-export function useWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, context: string) {
+export function useWrite(action: WriteAction, target: string, id: string | null | undefined, value: boolean, context: string, media?: string) {
   const { actions } = useData();
   // This target's entry only: a write on another post does not render this one again.
   const read = useCallback(() => actions.shown(action, target), [actions, action, target]);
   const entry = useSyncExternalStore(actions.version.subscribe, read, read);
   const shown = entry?.on ?? value;
   const toggle = () => {
-    const input = { action, target, id, on: !shown, context };
+    const input = { action, target, id, on: !shown, context, media };
     if (action === "follow" && shown && entry?.phase !== "unknown") actions.unfollow.set(input);
     else void actions.write(input);
   };

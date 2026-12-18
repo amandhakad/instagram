@@ -117,8 +117,9 @@ const verifiedIn = (root: Element) => root.querySelector('svg[aria-label="Verifi
 
 /** The link that holds a post's time: its permalink. */
 export function permalinkOf(article: Element) {
-  for (const link of article.querySelectorAll("a[href]")) {
-    if (!link.querySelector("time")) continue;
+  for (const time of article.querySelectorAll("a[href] time")) {
+    const link = time.closest("a[href]");
+    if (!link) continue;
     const ref = postRef(link.getAttribute("href"));
     if (ref) return ref;
   }

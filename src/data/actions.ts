@@ -3,7 +3,7 @@ import type { Hacklet } from "hacklet/sdk";
 import type { Store } from "hacklet/sdk/data";
 import type { Router } from "hacklet/sdk/router";
 import type { SessionValue } from "../shared/feeds.ts";
-import { ORIGIN, type PostView } from "../model.ts";
+import { ORIGIN, postRef, type PostView } from "../model.ts";
 import { owner, epoch } from "./account.ts";
 import { metric, startWrite, type WriteClock } from "./metrics.ts";
 import { pageQueue } from "./page-queue.ts";
@@ -27,6 +27,7 @@ export interface WriteInput {
   reel?: string;
   post?: string;
   storyUrl?: string;
+  media?: string;
   prepare?: (clock: WriteClock, remaining: number) => Promise<"here" | "individual" | "busy" | false>;
 }
 type Decision = Omit<WriteInput, "action"> & { action: Kind; parent?: string; text?: string };
@@ -130,7 +131,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const page = hacklet.context(job.input.context).state;
     const route = router.status(job.input.context);
     return !checkpoint.getSnapshot() && current(job) && s.status === "ready" && !!s.value && s.value.user.toLowerCase() === job.account &&
-      page.bound && !page.loading && (job.input.storyUrl ? sameStory(page.url, job.input.storyUrl) : route.status === "ready" && !route.stale);
+      page.bound && !page.loading && (!job.individual || !job.input.media || postRef(page.url)?.code === job.input.target) &&
+      (job.input.storyUrl ? sameStory(page.url, job.input.storyUrl) : route.status === "ready" && !route.stale);
   };
 
   /** A missing session during a reload does not change the owner of a queued tap. */
@@ -207,7 +209,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     else if (outcome === "failed") {
       if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, commentPost, text: "Couldn't confirm your account.", action: "Reload" });
       else if (code === "busy") notice.set({ context, commentPost, text: "Instagram is asking something.", action: "View website" });
-      else if (!input.text) notice.set({ context, commentPost, text: input.action === "story.like" && (code === "TARGET" || code === "no-control")
+      else if (input.text) notice.set({ context, text: "Couldn't " + verb(input) + "." });
+      else notice.set({ context, commentPost, text: input.action === "story.like" && (code === "TARGET" || code === "no-control")
         ? "Instagram didn't open this story. Try again." : "Couldn't " + verb(input) + ".", action: "Retry", retry: () => {
         if (current(job) && job.dry === flag("dryRun")) void submit({ ...input });
       } });
@@ -216,7 +219,11 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
 
   async function submit(input: Decision): Promise<{ outcome: Outcome; message?: string }> {
     if (checkpoint.getSnapshot()) return { outcome: "failed" };
-    if (switching.getSnapshot()) return { outcome: "failed", message: "Wait for the account change." };
+    if (switching.getSnapshot()) {
+      const message = "Wait for the account change.";
+      notice.set({ context: input.context, text: message });
+      return { outcome: "failed", message };
+    }
     const { context, target, action } = input;
     const key = keyOf(action, target);
     if (reviews.getSnapshot().some(entry => entry.key === key)) {
@@ -265,7 +272,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const outcome = await pages.schedule(context, true, async () => {
       try {
         const { execute } = await import("./dispatch.ts");
-        return await execute(hacklet, job, ready, waitReady, review);
+        return await execute(hacklet, router, job, ready, waitReady, review);
       }
       catch {
         if (!job.submission) return "failed";

@@ -22,9 +22,11 @@ export async function reserveReceipt({ storage, actions }: Hacklet, account: str
     key,
     async release() {
       // perform can lose its consume reply. Never orphan an unread receipt.
-      if ((await actions.lookup(account, key)).length) return;
-      const saved = await storage.get<{ key: string }>(address.collection, address.key);
-      if (saved.document?.value.key !== key) return;
+      const [unread, saved] = await Promise.all([
+        actions.lookup(account, key),
+        storage.get<{ key: string }>(address.collection, address.key),
+      ]);
+      if (unread.length || saved.document?.value.key !== key) return;
       await storage.commit({
         checks: [{ ...address, expectedRevision: saved.document.revision }],
         deletes: [address],

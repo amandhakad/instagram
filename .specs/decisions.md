@@ -583,3 +583,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0126: Open the selected reel before a write when the tab misses
 
 2026-12-18, implementation choice after phone run 9. Supersede the tab refusal in decisions 0105 and 0114. A scroll alone does not prove the reel. Use a visible matched control or open the tapped permalink once, as in the earlier successful phone run. Unfollow still uses the profile. Show pending status through navigation. Restore the tab after a resolved action and leave uncertain actions for review.
+
+## decision-0127: Prepare viewer controls before dispatch
+
+2026-12-18, implementation choice after phone run 9. Extend decisions 0073 and 0117. When Instagram has removed a Home article, open its post before submitting the media viewer action. Keep the overlay visible and restore Home after a resolved result. On stories, inspect the exact item and named controls independently of replies. Permit a single full load for a stale viewer, never a second effect. Keep feedback inside the active viewer.

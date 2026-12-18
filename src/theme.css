@@ -281,6 +281,7 @@ svg.selected { stroke-width: 2.4; }
   border-radius: 16px; background: #222; color: white; box-shadow: 0 2px 12px #0003;
 }
 .write-toast { right: 12px; justify-content: space-between; }
+.viewer > .write-toast, .sv > .write-toast { position: absolute; bottom: calc(84px + env(safe-area-inset-bottom)); }
 .write-toast button { color: #9bcfff; font-weight: 600; min-height: 48px; }
 .check-writes { position: static; z-index: auto; order: 1; flex: none; align-self: center; margin-block: 4px; font-size: 13px; }
 .review-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; }

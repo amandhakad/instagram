@@ -1,5 +1,5 @@
 import { rememberStory } from "../navigation";
-import { epoch } from "../data/account";
+import { epoch, owner } from "../data/account";
 import { claim, release } from "../ui/video.ts";
 import { watched } from "../data/watched.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
@@ -609,26 +609,49 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     visibleNow.current = front;
     return () => { visibleNow.current = false; };
   }, [front]);
+  const reloaded = useRef(false);
   const prepareHeart = async () => {
     const turn = epoch;
     const page = hacklet.context(STORY_CONTEXT);
     const live = () => turn === epoch && visibleNow.current && sameStory(page.state.url, url);
     const start = performance.now();
-    // StoryScreen owns navigation and the gate. Never reload for a heart.
+    type Heart = ReturnType<typeof import("./page").storyHeart> & { accountMatch: boolean };
+    let loaded = false;
     for (let probe = 0; probe < 2 && live(); probe++) {
-      if (page.state.bound && !page.state.loading) {
-        const result = await page.command<{ liked: boolean | null; reply: boolean }>("story.heart", { item: item.id }, { deadlineMs: 500 });
-        if (!live() || result.outcome !== "done") break;
-        if (result.value) setCanReply(result.value.reply);
-        if (typeof result.value?.liked === "boolean") {
-          setInitial(result.value.liked);
-          metric("story.target", { ready: true, loaded: false, ms: Math.round(performance.now() - start) });
-          return "here" as const;
-        }
+      const result = await page.command<Heart>("story.heart", { item: item.id, account: owner }, { deadlineMs: 1200 });
+      const found = result.value;
+      metric("story.lookup", { probe, reason: found?.reason ?? result.outcome, controls: found?.controls,
+        accountMatch: found?.accountMatch, reply: found?.reply });
+      if (!live() || !found || result.outcome !== "done") break;
+      setCanReply(found.reply);
+      if (typeof found.liked === "boolean" && found.accountMatch) {
+        setInitial(found.liked);
+        metric("story.target", { ready: true, loaded, ms: Math.round(performance.now() - start) });
+        return "here" as const;
       }
-      if (!probe) await new Promise(resolve => setTimeout(resolve, 220));
+      if (probe || found.reason === "dialog" || found.reason === "ambiguous") break;
+      if (found.gate) {
+        await page.command("storyView", {}, { deadlineMs: 3000 });
+      } else if (found.reason === "viewer" && !reloaded.current) {
+        // A history move can leave the entire Home document at a story URL.
+        // One full visit, then one read. Never navigate after dispatch.
+        reloaded.current = loaded = true;
+        const generation = page.state.generation;
+        await page.navigate(url, { mode: "replace", sameDocument: false });
+        await new Promise<void>(resolve => {
+          const finish = () => { clearTimeout(timer); off(); resolve(); };
+          const check = () => {
+            if (!live() || page.state.generation !== generation && page.state.bound && !page.state.loading) finish();
+          };
+          const timer = setTimeout(finish, 5000);
+          const off = page.subscribe(check);
+          check();
+        });
+        if (!live() || page.state.generation === generation) break;
+        await page.command("storyView", {}, { deadlineMs: 3000 });
+      } else await new Promise(resolve => setTimeout(resolve, 350));
     }
-    metric("story.target", { ready: false, loaded: false, ms: Math.round(performance.now() - start) });
+    metric("story.target", { ready: false, loaded, routeMatch: live(), ms: Math.round(performance.now() - start) });
     return false;
   };
   const onLike = () => {
@@ -640,9 +663,8 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     void actions.write({ action: "story.like", context: STORY_CONTEXT, target: own, storyUrl: url, on: !liked, prepare: prepareHeart }).then(outcome => {
       if (!visibleNow.current) return;
       onTyping(input.current?.matches(":focus") ?? false);
-      setNote(outcome === "unknown" || outcome === "blocked" ? "Check this like on Instagram before trying again."
-        : outcome === "failed" ? "Couldn't verify this story or account. Open it on Instagram."
-        : outcome === "dry-run" ? "Dry run. Nothing sent." : null);
+      // The shared notice survives automatic advancement to the next item.
+      setNote(null);
     });
   };
   const send = async (message: string) => {

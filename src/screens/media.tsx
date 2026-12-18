@@ -44,7 +44,7 @@ export function MediaScreen() {
   const slides = post ? slidesOf(post) : [];
   const start = Math.min(Number(screen?.params.slide ?? 0) || 0, Math.max(0, slides.length - 1));
   const [index, setIndex] = useState(start);
-  const like = useWrite("like", code, post?.id, post?.liked ?? false, context);
+  const like = useWrite("like", code, post?.id, post?.liked ?? false, context, screen?.key);
   const bounce = useBounce(like.shown);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -227,6 +227,7 @@ export function MediaScreen() {
           </div>)}
         </div>}
     </div>
+    {like.busy && <p className="viewer-error" role="status">Updating like…</p>}
     <div className="viewer-chrome">
       <button type="button" className="viewer-close" aria-label="Close" onClick={close}><Icon name="close" /></button>
       {slides.length > 1 && <span className="slide-count">{index + 1}/{slides.length}</span>}

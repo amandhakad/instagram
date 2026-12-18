@@ -135,6 +135,10 @@ export default definePageModule({
     actResult: ({ document }, args) => actResult(document, args?.write),
     reveal: ({ document }, args) => reveal(document, args),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */
+    "media.target": ({ document }, args) => {
+      const { status, controls, proven } = locate(document, { action: "like", code: args.code, on: args.on }).report;
+      return { status, controls, proven };
+    },
     locate: ({ document }, args) => locate(document, { ...args, dryRun: true }).report,
     "page.motion": ({ document }, args) => {
       if (document.location.origin !== ORIGIN) return [];
@@ -146,7 +150,7 @@ export default definePageModule({
     // The native story viewer's website side (decision-0020, `src/stories/page.ts`).
     storyView: ({ document }) => storyView(document),
     storyPause: ({ document }, args) => storyPause(document, args),
-    "story.heart": ({ document }, args) => storyHeart(document, args),
+    "story.heart": ({ document }, args) => ({ ...storyHeart(document, args), accountMatch: sameAccount(document, args) }),
     storyLike: ({ document }, args) => storyLike(document, args),
     storyReply: ({ document }, args) => storyReply(document, args),
     storyReplyResult: ({ document }) => storyReplyResult(document),
