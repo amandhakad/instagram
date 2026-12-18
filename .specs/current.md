@@ -620,3 +620,7 @@ Decision 0079. Post cards can use a second image from the same author in an Inst
 ### Keep the last screen through context recovery
 
 Decision 0080. Each held feed can show its last usable snapshot as stale during a transient reset. Closing the store clears the snapshot. The applet saves a screen kind and pixel offset with the selected tab. After router restoration it follows layout changes until the offset fits or the person interacts. Check app.resume.screen and app.scroll.restore on Home and profile after short and long absences. A full process closure still needs live data. A shorter or reordered feed can only approximate the previous location.
+
+### Reveal the current story
+
+Decision 0081. The viewer handles Android Back only while visible. View website leaves the story page in place, switches to its primary context when needed and aligns a missing item. Done can restore the overlay even when Instagram stays on a website-only story route. Restored parameters identify the current person and item. Compare app.story.reveal and app.navigation on a later item and a later account. Check Done, Android Back and swipe dismissal. Story viewing can mark an item seen on Instagram.

@@ -1,3 +1,4 @@
+import { rememberStory } from "../navigation";
 import { playback } from "../reels/session";
 import { claim, release } from "../ui/video.ts";
 import { watched } from "../data/watched.ts";
@@ -36,7 +37,7 @@ const LEAVE_MS = 1200;
 const FULL_LOAD_MS = 2000;
 /** Instagram's quick reactions, as its reply box shows them. */
 const REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"];
-const GUARD = "story-viewer";
+
 const EASE_OUT = "cubic-bezier(.2,.8,.2,1)";
 const EASE_IN = "cubic-bezier(.4,0,1,1)";
 
@@ -76,7 +77,7 @@ export function StoryScreen() {
   const screen = useScreen();
   const params = screen?.params ?? {};
   const hacklet = useHacklet();
-  const { back, navigate, setLeaveGuard, onConfirmLeave, viewWebsite } = useRouterActions();
+  const { back, navigate, viewWebsite } = useRouterActions();
   const front = useVisibleScreen();
   const reels = useList<StoryReel>(FEEDS.storyMedia, STORY_CONTEXT);
   const rings = useList<StoryRing>(FEEDS.stories, STORY_CONTEXT);
@@ -129,7 +130,6 @@ export function StoryScreen() {
     if (isStoryUrl(context.state.url) && steps > 0) void context.back(steps).catch(() => {});
     const started = Date.now();
     const finish = () => {
-      setLeaveGuard(null);
       if (then) then();
       else back();
     };
@@ -137,11 +137,10 @@ export function StoryScreen() {
       if (!isStoryUrl(hacklet.context(STORY_CONTEXT).state.url)) return finish();
       if (Date.now() - started < LEAVE_MS) return void setTimeout(wait, 50);
       // The page stayed in the story: Home in its place, which also closes the viewer.
-      setLeaveGuard(null);
       navigate({ url: `${new URL(hacklet.context(STORY_CONTEXT).state.url).origin}/`, context: STORY_CONTEXT, mode: "replace", sameDocument: true });
     };
     wait();
-  }, [back, from, hacklet, navigate, setLeaveGuard]);
+  }, [back, from, hacklet, navigate]);
 
   /** Shrinks the card back to its ring (or down and away), fades the backdrop, then leaves. */
   const close = useCallback((then?: () => void) => {
@@ -167,35 +166,36 @@ export function StoryScreen() {
     }, ms);
   }, [closing, key, leave]);
 
-  // Back (Android's, or the stack's) runs the same close: a leave guard hands it to the viewer.
+  // A leave guard also runs before View website. Only Android Back should
+  // take the hidden page out of the story before closing the viewer.
   useEffect(() => {
-    setLeaveGuard(GUARD);
-    const stop = onConfirmLeave((message, go) => {
-      if (message === GUARD) close(go);
-      else if (window.confirm(message)) go();
-    });
-    return () => { stop(); };
-  }, [close, onConfirmLeave, setLeaveGuard]);
+    if (!front) return;
+    return hacklet.onBack(() => { close(); return true; });
+  }, [front, hacklet, close]);
 
   /** Shows Instagram's own viewer, which the page behind already shows: for what the native one cannot do. */
   const toWebsite = useCallback(() => {
     left.current = true;
-    setLeaveGuard(null);
     viewWebsite(STORY_CONTEXT);
-  }, [setLeaveGuard, viewWebsite]);
+  }, [viewWebsite]);
 
   // ---- The page behind follows the story shown. ---------------------------------------------------
 
   const viewGate = useCommand("storyView", STORY_CONTEXT);
   // A user key is the lowercased name: the account the person turned to, before its media came.
   const shownUser = reel?.user ?? ringOf.get(key)?.user ?? (key === params.key ? params.user : null) ?? (key.startsWith("highlight:") ? "" : key);
+  useLayoutEffect(() => {
+    if (!front || !key || !shownUser && !key.startsWith("highlight:")) return;
+    return rememberStory({ ...params, key, user: shownUser, item: item?.id ?? "" },
+      storyUrl(key, shownUser, item?.id));
+  }, [front, key, shownUser, item?.id, params]);
   const hasReel = reel !== null;
   const hasReelRef = useRef(hasReel);
   hasReelRef.current = hasReel;
   /** Accounts whose story page was loaded as a full document once, when a same-document move brought no media. */
   const fullLoads = useRef(new Set<string>());
   useEffect(() => {
-    if (!key || closing || left.current) return;
+    if (!front || !key || closing || left.current) return;
     const context = hacklet.context(STORY_CONTEXT);
     let fallback: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
@@ -220,7 +220,7 @@ export function StoryScreen() {
       } else void viewGate(undefined).catch(() => {});
     }, 150);
     return () => { clearTimeout(timer); if (fallback) clearTimeout(fallback); };
-  }, [key, item?.id, shownUser, closing, hacklet, viewGate, params.key]);
+  }, [front, key, item?.id, shownUser, closing, hacklet, viewGate, params.key]);
 
   // ---- Moving through the stories. ---------------------------------------------------------------
 

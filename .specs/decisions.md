@@ -399,3 +399,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0080: Keep screen data in memory and save only a position
 
 2026-12-18, native parity follow-up. The host can discard a context before it closes the applet. Keep usable snapshots within their account-bound stores through loading. The router already saves the route. Pair its restored entry with a scroll offset and cancel restoration on touch. Never save feed records or item identifiers.
+
+## decision-0081: Keep story reveal separate from Back
+
+2026-12-18, native parity follow-up. The SDK invokes the leave guard before opening a website from an overlay. Treating it as Back first left the story. Handle Android Back directly while the viewer is frontmost and preserve the current item for website return.

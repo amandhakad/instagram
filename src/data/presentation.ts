@@ -2,6 +2,8 @@ import { checkpoint } from "./checkpoint.ts";
 import type { RouterOptions } from "hacklet/sdk/router";
 import { MUSIC_CONTEXT_IDS } from "../shared/music.ts";
 
+export const storyReturn = { pending: false };
+
 /**
  * When the website shows instead of the applet, decided here and nowhere else: the person chose
  * View website (or the router sent them to sign in), the page needs an account it does not have,
@@ -15,6 +17,7 @@ export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => 
   if (checkpoint.getSnapshot() === context.id && context.pin !== "user") return "custom";
   if (context.pin !== "none") return "website";
   if (context.url === null) return "custom";
+  if (storyReturn.pending && context.id === "primary" && new URL(context.url).pathname.startsWith("/stories/")) return "custom";
   if (route === null || route.website) return "website";
   return context.page.status === "auth" ? "website" : "custom";
 };

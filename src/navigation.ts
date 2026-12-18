@@ -1,3 +1,4 @@
+import { storyReturn } from "./data/presentation";
 import { owner } from './data/account';
 import { checkpoint } from "./data/checkpoint";
 import { chooseTab, installTabs } from "./tabs";
@@ -6,6 +7,12 @@ import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
 import { ORIGIN } from "./model";
 import { markLeaving, resolveHost, takeResume } from "./reels/session";
+
+let story: { params: Record<string, string>; url: string } | null = null;
+export function rememberStory(params: Record<string, string>, url: string) {
+  const current = story = { params, url };
+  return () => { if (story === current) story = null; };
+}
 
 const home = ORIGIN + "/";
 export let finishAccountLogin: (source: string, index: number, url: string) => void;
@@ -55,7 +62,14 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   // On a website-only route Hacklet already requested Back before calling onDone.
   // On a pinned post it only uncovered the post, so we still owe the feed one Back.
   const done = router.onDone(context => {
-    if (checkpoint.getSnapshot()) { origin = viewer = null; return; }
+    if (checkpoint.getSnapshot()) { storyReturn.pending = false; origin = viewer = null; return; }
+    if (viewer?.screen === "story" && viewer.context === context && !router.state.overlay.length) {
+      const target = viewer;
+      storyReturn.pending = false;
+      viewer = null;
+      if (router.status(context).signedIn !== false) router.navigate({ screen: "story", params: target.params });
+      return;
+    }
     if (origin?.context !== context) return;
     const from = origin;
     origin = null;
@@ -139,7 +153,7 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   syncWebsite();
   let seq = -1;
   const observe = router.subscribe(() => {
-    if (checkpoint.getSnapshot()) { origin = viewer = null; return; }
+    if (checkpoint.getSnapshot()) { storyReturn.pending = false; origin = viewer = null; return; }
     syncWebsite();
     const change = router.transition;
     if (seq === change.seq) return;
@@ -147,15 +161,26 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (change.kind === "cover" && data.actions.switching.getSnapshot()) data.actions.switching.set(false);
     if (change.kind === "reveal" || change.kind === "cover") log(change.kind);
     const from = change.from;
+    if (change.kind === "reveal" && from?.id === "story" && story && !origin?.review) {
+      const context = "primary";
+      storyReturn.pending = true;
+      viewer = { screen: "story", params: story.params, context };
+      const page = hacklet.context(context);
+      const aligned = page.state.url === story.url;
+      if (hacklet.limits.debugLog) hacklet.debug("story.reveal", { aligned });
+      if (!aligned) void page.navigate(story.url, { mode: "replace" }).catch(() => {});
+      if (router.state.active !== context) router.viewWebsite(context);
+    }
     if (!origin?.review && change.kind === "reveal" && from?.overlay && (from.id === "reels" || from.id === "audio") &&
         from.context === router.state.active && router.state.contexts[from.context].pin === "user") {
       viewer = { screen: from.id, params: { ...from.params }, context: from.context };
     }
-    if (viewer && viewer.context !== router.state.active) viewer = null;
+    if (viewer && viewer.context !== router.state.active) { storyReturn.pending = false; viewer = null; }
     if (viewer && change.kind === "cover") {
       const target = viewer;
+      storyReturn.pending = false;
       viewer = null;
-      const resume = takeResume();
+      const resume = target.screen === "story" ? null : takeResume();
       if (router.status().signedIn !== false && !router.state.overlay.length) {
         router.navigate(resume ? { screen: resume.id, params: resume.params } : { screen: target.screen, params: target.params });
       }
@@ -163,6 +188,6 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (origin && origin.context !== router.state.active) origin = null;
     if (change.kind === "cover" && origin && !origin.pin && router.status().url === origin.url) origin = null;
   });
-  const reset = data.epoch.subscribe(() => { origin = null; viewer = null; takeResume(); });
+  const reset = data.epoch.subscribe(() => { storyReturn.pending = false; origin = null; viewer = null; takeResume(); });
   return () => { stopTabs(); back(); done(); observe(); reset(); };
 }
