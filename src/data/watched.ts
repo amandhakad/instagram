@@ -1,4 +1,4 @@
-import type { PostView } from "../model.ts";
+import type { GridItem, PostView } from "../model.ts";
 import { scoped } from "./account.ts";
 
 // The website owns seen receipts. This local cue lasts until a newer story arrives.
@@ -9,6 +9,11 @@ export const storyHome = {
   window: null as null | { scope: string; keys: readonly string[]; posts: ReadonlyMap<string, PostView> },
   clear() { this.window = null; },
 };
+// Only the Explore grid that opened a tile can seed its return.
+export const exploreReturn = {
+  grid: null as null | { keys: readonly string[]; items: readonly GridItem[]; top: number; pending: boolean; paging: boolean },
+  clear() { this.grid = null; },
+};
 const viewed = new Map<string, string>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -16,7 +21,7 @@ function notify() {
   version++;
   for (const listener of listeners) listener();
 }
-scoped(() => { storyHome.clear(); returned = 0; viewed.clear(); notify(); });
+scoped(() => { storyHome.clear(); exploreReturn.clear(); returned = 0; viewed.clear(); notify(); });
 
 export const watched = {
   leaving() { returned = Date.now(); },

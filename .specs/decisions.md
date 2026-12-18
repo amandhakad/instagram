@@ -551,3 +551,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0118: Bound recovery across page deliveries
 
 2026-12-18, implementation choice after phone run 8. Extend decisions 0088 and 0112. Count automatic tab restarts for the life of the pager, even when the tail changes. Home requests earlier and crosses a quiet bottom again after a delay. Keep a single outstanding job, abort on retirement and leave the final decision to Try again.
+
+## decision-0119: Restore the grid and let Home layout settle
+
+2026-12-18, implementation choice after phone run 8. Extend decisions 0080 and 0100. Keep one in-memory Explore window on a tile push. Restore it before paint and admit subsequent tiles when paging resumes. Forget it on refresh or account change. Save Home on backgrounding and keep the offset through virtual row measurement. Never persist personalized tiles or posts.

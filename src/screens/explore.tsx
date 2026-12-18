@@ -1,8 +1,9 @@
 import { ScreenState } from "../components/state";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useCommand, useRouterActions, useStore } from "hacklet/sdk/react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCommand, useRouterActions, useScreenActive, useStore } from "hacklet/sdk/react";
 import { ORIGIN, tagUrl, type GridItem } from "../model";
-import { FEEDS, normQuery, type SearchValue } from "../shared/feeds";
+import { exploreReturn } from "../data/watched";
+import { FEEDS, POSTS_MAX, normQuery, type SearchValue } from "../shared/feeds";
 import { Grid } from "../components/grid";
 import { LoadMore } from "../components/more";
 import { PeopleList } from "../components/people";
@@ -15,15 +16,40 @@ import { useRefresh, useScreenPage } from "../screen";
 function GridBody({ screen, empty }: { screen: string; empty: string }) {
   const { page, context, here, key } = useScreenPage(screen);
   const { navigate } = useRouterActions();
+  const active = useScreenActive();
+  const marker = useRef<HTMLSpanElement>(null);
+  const feed = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
+  const kept = screen === "explore" ? exploreReturn.grid : null;
+  const grid = useMemo(() => {
+    if (!kept || feed.complete && feed.status === "ready" && !feed.items.length) return feed;
+    const rows = new Map(kept.keys.map((id, index) => [id, kept.items[index]!]));
+    // A new first page must not displace the tapped tile. Once paging
+    // continues, drop only whole rows, as WindowStart compensates for them.
+    if (kept.paging) feed.keys.forEach((id, index) => rows.set(id, feed.items[index]!));
+    const start = kept.pending ? 0 : Math.max(0, Math.ceil((rows.size - POSTS_MAX) / 3) * 3);
+    const keys = [...rows.keys()].slice(start, start + POSTS_MAX);
+    return { ...feed, keys, items: keys.map(id => rows.get(id)!) };
+  }, [feed, kept]);
+  useLayoutEffect(() => {
+    if (!active || !here || !kept) return;
+    if (feed.status === "ready" && feed.complete && !feed.items.length) return exploreReturn.clear();
+    const list = marker.current?.closest(".screen");
+    if (list && kept.pending && list.scrollHeight - list.clientHeight >= kept.top - 1) {
+      list.scrollTop = kept.top;
+      kept.pending = false;
+    }
+  }, [active, here, kept, feed]);
   const openTile = useCallback((item: GridItem) => {
+    const top = marker.current?.closest(".screen")?.scrollTop ?? 0;
+    exploreReturn.grid = { keys: grid.keys, items: grid.items, top, pending: true, paging: false };
     navigate({ context, mode: "push", url: item.video && !item.carousel ? `${ORIGIN}/reel/${item.code}/` : item.url });
-  }, [navigate, context]);
-  const grid = useFeed<GridItem>(FEEDS.grid, key(FEEDS.grid), context);
-  return <ScreenState name="grid" feed={grid} loading={<Skeleton label="Loading posts" kind="grid" />}
+  }, [navigate, context, grid]);
+  return <ScreenState name="grid" feed={grid} seeded={!!kept} loading={<Skeleton label="Loading posts" kind="grid" />}
     empty={<Notice title={empty}><p>{screen === "explore" ? "Pull down to refresh." : "Try another word or hashtag."}</p></Notice>}>
+    <span ref={marker} hidden />
     <Grid onOpen={screen === "explore" ? openTile : undefined}
       id={`grid:${key(FEEDS.grid) ?? ""}`} keys={grid.keys} window={grid.window} items={grid.items} />
-    <LoadMore key={key(FEEDS.grid)} context={context} keys={grid.window?.keys ?? grid.keys} grid after={here && page.status === "ready" && !page.stale && grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
+    <LoadMore onRequest={kept ? () => { kept.paging = true; } : undefined} key={key(FEEDS.grid)} context={context} keys={grid.window?.keys ?? grid.keys} grid after={here && page.status === "ready" && !page.stale && grid.status === "ready" ? (grid.window?.keys ?? grid.keys).at(-1) ?? null : null} complete={grid.complete && grid.keys.length > 0} />
   </ScreenState>;
 }
 

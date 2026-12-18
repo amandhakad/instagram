@@ -5,8 +5,8 @@ import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react"
 import { InlineError } from "./ui";
 
 /** A scrollable list needs fresh scroll progress before the next automatic request. */
-export function LoadMore({ context, keys, list, grid = false, after, complete = false }: {
-  context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
+export function LoadMore({ context, keys, list, grid = false, after, complete = false, onRequest }: {
+  onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
   const scroll = useBoundedCommand<{ grid: boolean; list?: string; recross?: boolean }, { layout?: boolean }>("loadMore", context);
   const [loading, setLoading] = useState(false);
@@ -32,6 +32,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   // page queue after the scroll, and count new keys even at the window limit.
   const ask = useCallback(() => {
     if (!after || running.current || actions.running.getSnapshot().has(context)) return;
+    onRequest?.();
     progressed.current = false;
     setStuck(null);
     setLoading(true);
@@ -79,7 +80,7 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       }, undefined);
     };
     measure(0);
-  }, [after, actions, context, grid, list, scroll]);
+  }, [after, actions, context, grid, list, scroll, onRequest]);
 
   useEffect(() => () => running.current?.retire(), []);
   useEffect(() => {

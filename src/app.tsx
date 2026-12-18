@@ -156,25 +156,34 @@ function Tabs() {
     let pending: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(pending);
-      if (document.hidden || !root.isConnected || root.closest("[inert]") || position.current?.top) return;
+      if (!root.isConnected || root.closest("[inert]") || position.current?.top) return;
       if (screen === "home" && !body.querySelector(".feed")) return;
       hacklet.save({ app: { primary: lastPrimary.current, screen, top: Math.round(root.scrollTop) } });
     };
+    const background = () => { if (document.hidden) save(); };
     const schedule = () => {
       clearTimeout(pending);
       pending = setTimeout(save, 200);
     };
     const target = restoring?.screen === screen ? restoring.top ?? 0 : 0;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    const disconnect = () => { clearTimeout(timeout); observer.disconnect(); };
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    const disconnect = () => { clearTimeout(timeout); clearTimeout(settled); observer.disconnect(); };
     const stop = () => { position.current = undefined; disconnect(); };
     const restore = () => {
       if (!position.current || root.closest("[inert]") || !body.querySelector(".feed, .tiles")) return;
       if (root.scrollHeight <= root.clientHeight) return;
+      clearTimeout(settled);
       root.scrollTop = target;
       if (Math.abs(root.scrollTop - target) < 2) {
-        stop();
-        metric("scroll.restore", { screen, matched: true });
+        // Virtual rows start with estimates. Reapply after the last resize.
+        settled = setTimeout(() => {
+          if (root.closest("[inert]") || document.hidden) return;
+          root.scrollTop = target;
+          if (Math.abs(root.scrollTop - target) >= 2) return;
+          stop();
+          metric("scroll.restore", { screen, matched: true });
+        }, 450);
       }
     };
     const observer = new ResizeObserver(restore);
@@ -187,11 +196,15 @@ function Tabs() {
       observer.observe(body);
       restore();
     } else { stop(); save(); }
+    document.addEventListener("visibilitychange", background);
+    window.addEventListener("pagehide", save);
     root.addEventListener("pointerdown", stop, { passive: true });
-    root.addEventListener("scroll", schedule, { passive: true });
+    if (!("onscrollend" in document)) root.addEventListener("scroll", schedule, { passive: true });
     root.addEventListener("scrollend", save);
     return () => {
       disconnect();
+      document.removeEventListener("visibilitychange", background);
+      window.removeEventListener("pagehide", save);
       root.removeEventListener("pointerdown", stop);
       clearTimeout(pending);
       root.removeEventListener("scroll", schedule);
