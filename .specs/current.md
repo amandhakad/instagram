@@ -642,3 +642,5 @@ Decision 0084. Renderer loading overlaps connection. Music setup moves to the vi
 No change after `404a063` has been verified on a device. The following results are local only.
 
 Decision 0085. A sliding list keeps the end reported by Instagram and shows the last incomplete grid row. A connection search sends only a changed query. A short audio grid waits for a pointer or scroll event for each page. Returning to a shorter list stops restoration on touch or after three seconds. The initial split build for this change uses 427,718 JavaScript bytes through interactive Home. Check Back, the final tiles and idle page activity on a device.
+
+Decision 0086. A challenge reports unknown account status even with a login link. A late dialog can pause the applet on a viewer page. Post headings outside dialogs cannot. When the check clears on a website route the person controls Back. The same-account remount uses the current screen and retained stores. Verify the return route and idle network activity live.

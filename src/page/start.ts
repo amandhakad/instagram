@@ -9,7 +9,7 @@
  *
  * The DOM proves the account. A matching profile or story answer can add the numeric id.
  */
-import { challenged } from "../shared/checkpoint.ts";
+import { challenged, CHECK_DIALOGS } from "../shared/checkpoint.ts";
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
 import { imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
@@ -819,7 +819,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       const add = (node?: Element | null) => {
         if (node && node !== doc.body && node !== doc.documentElement) nodes.add(node);
       };
-      add(doc.querySelector('[role="dialog"], [role="alertdialog"]'));
+      for (const dialog of doc.querySelectorAll(CHECK_DIALOGS)) add(dialog);
       if (direct) {
         add(doc.querySelector('[role="navigation"]'));
         add(doc.querySelector("h1")?.parentElement?.parentElement);
@@ -835,9 +835,11 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       }
       return [...nodes];
     };
+    let portalsChanged = false;
     let observed: Element[] = [];
     let observer: MutationObserver | undefined;
     const attach = () => {
+      portalsChanged = false;
       const next = roots();
       if (next.length === observed.length && next.every((node, i) => node === observed[i])) return false;
       observed = next;
@@ -857,14 +859,22 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const run = () => {
       if (doc !== page.document || doc.location.pathname !== path) return;
       try {
-        if (blocked || !observed.length || direct || observed.some(root => !root.isConnected)) attach();
+        if (portalsChanged || blocked || !observed.length || direct || observed.some(root => !root.isConnected)) attach();
         fromDom(doc);
       } catch { console.warn("Instagram applet: could not read the page"); }
     };
     const batch = readBatch(run, () => paceOf(doc), DOM_SLOW_MS);
     wakeDom = batch.schedule;
     pageAt = Date.now();
-    if (typeof MutationObserver === "function") observer = new MutationObserver(batch.schedule);
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver(changes => {
+        if (changes.some(change => change.target === doc.body)) portalsChanged = true;
+        batch.schedule();
+      });
+      // Viewers can have no attachment point until a portal opens. Once roots
+      // exist the ancestor loop in attach() keeps this shallow watch in place.
+      if (doc.body) observer.observe(doc.body, { childList: true });
+    }
     run();
     // Give late roots a bounded startup window. After that, respond to
     // mutations and network answers instead of scanning healthy roots.

@@ -419,3 +419,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0085: Stop list work at an explicit end or an idle screen
 
 2026-12-18, native parity review. Refine decisions 0078 and 0080. Keep Instagram's end flag when the list drops older rows. Require interaction for each audio grid page and a changed query for connection searches. Allow three seconds for a saved offset to fit before accepting the closest position. Keep Reels navigation available at startup and load the pager's page commands with the viewer to stay within the Home budget.
+
+## decision-0086: Leave the verification page under the person's control
+
+2026-12-18, native parity review. Refine decision 0072. A login link on a challenge does not prove sign-out. Ignore headings in post articles and watch direct body children for late dialogs even when no list root exists. When verification clears on a website route, leave history alone. A same-account return mounts only the current screen. Preserve the separate reset for a change of owner.

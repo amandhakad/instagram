@@ -1,4 +1,4 @@
-import { challenged } from "./shared/checkpoint.ts";
+import { challenged, CHECK_DIALOGS, CHECK_HEADINGS } from "./shared/checkpoint.ts";
 import { accountDialog } from "./account/page.ts";
 import { definePageModule, feed, value, type Command, type CommandSteps } from "hacklet/sdk/page";
 import {
@@ -98,9 +98,9 @@ export default definePageModule({
     "ready.activity": value(onInstagram(activityReady), { root: 'main, [role="main"]' }),
     "ready.inbox": value(onInstagram(inboxReady), { root: '[role="navigation"], main' }),
     "ready.thread": value(onInstagram(threadReady), { root: 'div[role="textbox"][contenteditable="true"]', dependsOn: ["h2"] }),
-    account: value(onInstagram(accountEvidence), {
+    account: value(onInstagram(doc => challenged(doc) ? null : accountEvidence(doc)), {
       root: 'nav, [role="navigation"], a[href="/explore/"], form, a[href^="/accounts/login"]',
-      dependsOn: ['img[alt$="profile picture"]'],
+      dependsOn: ['img[alt$="profile picture"]', CHECK_DIALOGS, CHECK_HEADINGS],
     }),
     query,
     title,

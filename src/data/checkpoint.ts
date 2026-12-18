@@ -18,8 +18,15 @@ export function watchChecks(hacklet: Hacklet, router: Router, ids: readonly stri
     context = blocked ? id : null;
     metric("checkpoint", { blocked, context: id });
     for (const notify of listeners) notify();
-    // Re-evaluate presentation without navigating away from the challenge.
-    if (router.state.contexts[id].pin !== "auth") router.done(id);
+    // While blocked, decide() keeps the unpinned page custom. After a clear,
+    // Done on a website-only route would step back or open the start URL.
+    const state = router.state.contexts[id];
+    if (state.pin === "auth") return;
+    if (!blocked) {
+      const route = router.status(id);
+      if (route.url !== state.url || route.status === "unsupported" || state.page.status === "auth") return;
+    }
+    router.done(id);
   };
   const observe = () => {
     for (const id of ids) {
