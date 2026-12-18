@@ -359,3 +359,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0070: Distinguish blocked drafts from uncertain sends
 
 2026-12-18, native parity review. A pending review or an earlier receipt stops the next text before dispatch. Keep the draft and direct the person to the previous change. Refine decision 0036 for Direct when the open thread shows a new outgoing match after the original tail. Only that send's review can clear. Older history and a different draft cannot confirm it. Never replay the send. The story inspection located the reply field but did not locate a confirmation. Accept a Sent notice only in a status, alert or live region or in the dialog that owns the reply field.
+
+## decision-0071: Keep existing account documents on conflict
+
+2026-12-18, native parity review. Refine decision 0035 for account name reuse. A different verified numeric id cannot inherit another account's settings, notification marks or drafts. Keep the original documents and use a separate key for the verified id. Remember that choice in the index. When a rename encounters an existing destination, keep both documents and skip that copy. Record only a conflict code. A missing destination still needs a revision check before copying.

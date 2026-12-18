@@ -91,7 +91,7 @@ Status is implementation status. Evidence is in **Verification**.
 
 ### Data authority
 
-Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. Hacklet keeps no feed across launches. The applet stores the dry-run switch locally. Its document keys use the lower-case username from the verified session.
+Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows, messages and notifications. Hacklet keeps no feed across launches. The applet stores the dry-run switch locally. Account documents use the verified lower-case username, or `acct:<id>` after a confirmed username conflict.
 
 | Document | Owner and contents |
 | --- | --- |
@@ -102,7 +102,7 @@ Instagram owns accounts, posts, stories, reels, comments, likes, saves, follows,
 | `drafts/acct.<owner>` | Text typed here by thread or post. The applet never imports website composers or saves an automatic reply prefix |
 | `reels/prefs`, `music/prefs` | Device. Auto scroll and music choices |
 
-Decision 0035. Before verification the applet uses defaults. First use copies legacy settings and marks once, then reads back the copies. A matching numeric id moves the account documents after a rename. A conflicting id blocks storage. Draft edits save after 250 ms of quiet or when the UI goes into the background. The applet shows a warning if saving fails.
+Decision 0035. Before verification the applet uses defaults. First use copies legacy settings and marks once, then reads back the copies. A matching numeric id moves the account documents after a rename. Decision 0071. If a name changes hands, the new account uses a separate id key. The old documents remain untouched. A rename keeps any existing destination and copies only missing documents. Logs report conflict codes without account names, URLs or submitted text. Draft edits save after 250 ms of quiet or when the UI goes into the background. The applet shows a warning if saving fails.
 
 ### Open questions
 

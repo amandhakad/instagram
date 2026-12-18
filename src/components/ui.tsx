@@ -56,8 +56,8 @@ export function useOpenUrl() {
       const story = storyTargetOf(url);
       if (story) return openStory(story);
       navigate({ url });
-    } catch (error) {
-      console.error("Hacklet could not open", url, error);
+    } catch {
+      console.error("NAVIGATION_FAILED");
     }
   }, [navigate, openStory]);
 }

@@ -1,4 +1,5 @@
 import type { Storage, StorageBatch } from "hacklet/sdk";
+import { metric } from "./metrics.ts";
 
 export let owner: string | null = null;
 export let epoch = 0;
@@ -24,9 +25,10 @@ export function identify(user: string | false) {
   return changed;
 }
 
-interface Account { key: string; id?: string; lastUsedMs: number }
+interface Account { key: string; id?: string; isolated?: boolean; lastUsedMs: number }
 interface Index { v: 1; owners: Account[] }
-export const keyOf = (user: string) => "acct." + user.toLowerCase();
+export const keyOf = (user: string, id?: string) => id ? "acct:" + id : "acct." + user.toLowerCase();
+const accountKey = (entry: Account) => keyOf(entry.key, entry.isolated ? entry.id : undefined);
 
 // Finish queued saves under their original keys before moving any of them on a rename.
 let pending = Promise.resolve();
@@ -36,19 +38,20 @@ export function ordered<T>(job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-const collections = ["settings", "notify", "drafts"] as const;
 const legacy = { settings: "app", notify: "marks", drafts: null };
 
 /** A single checked commit claims legacy preferences once, or moves a proven rename. */
 export async function indexAccount(storage: Pick<Storage, "get" | "commit">, user: string, id?: string) {
-  const key = keyOf(user);
   const { document } = await storage.get<Index>("accounts", "index");
-  if (document && (document.value.v !== 1 || !Array.isArray(document.value.owners))) throw new Error("Unknown account index");
+  if (document && (document.value.v !== 1 || !Array.isArray(document.value.owners))) throw Error("ACCOUNT_INDEX");
   const owners = document?.value.owners ?? [];
   const named = owners.find(entry => entry.key === user);
-  if (named?.id && id && named.id !== id) throw new Error("Account id mismatch");
+  const mismatch = named?.id && id && named.id !== id;
+  if (mismatch) metric("account", { code: "ID_MISMATCH" });
   const previous = id ? owners.find(entry => entry.id === id && entry.key !== user) : undefined;
-  const current = { key: user, id: id ?? named?.id, lastUsedMs: Date.now() };
+  const current: Account = { key: user, id: id ?? named?.id, lastUsedMs: Date.now() };
+  if (mismatch || named?.isolated) current.isolated = true;
+  const key = accountKey(current);
   const index: Index = { v: 1, owners: [...owners.filter(entry => entry !== named && entry !== previous), current] };
   const target = { collection: "accounts", key: "index" };
   const batch: Required<StorageBatch> = {
@@ -57,14 +60,18 @@ export async function indexAccount(storage: Pick<Storage, "get" | "commit">, use
     deletes: [],
   };
   if (!document || previous) {
-    for (const collection of collections) {
-      const from = previous ? keyOf(previous.key) : legacy[collection];
-      if (!from) continue;
+    for (const [collection, oldKey] of Object.entries(legacy)) {
+      const from = previous ? accountKey(previous) : oldKey;
+      if (!from || from === key) continue;
       const { document: source } = await storage.get<Record<string, unknown>>(collection, from);
       batch.checks.push({ collection, key: from, expectedRevision: source?.revision ?? null });
       if (!source) continue;
-      const value = { ...source.value, v: 1 };
-      if (previous && collection === "notify") Object.assign(value, { account: user });
+      if ((await storage.get(collection, key)).document) {
+        metric("account", { code: "TARGET_EXISTS" });
+        continue;
+      }
+      const value: Record<string, unknown> = { ...source.value, v: 1 };
+      if (previous && collection === "notify") value.account = user;
       batch.checks.push({ collection, key, expectedRevision: null });
       batch.puts.push({ collection, key, value });
       if (previous) batch.deletes.push({ collection, key: from });
@@ -75,7 +82,7 @@ export async function indexAccount(storage: Pick<Storage, "get" | "commit">, use
   await Promise.all(copies.map(async item => {
     const { document: copy } = await storage.get<Record<string, unknown>>(item.collection, key);
     if (!copy || Object.entries(item.value as object).some(([field, value]) =>
-      JSON.stringify(copy.value[field]) !== JSON.stringify(value))) throw new Error("Account copy unavailable");
+      JSON.stringify(copy.value[field]) !== JSON.stringify(value))) throw Error("ACCOUNT_COPY");
   }));
   return { key, accounts: index.owners.map(entry => entry.key), count: index.owners.length, copied: copies.length, renamed: !!previous };
 }

@@ -89,7 +89,8 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
 
     const current = () => {
       const { status, value } = session.getSnapshot();
-      return status === "ready" && value && keyOf(value.user) === key ? value.user : null;
+      if (status !== "ready" || !value) return null;
+      return keyOf(value.user) === key || keyOf(value.user, value.id) === key ? value.user : null;
     };
     const write = (value: object) => ordered(() => putDocument(hacklet.storage, COLLECTION, key, { ...value, v: 1 }, false));
     const save = () => {

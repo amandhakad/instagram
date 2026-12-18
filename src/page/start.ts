@@ -454,8 +454,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     try {
       if (endpoint.api === "v1") v1(endpoint.path, endpoint.params, response, json);
       else graphql(response, json);
-    } catch (error) {
-      console.warn("Instagram applet: could not read an answer", error);
+    } catch {
+      console.warn("ANSWER_READ_FAILED");
     }
   });
 

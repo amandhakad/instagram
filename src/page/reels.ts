@@ -188,8 +188,8 @@ export function startReels(page: PageRuntime) {
       const texts = [...doc.querySelectorAll('script[type="application/json"]')].map(script => script.textContent ?? "");
       const json = embeddedAnswer(texts, TAB_ROOTS);
       if (json) graphql(json, true);
-    } catch (error) {
-      console.warn("Instagram applet: could not read the page's first reels", error);
+    } catch {
+      console.warn("REELS_READ_FAILED");
     }
   });
 
