@@ -611,3 +611,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0133: Recheck Home after a new page arrives
 
 2026-12-18, requested after phone run 10. Refine decision 0078 for Home. A swipe at the bottom can leave the scroll offset unchanged. A new tail during a request or after a stall lets the observer request another page if it still sees the sentinel. An unchanged tail still ends at Try again. Preserve the guards for a covered screen, a pending write and an explicit end.
+
+## decision-0134: Check the Story heart after the tap
+
+2026-12-18, requested after phone run 10. Extend decision 0127. The page showed Unlike without a recognized response. Accept the transition on the exact story only if the unique control still shows the requested state after 400 ms in the same document and account. Give a matched response priority. Keep a review action in the viewer after the short notice expires. An uncertain tap opens review on further input and never repeats the write.

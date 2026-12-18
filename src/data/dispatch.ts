@@ -124,6 +124,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const quick = quickToggle(input) && !job.individual;
   const remaining = () => Math.floor(job.started + 3500 - performance.now());
   if (quick && remaining() < 400) { job.code = "TARGET_TIMEOUT"; return "failed"; }
+  const storyGeneration = action === "story.like" ? page.state.generation : undefined;
   const result = await page.invoke<Report>(command, args, {
     // The short budget limits starting a tap, not waiting for an already sent write.
     deadlineMs: quick || action === "comment.like" ? 9000 : 18_000,
@@ -178,8 +179,18 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
     const read = await page.invoke<{ outcome: string }>("storyReplyResult", {}, { deadlineMs: 2000 });
     return read.value?.outcome === "sent" ? "ok" : read.value?.outcome === "refused" ? "failed" : "unknown";
   }
+  let storyConfirmed = false;
+  if (action === "story.like" && result.outcome === "observed") {
+    // The site may revert an optimistic heart. A matched response still takes precedence.
+    await new Promise(resolve => setTimeout(resolve, 400));
+    if (!current(job) || checkpoint.getSnapshot() || page.state.generation !== storyGeneration) return "unknown";
+    const heart = await page.invoke<{ liked: boolean | null; accountMatch: boolean }>("story.heart",
+      { item: target, account: job.account }, { deadlineMs: 1200 });
+    storyConfirmed = heart.value?.accountMatch === true && heart.value.liked === on;
+  }
   const read = await page.invoke<{ mutation: Mutation | null; roots?: string[] }>("actResult", { write: submission }, { deadlineMs: 2500 });
   const answer = read.value?.mutation;
+  if (storyConfirmed && !answer && current(job) && !checkpoint.getSnapshot() && page.state.generation === storyGeneration) return "ok";
   if (!answer && read.value?.roots?.length) metric("act.roots", { count: read.value.roots.length });
   job.requested = answer?.requested;
   return answer ? answer.ok ? "ok" : "failed" : "unknown";

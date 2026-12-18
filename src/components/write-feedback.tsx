@@ -85,6 +85,8 @@ export function WriteFeedback() {
 
   // Android exposes viewer dialogs separately. Keep the notice and its
   // recovery action inside the front dialog while it is on screen.
+  const story = !toast && reviews.some(item => item.key.startsWith("story.like:")) &&
+    document.querySelector('.stage:not([inert]):not([data-covered]) .sv[role="dialog"]');
   const viewer = toast && document.querySelector('.stage:not([inert]):not([data-covered]) :is(.viewer, .sv)[role="dialog"]');
   return <>
     {toast && !(toast.commentPost && document.querySelector(`.cm-list[data-comments="${CSS.escape(toast.commentPost)}"]`)) && createPortal(<aside className="write-toast" role="alert">
@@ -97,8 +99,12 @@ export function WriteFeedback() {
         else toast.retry?.();
       }}>{toast.action}</button>}
     </aside>, viewer || document.body)}
-    {!toast && !open && !unfollow && reviews.length > 0 &&
-      <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
+    {!toast && !open && !unfollow && reviews.length > 0 && (story
+      ? createPortal(<aside className="write-toast" role="alert">
+        <span>Needs checking ({reviews.length})</span>
+        <button type="button" onClick={() => setOpen(true)}>Check</button>
+      </aside>, story)
+      : <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>)}
     <BottomSheet key={visited ? "returned" : "review"} open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}
       header={<h2>Needs checking</h2>}>
       {reviews.map((item, i) => <div key={item.key} className="review-row">

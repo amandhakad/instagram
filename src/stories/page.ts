@@ -110,7 +110,7 @@ export function storyLike(doc: Document, args?: Record<string, unknown>): Result
       return element === heart && live.heart === heart && live.report.liked === state;
     },
     steps: [{ op: "click", target: { css: cssPath(heart), strict: true } }],
-    until: () => resultOf(token) !== null,
+    until: now => resultOf(token) !== null || now === doc && storyControls(now, item).report.liked === on,
     deadlineMs: 6000,
   };
 }

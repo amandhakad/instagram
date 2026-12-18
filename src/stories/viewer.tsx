@@ -569,6 +569,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const [canReply, setCanReply] = useState(false);
   const [initial, setInitial] = useState(item.liked);
   const liked = state?.on ?? initial ?? false;
+  const heartLabel = state?.phase === "unknown" ? "Check story like" : liked ? "Unlike story" : "Like story";
   const [retry, setRetry] = useState<string | null>(null);
   useEffect(() => {
     if (reel.key.startsWith("highlight:")) return;
@@ -656,6 +657,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const onLike = () => {
     if (!own) return onWebsite();
     if (state?.phase === "pending") return;
+    if (state?.phase === "unknown") return actions.reviewing.set(true);
     setPop(value => value + 1);
     onTyping(true);
     setNote("Updating like…");
@@ -709,8 +711,8 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
         enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} />}
       {canReply && text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>
-        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={liked ? "Unlike story" : "Like story"} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
-          onClick={() => void onLike()}><span className="sr-only">{liked ? "Unlike story" : "Like story"}</span><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
+        : <button type="button" className={liked ? "sv-icon sv-like liked" : "sv-icon sv-like"} aria-label={heartLabel} data-unconfirmed={state?.phase === "unknown" || undefined} aria-pressed={liked}
+          onClick={() => void onLike()}><span className="sr-only">{heartLabel}</span><span key={pop} className={pop ? "bounce" : undefined}><Icon name="heart" filled={liked} /></span></button>}
     </form>
   </div>;
 }
