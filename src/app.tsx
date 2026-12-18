@@ -15,11 +15,15 @@ import { clearLeaving } from "./reels/session";
 import { SkeletonView, type SkeletonKind } from "./motion/skeletons";
 import { viewers, loadViewers } from "./startup";
 
-// The SDK emits a single script. Initialize the other screens only on demand or after Home paints.
+// Load the other screens only on demand or after Home paints.
 function deferred(name: keyof typeof import("./viewers"), kind: SkeletonKind = "rows"): ComponentType {
   return function Destination() {
     const modules = useStore(viewers);
     useEffect(loadViewers, []);
+    if (modules === false) return <div className="screen" role="alert">
+      <p>Couldn't open this screen.</p>
+      <button className="secondary" type="button" onClick={loadViewers}>Try again</button>
+    </div>;
     if (!modules) return <SkeletonView label="Loading" kind={kind} />;
     const Screen = modules[name];
     return <Screen />;

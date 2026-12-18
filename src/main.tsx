@@ -1,6 +1,6 @@
 import { script, viewers, loadViewers } from "./startup";
 import { FEEDS, homeKey } from "./shared/feeds";
-import { installMetrics, elapsed } from "./data/metrics.ts";
+import { installMetrics, elapsed, metric } from "./data/metrics.ts";
 import { installNavigation } from "./navigation";
 import { connect } from "hacklet/sdk";
 import { createRouter } from "hacklet/sdk/router";
@@ -9,9 +9,7 @@ import { CONTEXTS, createAppData } from "./data/index";
 import { decide } from "./data/presentation";
 import { ORIGIN } from "./model";
 import { OVERLAY_SCREENS, ROUTES, signInUrl } from "./routes";
-import { installMusic } from "./music/install";
 import { bindReels, resuming } from "./reels/session";
-import { renderReact } from "./view/react";
 import "./theme.css";
 
 /** Instagram's story and reels viewers add a history entry for each item, so Back from them may never leave. */
@@ -25,7 +23,6 @@ const SETTLE_MS = 1500;
  * publishes, and the renderer draws from both. Each part is closed when Hacklet retires the document.
  */
 async function start() {
-  noReferrer();
   const hacklet = await connect();
   const connected = elapsed();
   const router = createRouter(hacklet, {
@@ -45,7 +42,8 @@ async function start() {
     const key = homeKey(new URL(primary.url).searchParams.get("variant"));
     data.feed(FEEDS.home, key, "primary");
   }
-  installMusic(hacklet, router);
+  const rendering = elapsed();
+  const loading = import("./view/react").catch(() => null);
   bindReels(hacklet, router, data);
   const stopNavigation = installNavigation(hacklet, router, data);
   // Done on a story or reels page steps the website back. When that step lands in the viewer
@@ -70,14 +68,17 @@ async function start() {
   document.addEventListener("visibilitychange", flushDrafts);
   let unwatchSettings = () => {};
   const stopWaiting = viewers.subscribe(() => {
+    if (!viewers.getSnapshot()) return;
     unwatchSettings = data.settings.subscribe(configure);
     configure();
   });
   // A stalled first page must not prevent notification setup indefinitely.
   const fallback = setTimeout(loadViewers, 12_000);
   const container = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
-  const unmount = renderReact(container, { hacklet, router, data });
+  let retired = false;
+  let unmount = () => {};
   hacklet.onRetired(() => {
+    retired = true;
     document.removeEventListener("visibilitychange", flushDrafts);
     stopNavigation();
     stopMetrics();
@@ -89,17 +90,22 @@ async function start() {
     data.close();
     router.destroy();
   });
-}
-
-/**
- * Instagram's CDN refuses a video asked for with another site's referrer, and a `<video>` has no
- * `referrerPolicy` of its own: the document sends no referrer, as the pictures already did.
- */
-function noReferrer() {
-  const meta = document.createElement("meta");
-  meta.name = "referrer";
-  meta.content = "no-referrer";
-  document.head.prepend(meta);
+  const renderer = await loading;
+  if (retired) return;
+  metric("chunk", { part: "renderer", ms: elapsed(rendering), ok: !!renderer });
+  if (!renderer) {
+    const message = document.createElement("p");
+    message.textContent = "Couldn't load Instagram's screens.";
+    message.setAttribute("role", "alert");
+    const open = document.createElement("button");
+    open.className = "secondary";
+    open.textContent = "View website ↗";
+    open.onclick = () => router.viewWebsite(router.state.active);
+    container.replaceChildren(message, open);
+    hacklet.ready();
+    return;
+  }
+  unmount = renderer.renderReact(container, { hacklet, router, data });
 }
 
 void start();

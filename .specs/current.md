@@ -506,3 +506,7 @@ Decision 0057. Explore uses a 4000 px lead for loading more. Profile grids and s
 ### Read the first Home answer as soon as parsing ends
 
 Decision 0058. When the restored route is Home, reuse one feed watch across startup and rendering. Compare app.home.delivery with app.first.data, app.boot and page.timing. The website still determines whether and when it supplies any posts.
+
+### Build separate connection, renderer and viewer modules
+
+Decision 0059. Run npm run build to package relative ES modules. The first stage starts the session. The second draws interactive Home. Other screens and sheets load on demand or at idle after Home. Compare app.boot and app.chunk on cold launch and after opening Reels immediately. The full interactive path still exceeds the raw target.

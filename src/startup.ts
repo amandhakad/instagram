@@ -1,6 +1,8 @@
-// Imported first so the script mark includes foreground module initialization.
+import { elapsed, metric } from "./data/metrics.ts";
+
+// The first connection module starts before the renderer.
 export const script = performance.now();
-let modules: typeof import("./viewers") | null = null;
+let modules: typeof import("./viewers") | false | null = null;
 let started = false;
 const listeners = new Set<() => void>();
 export const viewers = {
@@ -11,10 +13,14 @@ export const viewers = {
 export function loadViewers() {
   if (started) return;
   started = true;
-  void import("./viewers").then(result => {
+  const start = performance.now();
+  const finish = (result: typeof modules) => {
     modules = result;
+    started = !!result;
+    metric("chunk", { part: "viewers", ms: elapsed(start), ok: started });
     for (const listener of listeners) listener();
-  });
+  };
+  void import("./viewers").then(finish, () => finish(false));
 }
 
 export function afterHome() {

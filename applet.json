@@ -52,7 +52,8 @@
   },
   "build": {
     "foreground": {
-      "entry": "src/main.tsx"
+      "command": "node build-web.mjs",
+      "dir": "instagram-web"
     },
     "page": "src/page.ts"
   }

@@ -311,3 +311,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0058: Read the first Home answer as soon as parsing ends
 
 2026-12-18, native parity phone follow-up. Six of ten launches used an embedded Home answer. Four waited for the network. A parsed document can be ready before deferred scripts finish. Try the same structured data at interactive, ignore empty timeline placeholders and retain the normal document and network paths. No private feed goes to disk.
+
+## decision-0059: Build separate connection, renderer and viewer modules
+
+2026-12-18, native parity phone follow-up. The entry build inlines dynamic imports. The installed kit also supports a project command and relative module files. Use the compiler already shipped by the SDK. Connect and open the Home watch independently of the React renderer. Keep readiness tied to the rendered shell. Count every static dependency of both stages when judging the interactive budget.
