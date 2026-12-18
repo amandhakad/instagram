@@ -201,7 +201,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     const locate = () => page.invoke<AlignmentReport>("reels.go", {
       reel: code, code, action, on, user: action === "follow" ? target : undefined,
     }, { deadlineMs: 1200 });
-    let result = aligned ? null : await locate();
+    let result = aligned || (action === "follow" && !on) ? null : await locate();
     // A swipe can return from scrolling before the next player has mounted.
     if (tab && result?.value?.status === "not-found" && isReelsTabPath(pathOf(page.state.url))) {
       await new Promise(resolve => setTimeout(resolve, 160));
@@ -216,7 +216,11 @@ export function writeOnReel(input: WriteInput & { code: string }) {
     if (status === "busy") return "busy";
     if (status === "ambiguous" || status === "bad-args") return false;
     if (tab && isReelsTabPath(pathOf(page.state.url))) restoreIndex = page.state.index;
-    const ok = await go(context, ORIGIN + "/reel/" + code + "/", path => individualReel(path, code),
+    // The Following menu belongs to the profile. An individual permalink
+    // can instead present an unrelated author's suggested follow button.
+    const profile = action === "follow" && !on;
+    const destination = profile ? "/" + target.toLowerCase() + "/" : "/reel/" + code + "/";
+    const ok = await go(context, ORIGIN + destination, path => profile ? path.toLowerCase() === destination : individualReel(path, code),
       Math.max(0, remaining - (performance.now() - started)), clock);
     return ok && current() ? "individual" : false;
   } }).then(outcome => {
@@ -224,7 +228,8 @@ export function writeOnReel(input: WriteInput & { code: string }) {
       const from = restoreIndex;
       void serial(context, async () => {
         const page = hacklet.context(context);
-        if (!ownsTab() || !individualReel(pathOf(page.state.url), code)) return;
+        const path = pathOf(page.state.url);
+        if (!ownsTab() || !(action === "follow" && !on ? path.toLowerCase() === "/" + target.toLowerCase() + "/" : individualReel(path, code))) return;
         alignment = null;
         const back = page.state.index === from + 1;
         let restored = false;

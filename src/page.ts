@@ -118,6 +118,13 @@ export default definePageModule({
   commands: notOnSignIn({
     act: ({ document }, args) => act(document, args),
     comment: ({ document }, args) => comment(document, args),
+    "follow.state": ({ document }, args) => {
+      if (!sameAccount(document, args) || !profileReady(document) ||
+          document.location.pathname.toLowerCase() !== "/" + args?.user + "/" || document.querySelector('[role="dialog"]')) return null;
+      const { report, control } = locate(document, { action: "follow", user: args.user, on: false });
+      if (report.controls !== 1 || report.state === "unknown") return null;
+      return { on: report.state === "on", requested: control?.textContent?.trim() === "Requested" };
+    },
     actResult: ({ document }, args) => actResult(document, args?.write),
     reveal: ({ document }, args) => reveal(document, args),
     /** Dry-runs `act` and reports, for the self-checks; clicks nothing. */

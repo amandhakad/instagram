@@ -36,14 +36,15 @@ type Decision = Omit<WriteInput, "action"> & { action: Kind; parent?: string; te
 type Job = {
   input: Decision; key: string; account: string; epoch: number; started: number; clock: WriteClock;
   individual?: boolean; next?: Decision;
-  locked?: boolean; code: string; dry: boolean; submission?: string; message?: string; requested?: boolean;
+  locked?: boolean; code: string; dry: boolean; submission?: string; journal?: string; message?: string; requested?: boolean;
 };
 export interface Review {
   key: string;
   label: string;
   context: string;
   url: string;
-  checked?: () => Promise<void>;
+  read?: () => Promise<void>;
+  checked: () => Promise<void>;
 }
 interface Notice {
   commentPost?: string;
@@ -143,14 +144,36 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
 
   function review(job: Job, consume?: () => Promise<void>) {
     const { key, input } = job;
-    const item: Review = { key, context: input.context, label: verb(input), url: website(input) };
-    if (consume) item.checked = async () => {
-      if (job.account !== owner || !reviews.getSnapshot().includes(item)) return;
-      await consume();
-      if (job.account !== owner) return;
-      reviews.set(reviews.getSnapshot().filter(entry => entry !== item));
-      if (overlay.get(key)?.phase === "unknown") { overlay.delete(key); bump(); }
-      hacklet.context(input.context).resync();
+    let state: { on: boolean; requested?: boolean } | null = null;
+    const active = () => job.account === owner && reviews.getSnapshot().includes(item);
+    const item: Review = {
+      key, context: input.context, label: verb(input), url: website(input),
+      read: input.action !== "follow" ? undefined : async () => {
+        if (!active()) return;
+        const page = hacklet.context(input.context);
+        const result = await page.invoke<{ on: boolean; requested: boolean }>("follow.state",
+          { user: input.target.toLowerCase(), account: job.account }, { deadlineMs: 850 });
+        state = result.value ?? null;
+        metric("review", { event: "follow", observed: !!state });
+      },
+      async checked() {
+        if (!active()) return;
+        // Clear this exact review even if the journal reply was lost. An
+        // unread receipt still blocks a new dispatch through reserveReceipt.
+        reviews.set(reviews.getSnapshot().filter(entry => entry !== item));
+        if (overlay.get(key)?.phase === "unknown") overlay.delete(key);
+        if (state && makeRoom(key)) overlay.set(key, { ...state, context: input.context, phase: "done" });
+        bump();
+        try {
+          if (consume && current(job)) await consume();
+          else if (job.journal) {
+            const entries = await hacklet.actions.lookup(job.account, job.journal);
+            const receipt = entries.find(entry => entry.submission === job.submission);
+            if (receipt && receipt.state !== "dispatching" && job.account === owner) await receipt.consume();
+          }
+        } catch { metric("receipt", { event: "check-failed" }); }
+        if (job.account === owner) hacklet.context(input.context).resync();
+      },
     };
     reviews.set([...reviews.getSnapshot().filter(entry => entry.key !== key), item]);
   }
@@ -181,7 +204,9 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     job.code = "JOURNAL";
     const receipt = await reserveReceipt(hacklet, job.account, job.key);
     if (!current(job)) return "failed";
+    job.journal = receipt.key;
     if (receipt.prior) {
+      job.submission = receipt.prior.submission;
       const prior = receipt.prior;
       input.on = prior.desired;
       job.code = "PRIOR_RECEIPT";
@@ -367,6 +392,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const result = await page.invoke<Report>(command, args, {
     deadlineMs: quick ? Math.min(2600, remaining()) : action === "comment.like" ? 6000 : 18_000,
   });
+  if (action === "follow" && !on) metric("unfollow", { steps: result.completedSteps ?? 0, code: result.code ?? result.outcome });
   const value = result.value;
   job.code = value?.status ?? result.code ?? result.outcome;
   if (measuring() && (result.code === "NOT_ACTIONABLE" || result.code === "DEADLINE")) {

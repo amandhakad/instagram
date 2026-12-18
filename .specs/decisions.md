@@ -451,3 +451,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0093: Choose one settled feed video before allocating a player
 
 2026-12-18, native parity follow-up. The developer requested lower scrolling and decoding cost. The prior observer paused players but every mounted video still had a source. Observe posters together, pause the outgoing player at the visibility threshold, and allocate a single player after scrolling settles. Preserve the selected slide and playback position. Keep website loading controls and its media requests intact.
+
+## decision-0094: Bind unfollow confirmation to the original click
+
+2026-12-18, native parity phone follow-up. A reel or a profile can open the website's confirmation. Accept only a new, unique confirmation for the proven trigger in the same document. Reject conflicting identities. Keep a lost response uncertain. On a website check, read the matching profile before leaving and reconcile only that field when the person acknowledges the review. Never replay the write.

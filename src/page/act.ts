@@ -304,13 +304,27 @@ export function act(doc: Document, args: ActArgs): ActReport | CommandSteps {
   setTimeout(() => clearMark(doc, token), WRITE_MS + CONFIRM_MS);
   const unfollow = found.action === "follow" && !found.on;
   if (unfollow && tokenOf(args.write)) {
+    const path = pathOf(doc);
+    const previous = new Set(doc.querySelectorAll(CONFIRM));
     // Keep the optional dialog under the same live call and grant. A direct
     // withdrawal may answer without a dialog. Read that answer on timeout.
     return {
       guard: (element, completed) => {
         if (!completed) return element === control && control.isConnected && locate(doc, args).control === control;
-        const confirmation = confirmUnfollow(doc, args.user, token);
-        return "steps" in confirmation && confirmation.guard?.(element, completed) === true;
+        if (completed !== 1 || !element || lastToken !== token || resultOf(token) ||
+            pathOf(doc) !== path || element !== unfollowButton(doc)) return false;
+        const dialog = element.closest(CONFIRM);
+        if (!dialog || previous.has(dialog)) return false;
+        const user = found.target!.toLowerCase();
+        const owners = [...dialog.querySelectorAll("a[href]")].map(a => userOf(a.getAttribute("href"))).filter(Boolean);
+        if (owners.some(name => name!.toLowerCase() !== user)) return false;
+        // The profile sheet often has no profile link. In that case require
+        // the very button that opened it, still marked in this document.
+        return owners.length > 0 || (control.isConnected && control.getAttribute(MARK) === token &&
+          !dialog.contains(control) && (path.toLowerCase() === "/" + user + "/" ||
+            [...dialog.querySelectorAll("img[alt]")].some(img =>
+              PICTURE.exec(img.getAttribute("alt") ?? "")?.[1]?.toLowerCase() === user) ||
+            (dialog.textContent ?? "").toLowerCase().includes("@" + user + "?")));
       },
       steps: [
         { op: "click", target: { css: `[${MARK}="${token}"]`, strict: true } },

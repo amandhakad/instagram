@@ -47,7 +47,7 @@ export function WriteFeedback() {
   }, [visit, visited, router.revealed]);
 
   const check = async (item: Review) => {
-    if (visited !== item || !item.checked) return;
+    if (visited !== item) return;
     try {
       await item.checked();
       setError(false);
@@ -60,7 +60,7 @@ export function WriteFeedback() {
     setError(false);
     setVisited(null);
     setVisit(item);
-    reviewWebsite(item.url, item.context);
+    reviewWebsite(item.url, item.context, item.read);
     metric("review", { event: "open" });
   };
 
@@ -94,7 +94,7 @@ export function WriteFeedback() {
         {reviews.length > 1 && <small>{i + 1}</small>}
         {subject(item)}
         <button type="button" className="link" onClick={() => show(item)}>View website ↗</button>
-        {visited === item && item.checked && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}
+        {visited === item && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}
       </div>)}
       {error && <p role="alert">Couldn't save this check. Try again.</p>}
     </BottomSheet>

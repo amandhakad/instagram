@@ -39,8 +39,9 @@ export function ProfileScreen() {
   const preview = useFeed<never, { profile?: ProfileHeader; tiles: GridItem[] }>(FEEDS.preview,
     user && context === "primary" ? previewSlot(user) : null, context);
   const copy = !header.value && preview.value?.profile?.user.toLowerCase() === user.toLowerCase() ? preview.value : null;
-  const profile = here ? header.value ?? copy?.profile : null;
+  const record = here ? header.value ?? copy?.profile : null;
   const self = account && account.user.toLowerCase() === user.toLowerCase() ? account : null;
+  const profile = self && record ? { ...record, own: true } : record;
   const seed = !profile && user ? known.profile(user) ?? (self && { ...self, name: null, verified: false }) : null;
   const path = page.url ? new URL(page.url).pathname : "";
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";

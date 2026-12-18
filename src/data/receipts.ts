@@ -11,7 +11,7 @@ export async function reserveReceipt({ storage, actions }: Hacklet, account: str
   for (const item of previous) if (item.state === "superseded") await item.consume();
   const prior = previous.find(item => item.state === "unknown" || item.state === "dispatching")
     ?? previous.find(item => item.state !== "superseded");
-  if (prior) return { prior };
+  if (prior) return { prior, key: document?.value.key ?? field };
 
   const key = crypto.randomUUID();
   await storage.commit({

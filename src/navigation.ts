@@ -16,10 +16,10 @@ export function rememberStory(params: Record<string, string>, url: string) {
 
 const home = ORIGIN + "/";
 export let finishAccountLogin: (source: string, index: number, url: string) => void;
-let open: (url: string, pin: boolean, reviewContext?: string) => void;
+let open: (url: string, pin: boolean, reviewContext?: string, read?: () => Promise<void>) => void;
 
-export function reviewWebsite(url: string, context: string) {
-  open(url, true, context);
+export function reviewWebsite(url: string, context: string, read?: () => Promise<void>) {
+  open(url, true, context, read);
 }
 
 /** Only a custom route opened explicitly as a website needs a user pin. */
@@ -33,19 +33,19 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
   });
   let origin: {
     context: string; url: string; index: number; pin: boolean;
-    review?: { source: string; overlays: { screen: string; params: Record<string, string> }[] };
+    review?: { read?: () => Promise<void>; source: string; overlays: { screen: string; params: Record<string, string> }[] };
   } | null = null;
   const log = (event: string, ctx = router.state.active) => {
     if (!hacklet.limits.debugLog) return;
     const entry = router.state.contexts[ctx];
     hacklet.debug("navigation", { event, ctx, route: router.status(ctx).routeId, index: entry.index, pin: entry.pin });
   };
-  open = (url, pin, reviewContext) => {
+  open = (url, pin, reviewContext, read) => {
     const source = router.state.active;
     const context = reviewContext ?? source;
     const entry = router.state.contexts[context];
     const review = reviewContext ? {
-      source, overlays: router.state.overlay.map(item => ({ screen: item.id, params: { ...item.params } })),
+      source, read, overlays: router.state.overlay.map(item => ({ screen: item.id, params: { ...item.params } })),
     } : undefined;
     origin = { context, url: router.status(context).url, index: entry.index, pin, review };
     log("open", context);
@@ -80,13 +80,23 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     if (from.review) {
       data.actions.switching.set(false);
       if (router.status(context).signedIn === false || router.revealed()) return;
-      if (oneStep) router.back();
-      else if (from.url && router.status(context).url !== from.url) {
-        router.navigate({ context, url: from.url, mode: "replace" });
+      if (from.review.read) {
+        const turn = data.epoch.getSnapshot();
+        const screen = router.screen()?.key;
+        void from.review.read().catch(() => {}).then(() => {
+          if (turn === data.epoch.getSnapshot() && router.screen()?.key === screen && !router.revealed()) restore();
+        });
+      } else restore();
+      function restore() {
+        if (!from.review) return;
+        if (oneStep) router.back();
+        else if (from.url && router.status(context).url !== from.url) {
+          router.navigate({ context, url: from.url, mode: "replace" });
+        }
+        if (from.review.source !== context) router.select(from.review.source);
+        for (const overlay of from.review.overlays) router.navigate(overlay);
+        log("review-return");
       }
-      if (from.review.source !== context) router.select(from.review.source);
-      for (const overlay of from.review.overlays) router.navigate(overlay);
-      log("review-return");
       return;
     }
     if (from.pin && !router.revealed() && oneStep) router.back();
