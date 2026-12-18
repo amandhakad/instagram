@@ -13,7 +13,7 @@ import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
-import { goReels, likeComment, likeCommentResult, moreReels, reelLimit, startReels } from "./page/reels.ts";
+import { goReels, likeComment, likeCommentResult, moreReels, reelLimit, restartableReels, startReels } from "./page/reels.ts";
 import { REELS_FEEDS, REELS_MAX } from "./shared/reels.ts";
 
 /**
@@ -121,7 +121,8 @@ export default definePageModule({
     "post.state": ({ document }, args) => {
       if (!sameAccount(document, args) || document.querySelector('[role="dialog"]') ||
           (args.action !== "like" && args.action !== "save")) return null;
-      const { report } = locate(document, { code: args.code, action: args.action, on: true });
+      const { report } = locate(document, { code: args.code, action: args.action, on: true,
+        reel: document.location.pathname.startsWith("/reels/") ? args.code : undefined });
       return report.controls === 1 && report.state !== "unknown" ? { on: report.state === "on" } : null;
     },
     "follow.state": ({ document }, args) => {
@@ -160,6 +161,7 @@ export default definePageModule({
     search: ({ document }, args) => search(document, args),
     openThread: ({ document }, args) => openThread(document, args),
     sendMessage: ({ document }, args) => sendMessage(document, args),
+    "reels.restartable": ({ document }) => restartableReels(document),
     "reels.limit": ({ document }) => reelLimit(document),
     "reels.more": ({ document }, args) => moreReels(document, args?.key, args?.back === true),
     "reels.go": ({ document }, args) => goReels(document, args),

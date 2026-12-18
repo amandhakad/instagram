@@ -190,7 +190,7 @@ export function writeOnReel(input: WriteInput & { code: string }) {
   const current = () => !checkpoint.getSnapshot() && turn === accountEpoch && router.state.active === context &&
     router.state.overlay.some(item => item.key === pager?.key);
   let restoreIndex: number | undefined;
-  const tab = pager?.params.source === "tab";
+  const tab = paramsOf(pager?.params).source === "tab";
   const ownsTab = () => current() && router.screen()?.key === pager?.key && !router.revealed();
   return data.actions.write({ ...input, reel: code, prepare: async (clock, remaining) => {
     if (!current()) return false;
@@ -291,11 +291,18 @@ export async function moreReels(params: PagerParams, current: () => boolean, ret
     return serial(context, async () => active() && go(context, page.url, page.here), false);
   }
   if (retry && source === "tab") {
-    await serial(context, async () => {
-      if (!active()) return;
+    const restarted = await serial(context, async () => {
+      if (!active() || site.state.loading || !site.state.bound) return false;
+      const { generation, url } = site.state;
+      const check = await site.command<boolean>("reels.restartable", {}, { deadlineMs: 900 });
+      if (!active() || check.outcome !== "done" || check.value !== true ||
+          site.state.loading || site.state.generation !== generation || site.state.url !== url) return false;
       if (measuring()) hacklet.debug("reels.page", { reason: "restart" });
+      alignment = null;
       await site.navigate(page.url, { mode: "replace", sameDocument: false });
-    }, undefined);
+      return true;
+    }, false);
+    if (!restarted) return false;
   }
 
   // A restarted tab may publish its seed well before mounting a video.
@@ -307,6 +314,7 @@ export async function moreReels(params: PagerParams, current: () => boolean, ret
   for (let attempt = 0; active() && attempt < 12; attempt++) {
     const result = await serial(context, async () => {
       if (!active() || !page.here(pathOf(router.status(context).url))) return null;
+      if (alignment?.context === context) alignment = null;
       return site.command<{ reason?: string; count?: number }>("reels.more",
         { key: feedKeyOf(params), back }, { deadlineMs: 900 });
     }, null);

@@ -233,6 +233,12 @@ function reelsScroller(doc: Document): Element | null {
   return best;
 }
 
+/** A pending page or dialog must survive a foreground paging timeout. */
+export function restartableReels(doc: Document) {
+  if (!isReelsTabPath(doc.location.pathname) || doc.querySelector('[role="dialog"], [role="alert"]')) return false;
+  return !(reelsScroller(doc) ?? doc).querySelector('[role="progressbar"]');
+}
+
 /** A quiet physical bottom is only a temporary limit. Only the clips
  * response can prove the end of Instagram's feed. */
 export function reelLimit(doc: Document) {

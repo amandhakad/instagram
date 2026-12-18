@@ -523,3 +523,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0111: Accept visible username links in connection lists
 
 2026-12-18, native parity phone follow-up. A profile picture can be decorative or lack its English alternate text. Use a visible, exact username link before the suggestions heading as a read-only fallback. Prefer a recognized person row. Exclude headers and navigation, deduplicate accounts, and keep self-only partial answers out of the list. This strengthens the fallback of decision 0104.
+
+## decision-0112: Recheck the Reels source before replacing it
+
+2026-12-18, native parity phone follow-up. A quiet tail can mean an open dialog or a page still loading. Decision 0104 now permits a restart only after a read in the same queue confirms the tab has no dialog, alert or pending loader. Invalidate position hints when paging moves the source. Apply the tab policy to restored pagers with an implicit source as well.
