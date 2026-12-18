@@ -1,3 +1,4 @@
+import { useHacklet } from "hacklet/sdk/react";
 import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ImgHTMLAttributes, type SyntheticEvent } from "react";
 import "./motion.css";
@@ -58,7 +59,7 @@ export function useReveal(has: boolean): string | undefined {
  * A picture that fades in over its placeholder once decoded. One already in the cache shows at
  * once. The box keeps its size meanwhile: give it width and height or an aspect ratio.
  */
-type Picture = ImgHTMLAttributes<HTMLImageElement> & { avatar?: boolean; alternate?: string | null };
+type Picture = ImgHTMLAttributes<HTMLImageElement> & { retryContext?: string; avatar?: boolean; alternate?: string | null };
 
 export function FadeImage(props: Picture) {
   return <PictureLoad key={props.src} {...props} />;
@@ -73,7 +74,10 @@ function expiryHint(src: string | undefined) {
   return "unknown";
 }
 
-function PictureLoad({ avatar = false, alternate, className, onLoad, onError, ...props }: Picture) {
+function PictureLoad({ retryContext, avatar = false, alternate, className, onLoad, onError, ...props }: Picture) {
+  const hacklet = useHacklet();
+  const [broken, fail] = useState(false);
+  const [attempt, retryManually] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [instant, setInstant] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -97,7 +101,13 @@ function PictureLoad({ avatar = false, alternate, className, onLoad, onError, ..
   };
   const failed = (event: SyntheticEvent<HTMLImageElement>) => {
     media(false);
-    if (retry || !src?.startsWith("https://")) return onError?.(event);
+    if (retry || !src?.startsWith("https://")) {
+      if (retryContext) {
+        if (!attempt) hacklet.context(retryContext).resync();
+        fail(true);
+      }
+      return onError?.(event);
+    }
     // Spread failures from the same tray or grid over separate network turns.
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setRetry(true), 350 + Math.random() * 450);
@@ -109,7 +119,12 @@ function PictureLoad({ avatar = false, alternate, className, onLoad, onError, ..
     setInstant(ready);
     if (ready) setLoaded(true);
     return () => clearTimeout(timer.current);
-  }, [src, retry]);
+  }, [src, retry, attempt]);
+  if (broken) return <button type="button" className="retry-picture" onClick={event => {
+    event.stopPropagation();
+    fail(false);
+    retryManually(n => n + 1);
+  }}>Photo unavailable · Retry</button>;
   return <img key={Number(retry)} ref={ref} {...props} src={src} referrerPolicy={policy}
     style={instant ? { ...props.style, transition: "none" } : props.style}
     className={`${className ? `${className} ` : ""}fade${loaded ? " in" : ""}`} onLoad={done} onError={failed} />;

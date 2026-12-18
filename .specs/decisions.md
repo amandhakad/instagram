@@ -343,3 +343,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0066: Switch through Instagram's own account dialog
 
 2026-12-18, native parity step 19. The applet has one Instagram session. Use its primary page for every switch and treat the index as a list of prior accounts only. A unique account row in a recognized switch dialog can request a change. Only the session feed can establish success. Keep sign-in entirely on Instagram.
+
+## decision-0067: Start the viewer on the first tap
+
+2026-12-18, native parity step 21. Keep the first tap's position and time for the viewer to recognize a second tap. The feed hands over the current slide and video time, and only a visible player can claim playback. Let the media itself handle swipe dismissal.

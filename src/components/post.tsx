@@ -52,31 +52,41 @@ export function ratioOf(item: MediaItem | undefined): string | undefined {
   return String(ratio);
 }
 
-/**
- * A video slide that plays in place. The play control starts it; it pauses when the screen is
- * covered or hidden and when it scrolls mostly out of view, so only the shown video plays.
- */
-function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void }) {
+/** Only a visible slide can claim the decoder. Covering the feed releases it. */
+function InlineVideo({ item, position }: { item: MediaItem; position: { current: number } }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
+  const [muted, mute] = useState(true);
+  const [blocked, block] = useState(false);
   const front = useVisibleScreen();
   const src = videoUrl(item.video);
   useReleased(video);
-  useEffect(() => { if (!front) video.current?.pause(); }, [front]);
   useEffect(() => {
-    const element = video.current;
-    if (!element || !playing) return;
-    const observer = new IntersectionObserver(entries => { if (entries[0] && entries[0].intersectionRatio < 0.4) element.pause(); }, { threshold: [0.4] });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [playing]);
+    const player = video.current;
+    if (!front || !player || !src) return;
+    let live = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!live) return;
+      if (entry.intersectionRatio < 0.6) {
+        player.pause();
+        return;
+      }
+      claim(player);
+      void player.play().catch(() => { if (live && player.paused) block(true); });
+    }, { threshold: [0.6] });
+    observer.observe(player);
+    return () => { live = false; observer.disconnect(); player.pause(); };
+  }, [front, src]);
   return <>
-    <video ref={video} src={src ?? undefined} poster={posterOf(item.src)} playsInline preload="none" loop
-      onPlay={event => { claim(event.currentTarget); setPlaying(true); }} onPause={() => setPlaying(false)} onEnded={onEnded} aria-label={item.alt || "Video"} />
-    {!playing && <button type="button" className="play-badge" aria-label="Play"
-      onClick={event => { event.stopPropagation(); void video.current?.play().catch(() => setPlaying(false)); }}>
-      <Icon name="play" filled />
-    </button>}
+    <video ref={video} src={front ? src ?? undefined : undefined} poster={posterOf(item.src)} playsInline preload="none" loop muted={muted}
+      onTimeUpdate={event => { position.current = event.currentTarget.currentTime; }}
+      onPlay={event => { if (!front) return event.currentTarget.pause(); claim(event.currentTarget); block(false); }}
+      aria-label={item.alt || "Video"} />
+    <button type="button" className="video-sound" aria-label={blocked ? "Play video" : muted ? "Turn sound on" : "Mute"}
+      onClick={event => {
+        event.stopPropagation();
+        if (blocked) void video.current?.play().catch(() => block(true));
+        else mute(!muted);
+      }}>{blocked ? "Play" : muted ? "Sound" : "Mute"}</button>
   </>;
 }
 
@@ -97,7 +107,12 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   };
   const { navigate, viewWebsite } = useRouterActions();
   const [slide, selectSlide] = useState(() => positions?.get(post.code) ?? 0);
+  const position = useRef(0);
+  const opening = useRef(false);
+  const visible = useVisibleScreen();
+  useEffect(() => { if (visible) opening.current = false; }, [visible]);
   const setSlide = (next: number) => {
+    position.current = 0;
     positions?.set(post.code, next);
     selectSlide(next);
   };
@@ -111,11 +126,13 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
   const comments = post.allComments?.url ?? commentsUrl(post.code);
   // A video Instagram's answer did not give a file for plays on Instagram's page.
   const website = () => focus && !fromFeed ? viewWebsite() : openWebsite(post.url, true);
-  const viewer = () => {
-    if (!focus && post.kind === "reel") return open(post.url);
+  const viewer = (firstTap?: { at: number; x: number; y: number }) => {
+    if (opening.current) return;
     if (!shown) return website();
     if (shown.kind === "video" && !shown.video) return website();
-    navigate({ screen: "media", params: { code: post.code, slide: String(index) } });
+    opening.current = true;
+    navigate({ screen: "media", params: { code: post.code, slide: String(index), time: String(position.current),
+      ...(firstTap && actionable ? { at: String(firstTap.at), x: String(firstTap.x), y: String(firstTap.y) } : {}) } });
   };
   const openPost = () => {
     if (focus || seed) return;
@@ -149,18 +166,14 @@ export const PostCard = memo(function PostCard({ post, actionable, context, posi
       slide={at => {
         const item = slides[at];
         if (!item) return <span className="media-empty">{post.video ? null : "Open on Instagram"}</span>;
-        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
+        if (item.kind === "video" && item.video) return at === index ? <InlineVideo key={`${post.code}:${at}`} item={item} position={position} /> : <FadeImage src={posterOf(item.src)} alt={item.alt} loading="lazy" fetchPriority="low" decoding="async" referrerPolicy="no-referrer" />;
         return <>
-          {item.src ? <FadeImage src={item.src} alt={item.alt} loading={(eager || focus) && at === index ? "eager" : "lazy"} width={item.width ?? undefined} height={item.height ?? undefined} fetchPriority={at === index ? eager ? "high" : "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
+          {item.src ? <FadeImage retryContext={context} src={item.src} alt={item.alt} loading={(eager || focus) && at === index ? "eager" : "lazy"} width={item.width ?? undefined} height={item.height ?? undefined} fetchPriority={at === index ? eager ? "high" : "auto" : "low"} decoding="async" referrerPolicy="no-referrer" />
             : <span className="media-empty" />}
           {item.kind === "video" && <button type="button" className="play-badge" aria-label="Play on Instagram" onClick={website}><Icon name="play" filled /></button>}
         </>;
       }}>
       {count > 1 && <span className="slide-count" aria-label={`Slide ${index + 1} of ${count}`}>{index + 1}/{count}</span>}
-      {count > 1 && slides.length > 1 && <>
-        {index > 0 && <button type="button" className="slide-nav prev" aria-label="Previous slide" onClick={() => setSlide(index - 1)}><Icon name="left" /></button>}
-        {index < slides.length - 1 && <button type="button" className="slide-nav next" aria-label="Next slide" onClick={() => setSlide(index + 1)}><Icon name="left" /></button>}
-      </>}
     </SwipeMedia>
     {count > 1 && <div className="dots" aria-hidden="true">
       {Array.from({ length: Math.min(count, 10) }, (_, dot) => <span key={dot} className={dot === index - firstDot ? "dot on" : "dot"} />)}

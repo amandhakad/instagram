@@ -23,8 +23,7 @@ type Press = { id: number; x: number; y: number; at: number; mode: "idle" | "dra
 /**
  * A feed post's media (decision-0018): an edge-to-edge carousel that follows the finger and snaps
  * by distance or speed, a double tap that likes with a heart where the finger was, a pinch that
- * lifts the picture over a dimmed screen, and a single tap that opens the viewer once no second tap
- * came. Vertical moves stay the page's scroll (`touch-action: pan-y`).
+ * lifts the picture over a dimmed screen, and a first tap that passes the double-tap window to the viewer. Vertical moves stay the page's scroll (`touch-action: pan-y`).
  *
  * Only the shown slide and its neighbours draw their content. The slides move by transform, set
  * here and never by a render, so a drag runs without React.
@@ -35,7 +34,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
   index: number;
   onIndex(index: number): void;
   slide(index: number): ReactNode;
-  onOpen(): void;
+  onOpen(firstTap?: { at: number; x: number; y: number }): void;
   /** A double tap: likes, never unlikes. */
   onLike?(): void;
   label: string;
@@ -51,7 +50,6 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<Pinch | null>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
-  const single = useRef<number | undefined>(undefined);
   const shownIndex = useRef(index);
   const handlers = useRef({ onOpen, onLike });
   handlers.current = { onOpen, onLike };
@@ -68,14 +66,13 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     place(0, shownIndex.current !== index);
     shownIndex.current = index;
   }, [index]);
-  useEffect(() => () => { window.clearTimeout(single.current); pinch.current?.end(); }, []);
+  useEffect(() => () => { pinch.current?.end(); }, []);
 
   const tapAt = (x: number, y: number) => {
     const now = performance.now();
     const last = lastTap.current;
     if (last && now - last.at < DOUBLE_MS && Math.hypot(x - last.x, y - last.y) < DOUBLE_PX) {
       lastTap.current = null;
-      window.clearTimeout(single.current);
       if (handlers.current.onLike && box.current) {
         burstHeart(box.current, x, y);
         handlers.current.onLike();
@@ -83,8 +80,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
       return;
     }
     lastTap.current = { at: now, x, y };
-    window.clearTimeout(single.current);
-    single.current = window.setTimeout(() => { lastTap.current = null; handlers.current.onOpen(); }, DOUBLE_MS);
+    handlers.current.onOpen(lastTap.current);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -94,7 +90,6 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
     if (event.pointerType === "mouse" && event.button !== 0) return;
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (fingers.current.size === 2) {
-      window.clearTimeout(single.current);
       lastTap.current = null;
       if (press.current?.mode === "drag") place(0, true);
       if (press.current) press.current.mode = "none";
@@ -130,7 +125,6 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
       if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP_PX) return;
       if (count < 2 || Math.abs(dy) > Math.abs(dx)) { p.mode = "none"; return; }
       p.mode = "drag";
-      window.clearTimeout(single.current);
       lastTap.current = null;
       event.currentTarget.setPointerCapture?.(event.pointerId);
     }
@@ -178,7 +172,7 @@ export function SwipeMedia({ count, index, onIndex, slide, onOpen, onLike, label
 
   return <div ref={box} className="media swipe" role="group" aria-label={count > 1 ? `${label}, slide ${index + 1} of ${count}` : label} data-viewer-source={source} style={style}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={event => { if (event.target === event.currentTarget) onPointerEnd(event); }} onClick={onClick}>
-    <button type="button" className="media-open" aria-label={label} onClick={onOpen} />
+    <button type="button" className="media-open" aria-label={label} onClick={() => onOpen()} />
     <div className="media-track" ref={track}>
       {Array.from({ length: visible }, (_, offset) => {
         const at = first + offset;
