@@ -145,18 +145,24 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   function review(job: Job, consume?: () => Promise<void>) {
     const { key, input } = job;
     let state: { on: boolean; requested?: boolean } | null = null;
+    let reading: Promise<void> | undefined;
     const active = () => job.account === owner && reviews.getSnapshot().includes(item);
+    const observe = async () => {
+      if (!active()) return;
+      state = null;
+      const turn = epoch;
+      const page = hacklet.context(input.context);
+      const result = await page.invoke<{ on: boolean; requested: boolean }>("follow.state",
+        { user: input.target.toLowerCase(), account: job.account }, { deadlineMs: 850 });
+      if (!active() || turn !== epoch) return;
+      state = result.value ?? null;
+      metric("review", { event: "follow", observed: !!state });
+    };
     const item: Review = {
       key, context: input.context, label: verb(input), url: website(input),
-      read: input.action !== "follow" ? undefined : async () => {
-        if (!active()) return;
-        const page = hacklet.context(input.context);
-        const result = await page.invoke<{ on: boolean; requested: boolean }>("follow.state",
-          { user: input.target.toLowerCase(), account: job.account }, { deadlineMs: 850 });
-        state = result.value ?? null;
-        metric("review", { event: "follow", observed: !!state });
-      },
+      read: input.action !== "follow" ? undefined : () => reading = observe(),
       async checked() {
+        if (reading) await reading.catch(() => {});
         if (!active()) return;
         // Clear this exact review even if the journal reply was lost. An
         // unread receipt still blocks a new dispatch through reserveReceipt.
@@ -393,7 +399,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   const result = await page.invoke<Report>(command, args, {
     deadlineMs: quick ? Math.min(2600, remaining()) : action === "comment.like" ? 6000 : 18_000,
   });
-  if (action === "follow" && !on) metric("unfollow", { steps: result.completedSteps ?? 0, code: result.code ?? result.outcome });
+  if (action === "follow" && !on) metric("unfollow", { steps: result.completedSteps, code: result.value?.status ?? result.code ?? result.outcome });
   const value = result.value;
   job.code = value?.status ?? result.code ?? result.outcome;
   if (measuring() && (result.code === "NOT_ACTIONABLE" || result.code === "DEADLINE")) {

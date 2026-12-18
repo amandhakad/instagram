@@ -79,7 +79,16 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const oneStep = entry.index === from.index + 1 && entry.canGoBack;
     if (from.review) {
       data.actions.switching.set(false);
-      if (router.status(context).signedIn === false || router.revealed()) return;
+      if (router.status(context).signedIn === false) return;
+      if (router.revealed()) {
+        // On a website-only editor Done has already started a Back. The
+        // overlay can return immediately while that navigation completes.
+        if (from.review.overlays.at(-1)?.screen === "create") {
+          for (const overlay of from.review.overlays) router.navigate(overlay);
+          log("create-return");
+        }
+        return;
+      }
       if (from.review.read) {
         const turn = data.epoch.getSnapshot();
         const screen = router.screen()?.key;

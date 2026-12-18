@@ -487,3 +487,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0102: Restore a position when the feed grows
 
 2026-12-18, native parity phone follow-up. The refresh indicator has a fixed size. Follow the scroll body's height instead, preserve an offset through startup, and stop on input or a bounded timeout. Save after scrolling settles even without a scrollend event. Keep decision 0080's pixel offset and account reset. Do not persist posts or change host lifetime.
+
+## decision-0103: Finish the website return even when timing differs
+
+2026-12-18, native parity phone follow-up. Done can run while the editor still owns the website address. Restore the Create overlay without issuing a second Back. A quick acknowledgment can also beat the profile read. Wait for that bounded read and ignore a stale result. Hide relationship actions until the session distinguishes another person. These refine decisions 0094 and 0098.

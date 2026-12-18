@@ -89,7 +89,7 @@ export function ProfileScreen() {
       loading={<><Skeleton label="Loading profile" kind="profile" /><Skeleton label="Loading posts" kind="grid" /></>}>
       {profile ? <>
         {copy && <p className="muted" role="status">Saved preview · Updating profile</p>}
-        <Header profile={profile} context={context} actionable={signedIn(page)} />
+        <Header profile={profile} context={context} actionable={signedIn(page)} other={!!account && !self} />
         {!!extras?.highlights.length && <div className="stories">{extras.highlights.map(item =>
           <button type="button" className="story" key={item.id} data-viewer-source={"story:highlight:" + item.id}
             onClick={() => open(ORIGIN + "/stories/highlights/" + item.id + "/")}>
@@ -115,7 +115,7 @@ function Stat({ value, label, url }: { value: string | null; label: string; url?
   return url ? <button type="button" className="stat" {...tap(() => open(url))}>{inner}</button> : <div className="stat">{inner}</div>;
 }
 
-function Header({ profile, context, actionable }: { profile: ProfileHeader; context: string; actionable: boolean }) {
+function Header({ profile, context, actionable, other }: { profile: ProfileHeader; context: string; actionable: boolean; other: boolean }) {
   const open = useOpenUrl();
   const base = profileUrl(profile.user);
   const hacklet = useHacklet();
@@ -152,7 +152,7 @@ function Header({ profile, context, actionable }: { profile: ProfileHeader; cont
         {hacklet.limits.userActions ? <button type="button" className="secondary" onClick={() =>
           void hacklet.share({ url: base, title: "@" + profile.user + " • Instagram" }).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
           : <OpenOnWebsite label="Share profile" />}
-      </> : <>
+      </> : other && <>
         {profile.follow && <Follow profile={profile} label={profile.follow} context={context} actionable={actionable} />}
         {profile.canMessage && <MessageButton context={context} actionable={actionable} />}
       </>}

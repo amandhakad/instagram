@@ -35,7 +35,12 @@ export function WriteFeedback() {
     const page = hacklet.context(visit.context);
     const observe = () => {
       const { url, bound, loading, error } = page.state;
-      if (url === visit.url && bound && !loading && !error) setVisited(visit);
+      if (!url || !bound || loading || error) return;
+      const expected = new URL(visit.url);
+      const actual = new URL(url);
+      const profile = (path: string) => path.replace(/\/$/, "").toLowerCase();
+      if (url === visit.url || (visit.read && actual.origin === expected.origin &&
+          profile(actual.pathname) === profile(expected.pathname))) setVisited(visit);
     };
     observe();
     return page.subscribe(observe);
