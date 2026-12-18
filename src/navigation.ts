@@ -134,9 +134,16 @@ export function installNavigation(hacklet: Hacklet, router: Router, data: AppDat
     const turn = data.epoch.getSnapshot();
     const version = data.actions.version.getSnapshot();
     type States = ReturnType<typeof import("./page/act").postStates>;
-    void hacklet.context(context).command<States>("page.motion", { covered, account: owner }, { deadlineMs: 1000 }).then(result => {
-      if (covered && turn === data.epoch.getSnapshot() && version === data.actions.version.getSnapshot() &&
-          !checkpoint.getSnapshot() && Array.isArray(result.value)) data.actions.reconcile(result.value);
+    const page = hacklet.context(context);
+    const { generation, view, url } = page.state;
+    const read = covered && router.state.active === context && page.state.bound && !page.state.loading;
+    void page.command<States>("page.motion", { covered, account: read ? owner : null }, { deadlineMs: 1000 }).then(result => {
+      const current = page.state;
+      if (read && turn === data.epoch.getSnapshot() && version === data.actions.version.getSnapshot() &&
+          current.bound && !current.loading && current.generation === generation && current.url === url &&
+          current.view?.n === view?.n && !checkpoint.getSnapshot() && Array.isArray(result.value)) {
+        data.actions.reconcile(context, result.value);
+      }
       if (hacklet.limits.debugLog) hacklet.debug("page.motion", { context, covered, outcome: result.outcome, fields: result.value?.length });
     });
   };

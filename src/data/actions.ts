@@ -91,7 +91,15 @@ function website({ action, target, post, reel, storyUrl }: Decision) {
 export function createActions(hacklet: Hacklet, router: Router, session: Store<{ status: string; value: SessionValue | null }>) {
   const pages = pageQueue();
   const stopChecks = checkpoint.subscribe(() => { if (checkpoint.getSnapshot()) pages.clear(); });
-  const overlay = new Map<string, Shown>();
+  const overlay = new Map<string, Shown & { context: string }>();
+  // A pending or uncertain field stays until its own decision settles.
+  function makeRoom(key: string) {
+    if (overlay.has(key) || overlay.size < 500) return true;
+    for (const [id, entry] of overlay) {
+      if (entry.phase === "done") return overlay.delete(id);
+    }
+    return false;
+  }
   const version = signal(0);
   const unfollow = signal<WriteInput | null>(null);
   const reviews = signal<Review[]>([]);
@@ -193,7 +201,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   }
 
   function feedback(job: Job, outcome: Outcome) {
-    const { input, code } = job;
+    const { code } = job;
+    const input = job.next ?? job.input;
     const { context } = input;
     if (outcome === "unknown" || outcome === "blocked") notice.set({ context, text: outcome === "blocked" ? BLOCKED : "Instagram didn't confirm.", action: "Check" });
     else if (outcome === "dry-run") notice.set({ context, text: "Dry run. Nothing was sent." });
@@ -229,7 +238,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
           Object.assign(waiting.input, input);
         }
         clock?.finish("superseded");
-        overlay.set(key, { on: input.on, phase: "pending" });
+        overlay.set(key, { context, on: input.on, phase: "pending" });
         bump();
         return { outcome: "superseded" };
       }
@@ -239,11 +248,11 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       waiting.clock = clock;
       waiting.started = performance.now();
       waiting.input.on = input.on;
-      overlay.set(key, { on: input.on, phase: "pending" });
+      overlay.set(key, { context, on: input.on, phase: "pending" });
       bump();
       return { outcome: "superseded" };
     }
-    if (!owner || jobs.size >= 64 || waiting) {
+    if (!owner || jobs.size >= 64 || waiting || (!input.text && !makeRoom(key))) {
       if (clock) clock.code = !owner ? "NO_OWNER" : jobs.has(key) ? "PENDING" : "FULL";
       clock?.finish("failed");
       notice.set(!owner ? { context, text: "Couldn't confirm your account.", action: "Reload" } : { context, text: "Wait for the previous change." });
@@ -253,7 +262,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     jobs.set(key, job);
     updateRunning();
     const previous = overlay.get(key);
-    if (!input.text) { overlay.set(key, { on: input.on, phase: "pending" }); bump(); }
+    if (!input.text) { overlay.set(key, { context, on: input.on, phase: "pending" }); bump(); }
     const outcome = await pages.schedule(context, true, async () => {
       try { return await execute(job); }
       catch {
@@ -271,8 +280,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       overlay.delete(key);
       if (outcome === "failed" || outcome === "dry-run") {
         if (previous) overlay.set(key, previous);
-      } else overlay.set(key, { on: input.on, phase: outcome === "unknown" ? "unknown" : "done", requested: job.requested });
-      if (overlay.size > 500) for (const [id, item] of overlay) if (item.phase === "done") { overlay.delete(id); break; }
+      } else overlay.set(key, { context, on: input.on, phase: outcome === "unknown" ? "unknown" : "done", requested: job.requested });
       bump();
     }
     if (job.next && (outcome === "ok" || outcome === "satisfied") && job.dry === flag("dryRun")) {
@@ -291,13 +299,23 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       reviews.set(kept ?? []);
       switching.set(false);
     },
-    reconcile(states: ReturnType<typeof import("../page/act.ts").postStates>) {
+    reconcile(context: string, states: ReturnType<typeof import("../page/act.ts").postStates>) {
+      if (router.state.active !== context || router.revealed() || switching.getSnapshot()) return;
+      const route = router.status(context);
+      if (route.stale || route.status !== "ready") return;
+      let changed = false;
       for (const { code, action, on } of states) {
+        // Home can display many articles. A permalink owns only its own controls.
+        if (route.routeId !== "home" && route.params.code !== code) continue;
         const key = keyOf(action, code);
         const entry = overlay.get(key);
-        if (!entry || entry.phase === "done") overlay.set(key, { on, phase: "done" });
+        if (entry && (entry.context !== context || entry.phase !== "done" || entry.on === on)) continue;
+        if (jobs.has(key) || reviews.getSnapshot().some(review => review.key === key) || !makeRoom(key)) continue;
+        overlay.delete(key);
+        overlay.set(key, { context, on, phase: "done" });
+        changed = true;
       }
-      if (states.length) bump();
+      if (changed) bump();
     },
     shown: (action: Toggle, target: string) => overlay.get(keyOf(action, target)),
     move<T>(context: string, run: () => Promise<T>, cancelled: T) {

@@ -67,6 +67,7 @@ export interface AlertsInput {
 
 export function createAlerts({ hacklet, router, session }: AlertsInput) {
   let prefs: Prefs = PREFS_OFF;
+  let account: string | undefined;
   let run: { stop(): void; prefs(next: Prefs): void } | null = null;
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
 
@@ -183,13 +184,18 @@ export function createAlerts({ hacklet, router, session }: AlertsInput) {
   return {
     /** Starts, changes or stops the notifications with the person's settings. */
     configure(next: Prefs, key: string, count: number) {
-      if (samePrefs(next, prefs)) return;
+      if (account === key && samePrefs(next, prefs)) return;
+      if (account !== key) {
+        run?.stop();
+        run = null;
+        account = key;
+      }
       prefs = next;
       if (!next.on) { run?.stop(); run = null; return; }
       if (run) run.prefs(next);
       else run = start(key, count);
     },
-    close() { run?.stop(); run = null; prefs = PREFS_OFF; },
+    close() { run?.stop(); run = null; account = undefined; prefs = PREFS_OFF; },
   };
 }
 

@@ -423,3 +423,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0086: Leave the verification page under the person's control
 
 2026-12-18, native parity review. Refine decision 0072. A login link on a challenge does not prove sign-out. Ignore headings in post articles and watch direct body children for late dialogs even when no list root exists. When verification clears on a website route, leave history alone. A same-account return mounts only the current screen. Preserve the separate reset for a change of owner.
+
+## decision-0087: Keep website returns and notifications with their owners
+
+2026-12-18, native parity review. Refine decisions 0075 and 0076. A covered document may update a post field only for the active view and its own context. Evict only completed fields at the shared limit. Protect uncertain receipts even if the overlay was cleared on account change. After a definite failure, an explicit Reel retry uses the latest tap and its targeting callback. Recreate the notification detector when the account key changes even if all switches match.

@@ -635,14 +635,18 @@ Decision 0083. The message reader sorts bubbles by measured top position when ev
 
 ### Start the renderer and embedded feed sooner
 
-Decision 0084. Renderer loading overlaps connection. Music setup moves to the viewer module. A parser observer reads new timeline scripts until the first usable feed or interactive state. The normal document and response readers remain available. Interactive Home now needs 433,769 JavaScript bytes. Compare app.boot, app.chunk, app.home.delivery and app.first.data delivery_ms and visit_ms on cold opens. The prior summary did not report each interval. First-post latency, network waits and startup contention need live measurement.
+Decision 0084. Renderer loading overlaps connection. Music setup moves to the viewer module. A parser observer reads new timeline scripts until the first usable feed or interactive state. The normal document and response readers remain available. Before the final review, interactive Home needed 433,769 JavaScript bytes. Compare app.boot, app.chunk, app.home.delivery and app.first.data delivery_ms and visit_ms on cold opens. The prior summary did not report each interval. First-post latency, network waits and startup contention need live measurement.
 
 ### Native parity review verification
 
 No change after `404a063` has been verified on a device. The following results are local only.
 
-Decision 0085. A sliding list keeps the end reported by Instagram and shows the last incomplete grid row. A connection search sends only a changed query. A short audio grid waits for a pointer or scroll event for each page. Returning to a shorter list stops restoration on touch or after three seconds. The initial split build for this change uses 427,718 JavaScript bytes through interactive Home. Check Back, the final tiles and idle page activity on a device.
+Decision 0085. A sliding list keeps the end reported by Instagram and shows the last incomplete grid row. A connection search sends only a changed query. A short audio grid waits for a pointer or scroll event for each page. Returning to a shorter list stops restoration on touch or after three seconds. Reels page commands load with the viewer chunk. Check Back, the final tiles and idle page activity on a device.
 
 Decision 0086. A challenge reports unknown account status even with a login link. A late dialog can pause the applet on a viewer page. Post headings outside dialogs cannot. When the check clears on a website route the person controls Back. The same-account remount uses the current screen and retained stores. Verify the return route and idle network activity live.
 
 At the Home window limit, an explicit end also needs a matching final key in the displayed and delivered lists. A truncated delivery cannot prove the end. This completes decision 0085 for Home.
+
+Decision 0087. On website return, the active document may update only its own completed post fields or add new ones. Pending and uncertain decisions stay protected at the 500-field limit. Retry after a failed Reel toggle uses the last explicit choice. The detector restarts for a different account key. Verify a manual website change, Back, a rapid double toggle and alert ownership on a device.
+
+Interactive Home uses 428,442 JavaScript bytes across the entry, renderer and shared chunks. The viewer chunk loads separately. Local checks passed with the existing five-context warning. The byte count does not measure launch time.
