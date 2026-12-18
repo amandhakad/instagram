@@ -590,7 +590,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
   const [pop, setPop] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const inputId = useId();
+  const inputId = "story-message-" + useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => () => onTyping(false), [onTyping]);
   const own = reel.key.startsWith("highlight:") ? null : item.id;
@@ -684,8 +684,8 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
       <button type="button" className="link" onClick={() => { setNote(null); setRetry(null); onTyping(focused); }}>Dismiss</button>
     </>}</p>}
     <form className="sv-reply" onSubmit={event => { event.preventDefault(); void send(text); }}>
-      {canReply && <><label className="sr-only" htmlFor={inputId}>Send message to {reel.user}</label>
-      <input id={inputId} ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
+      {canReply && <><label className="sr-only" id={inputId + "-label"} htmlFor={inputId}>Send message to {reel.user}</label>
+      <input id={inputId} name="story-message" aria-labelledby={inputId + "-label"} ref={input} value={text} onChange={event => setText(event.target.value)} placeholder="Send message" aria-label={`Send message to ${reel.user}`}
         enterKeyHint="send" maxLength={1000} onFocus={() => typing(true)} onBlur={() => typing(false)} /></>}
       {canReply && text.trim()
         ? <button type="submit" className="sv-send" disabled={sending}>Send</button>

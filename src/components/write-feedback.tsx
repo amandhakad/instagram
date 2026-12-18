@@ -96,7 +96,7 @@ export function WriteFeedback() {
     </aside>, document.body)}
     {!toast && !open && !unfollow && reviews.length > 0 &&
       <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
-    <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}
+    <BottomSheet key={visited ? "returned" : "review"} open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet" low={0.62} high={0.62}
       header={<h2>Needs checking</h2>}>
       {reviews.map((item, i) => <div key={item.key} className="review-row">
         {reviews.length > 1 && <small>{i + 1}</small>}

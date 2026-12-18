@@ -576,7 +576,7 @@ function Chrome({ reel, context, current, footer, onComments, onShare, onMore, o
         onClick={() => { like.set(!like.shown); setBounce(value => value + 1); }}>
         <span className="sr-only">{like.shown ? "Unlike reel" : "Like reel"}</span>
         <span key={bounce} className={bounce ? "rl-bounce" : undefined}><Icon name="heart" filled={like.shown} /></span>
-        {likes && <span className="rl-count">{likes}</span>}
+        {likes && <span className="rl-count" aria-hidden="true">{" "}{likes}</span>}
       </button>
       <button type="button" className="rl-action" aria-label={comments ? `Comments, ${comments}` : "Comments"} onClick={onComments}>
         <Icon name="comment" />{comments && <span className="rl-count">{comments}</span>}

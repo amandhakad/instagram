@@ -80,7 +80,7 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     y.current = value;
     const { closed, lowY } = heights();
     if (panel.current) {
-      panel.current.style.transform = `translate3d(0, ${Math.max(-40, value)}px, 0)`;
+      panel.current.style.transform = value === 0 ? "none" : `translate3d(0, ${Math.max(-40, value)}px, 0)`;
       panel.current.toggleAttribute("data-armed", value > lowY + (closed - lowY) * 0.35);
     }
     if (foot.current) foot.current.style.transform = `translate3d(0, ${Math.max(0, value - lowY)}px, 0)`;
@@ -121,10 +121,16 @@ export function BottomSheet({ open, onClose, label, header, children, tone = "th
     returnFocus.current = document.activeElement;
     layers.push(layer);
     syncLayers();
-    paint(heights().closed);
+    // A fixed-height review can reopen while WebView is still returning
+    // focus. Expose its final bounds before Android queries the dialog.
+    const fixed = low === high;
+    if (!fixed) paint(heights().closed);
     velocity.current = 0;
     const started = measuring() ? performance.now() : 0;
-    settle(heights().lowY, () => {
+    if (fixed) {
+      cancelAnimationFrame(frame.current);
+      paint(0);
+    } else settle(heights().lowY, () => {
       if (!started) return;
       const id = SHEET_IDS.get(label) ?? (className === "rl-sheet" ? "unfollow" : "playlist");
       metric("sheet", { id, ms: elapsed(started) });

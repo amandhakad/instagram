@@ -115,7 +115,7 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
   const text = prefix + (submitted === draft.text ? "" : draft.text);
   const [pending, setPending] = useState<Pending[]>([]);
   const [focused, setFocused] = useState(false);
-  const inputId = useId();
+  const inputId = "comment-" + useId();
   const input = useRef<HTMLInputElement>(null);
   // Each opening starts at half height, as Instagram's does.
   useEffect(() => { if (open) setExpanded(false); }, [open]);
@@ -208,8 +208,8 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     </div>}
     {draft.failed && <span role="status">Draft storage unavailable.</span>}
     <div className="cm-row">
-      <label htmlFor={inputId} className="sr-only">Add a comment</label>
-      <input id={inputId} ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
+      <label id={inputId + "-label"} htmlFor={inputId} className="sr-only">Add a comment</label>
+      <input id={inputId} name="comment" aria-labelledby={inputId + "-label"} ref={input} aria-label="Add a comment" placeholder={replyTo ? `Reply to ${replyTo.user}…` : "Add a comment…"} value={text} maxLength={2200}
         disabled={draft.loading} enterKeyHint="send" onChange={event => {
           const next = event.target.value;
           setSubmitted(null);
@@ -265,7 +265,8 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
   const liked = entry ? entry.on : comment.liked;
   const base = /^\d+$/.test((comment.likes ?? "").replace(/[^\d]/g, "")) ? Number((comment.likes ?? "").replace(/[^\d]/g, "")) : null;
   const shownCount = base === null ? (liked && !comment.liked ? 1 : null) : Math.max(0, base + (liked === comment.liked ? 0 : liked ? 1 : -1));
-  const label = (entry?.phase === "unknown" ? "Check like on" : liked ? "Unlike" : "Like") + " comment by " + comment.user;
+  const checking = entry?.phase === "unknown";
+  const label = (checking ? "Check like on" : liked ? "Unlike" : "Like") + " comment by " + comment.user;
   const toProfile = () => (onProfile ? onProfile(comment.user) : open(profileUrl(comment.user)));
   return <div className="cm-comment">
     <button type="button" className="cm-avatar" aria-label={`Profile of ${comment.user}`} onClick={toProfile}>
@@ -279,11 +280,11 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
         {comment.replies && <span>{comment.replies}</span>}
       </p>}
     </div>
-    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={label}
+    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} aria-pressed={checking ? undefined : liked} aria-label={label}
       onClick={() => entry?.phase === "unknown" ? actions.reviewing.set(true) : onLike(comment, !liked)}>
       <span className="sr-only">{label}</span>
       <Icon name="heart" filled={liked} />
-      {shownCount ? <span aria-hidden="true">{shownCount.toLocaleString("en-US")}</span> : null}
+      {checking ? <span>Check</span> : shownCount ? <span aria-hidden="true">{shownCount.toLocaleString("en-US")}</span> : null}
     </button>}
   </div>;
 });

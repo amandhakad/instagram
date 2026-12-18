@@ -559,3 +559,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0120: Reduce work during scrolling and covered playback
 
 2026-12-18, implementation choice after phone run 8. Refine decision 0109. Two visibility thresholds suffice for playback selection. Limit the short edge of a reel to the viewport budget when Instagram offers that rendition. Do not scan animations for an unlogged swipe. Pause covered animations and use SDK activity automatically by avoiding permanent holds. Bound recent viewers, lists and media records independently.
+
+## decision-0121: Expose named controls and settle the review sheet before focus
+
+2026-12-18, implementation choice after phone run 8. Run 8 showed Android exposing generated IDs or counts despite labels. Give fields descriptive names and explicit label references. Keep counts outside the spoken name and provide visible Check text for an uncertain comment. Present the single-position review at its final bounds before giving it focus.

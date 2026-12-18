@@ -3,7 +3,7 @@ import { ScreenState } from "../components/state";
 import { BLOCKED, type Review } from "../data/actions";
 import { epoch, scoped } from "../data/account";
 import { openWebsite, reviewWebsite } from "../navigation";
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useRouterActions, VirtualList, useCommand, usePending, useStore } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
@@ -173,6 +173,7 @@ const flat = (value: string) => value.replace(/\s+/g, " ").trim();
  */
 function Composer({ thread, context, disabled, rows, ready, onPending }: { onPending: (value: { thread: string; count: number; text: string } | null) => void; thread: string; context: string; disabled: boolean; rows: readonly MessageView[]; ready: boolean }) {
   const { actions } = useData();
+  const messageId = "chat-message-" + useId();
   const draft = useDraft("thread." + thread);
   const text = draft.text;
   const [failed, setFailed] = useState<string | null>(null);
@@ -234,7 +235,8 @@ function Composer({ thread, context, disabled, rows, ready, onPending }: { onPen
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-row">
-      <textarea rows={2} aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
+      <label className="sr-only" id={messageId + "-label"} htmlFor={messageId}>Message</label>
+      <textarea id={messageId} name="chat-message" aria-labelledby={messageId + "-label"} rows={2} aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
       <button type="submit" className="link primary-text" onPointerDown={event => event.preventDefault()} disabled={disabled || sending || unsure?.text === flat(text) || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
     {draft.failed && <InlineError>Draft storage unavailable.</InlineError>}

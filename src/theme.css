@@ -292,6 +292,7 @@ svg.selected { stroke-width: 2.4; }
 .review-row span::first-letter { text-transform: uppercase; }
 .review-row button { min-height: 48px; }
 .music-layer.review-sheet { z-index: 85; }
+.review-sheet .music-sheet { will-change: auto; }
 button[data-unconfirmed]::after { content: "?"; font-size: 14px; font-weight: 700; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .write-toast { animation: write-in 180ms ease-out; }

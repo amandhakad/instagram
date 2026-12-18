@@ -26,7 +26,7 @@ export function CreateScreen() {
   const [attached, lock] = useState(draft?.attached ?? false);
   const handed = useRef(false);
   const attaching = useRef(false);
-  const captionId = useId();
+  const captionId = "post-caption-" + useId();
   const held = useRef(file);
   const clear = () => {
     const current = held.current;
@@ -141,8 +141,8 @@ export function CreateScreen() {
       {file ? <>
         <img src={file.previewUrl} alt="Selected photo" />
         {!attached && <button type="button" className="link" disabled={busy} onClick={() => { clear(); select(undefined); }}>Remove photo</button>}
-        <label htmlFor={captionId}>Caption</label>
-        <textarea id={captionId} disabled={busy} rows={3} placeholder="Write a caption…" aria-label="Caption" maxLength={2200} value={caption} onChange={event => edit(event.target.value)} />
+        <label id={captionId + "-label"} htmlFor={captionId}>Caption</label>
+        <textarea id={captionId} name="post-caption" aria-labelledby={captionId + "-label"} disabled={busy} rows={3} placeholder="Write a caption…" aria-label="Caption" maxLength={2200} value={caption} onChange={event => edit(event.target.value)} />
         {caption && <button type="button" className="secondary" onClick={() => void copy(caption).then(ok => say(ok ? "Caption copied" : "Select the caption to copy it."))}>Copy caption</button>}
         {!attached && <button className="primary" type="button" disabled={busy || writing || !owner} onClick={() => void next()}>Next</button>}
         {!busy && (attached || !writing && owner) && <WebAction label="Finish in Instagram" open={website} />}
