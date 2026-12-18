@@ -16,7 +16,7 @@ import { locate, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { joined, settle, type ListState } from "./lists.ts";
 import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
-import { GRID, commentKey, commentRow } from "../adapter/read.ts";
+import { GRID, commentHeart, commentKey, commentRow } from "../adapter/read.ts";
 import { commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
 
@@ -308,24 +308,23 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   if (!code || !id) return { status: "bad-args" };
   if (doc.querySelector('[role="dialog"]')) return { status: "busy" };
   const path = doc.location.pathname;
-  if (!new RegExp("^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/" + code + "/").test(path)) return { status: "not-found" };
+  if (!new RegExp("^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel)/" + code + "/comments/?$").test(path)) return { status: "not-found" };
   const row = commentRowOf(doc, id);
   if (!row) return { status: "not-found" };
-  const hearts = row.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]');
-  if (hearts.length !== 1) return { status: "no-control" };
-  const heart = hearts[0];
+  const control = commentHeart(row);
+  if (!control) return { status: "no-control" };
+  const { heart, button } = control;
   if ((heart.getAttribute("aria-label") === "Unlike") === on) return { satisfied: true };
   if (args.dryRun) return { status: "would-click" };
-  const button = heart.closest("button, [role=button]") ?? heart;
   const since = Date.now();
   lastLike = { since, id, on, write: args.write };
   return {
     guard: (element: Element | null) => element === button && doc.location.pathname === path &&
-      commentRowOf(doc, id) === row && row.contains(heart) && button.contains(heart) &&
+      commentRowOf(doc, id) === row && commentHeart(row)?.heart === heart && button.contains(heart) &&
       heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
     steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
     until: () => commentLikeOf(id, on, since) !== null,
-    deadlineMs: 1200,
+    deadlineMs: 5000,
   };
 }
 

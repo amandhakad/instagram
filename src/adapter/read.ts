@@ -211,6 +211,13 @@ export const storyKey = (ring: Element) => /^Story by ([A-Za-z0-9._]{1,30})/.exe
 /** A comment row: the largest element around its `time` that holds no other comment's time. */
 export const commentRow = (time: Element) => rowOf(time, "time", time.closest("main"));
 
+export function commentHeart(row: Element) {
+  const hearts = row.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]');
+  const heart = hearts.length === 1 ? hearts[0] : null;
+  const button = heart?.closest('button, div[role="button"][tabindex]');
+  return heart && button && row.contains(button) ? { heart, button } : null;
+}
+
 function commentId(row: Element): string | null {
   for (const link of row.querySelectorAll('a[href*="/c/"]')) {
     const id = /\/c\/(\d+)\//.exec(link.getAttribute("href") ?? "")?.[1];
@@ -243,6 +250,7 @@ export function readComment(time: Element): CommentView | null {
   const replies = [...row.querySelectorAll("[role=button], span")].map(element => clean(element.textContent, 40))
     .find(value => /^View (all )?\d[\d,.KM]* repl/i.test(value)) ?? null;
   return {
+    readOnly: !commentHeart(row),
     id: commentId(row) ?? `c${hash(clean(row.textContent, 400))}`,
     user,
     avatar: avatarOf(row),

@@ -515,10 +515,12 @@ export const isCommentsRoot = (name: string) => /comments/.test(name) && !/child
 export function commentsOf(json: unknown, now = Date.now()): { comments: CommentView[]; more: boolean | null; mediaId: string | null; count: number | null } {
   const roots = graphqlRoots(json);
   const connection = Object.keys(roots).find(key => isCommentsRoot(key) && isObject(roots[key]));
-  const raw = connection ? nodesOf(roots[connection]) : arrayAt(json, "comments");
-  const page = connection ? roots[connection] : json;
+  const container = connection ? roots[connection] : json;
+  const nested = connection === "comments_media" ? objectAt(container, "comments_connection") : null;
+  const page = nested ?? container;
+  const raw = connection ? nodesOf(page) : arrayAt(json, "comments");
   const comments = raw.map(comment => commentOf(comment, now)).filter((comment): comment is CommentView => comment !== null);
-  const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id");
+  const mediaId = idAt(raw[0], "media_id") ?? idAt(page, "media_id") ?? (nested ? idAt(container, "id") : null);
   const count = numberAt(page, "comment_count") ?? numberAt(page, "count") ?? numberAt(json, "comment_count");
   return { comments, more: hasMore(page), mediaId, count };
 }

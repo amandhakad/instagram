@@ -105,6 +105,7 @@ export interface StoryReel {
 export const reelKey = (user: string) => user.toLowerCase();
 
 export interface CommentView {
+  readOnly?: boolean;
   id: string;
   user: string;
   avatar: string | null;

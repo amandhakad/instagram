@@ -291,3 +291,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0053: Match the active blob player and wait for actionable buttons
 
 2026-12-18, native parity phone follow-up. X4 persisted before decision 0045. The website uses blob video URLs that cannot match clips file URLs. Accept additional evidence only when the tab code, clips author, unique visible player group, Share label and author link agree. Reject conflicts. X3 did not record why the page refused the tap. Give a moving control time to settle and report the reason.
+
+## decision-0054: Show a comment heart only for a real action
+
+2026-12-18, native parity phone follow-up. W2 exposed a caption without a website heart. Preserve the caption and omit its actions. A real heart needs one button in a matching comment row. Keep feedback immediate and give slow website responses a longer confirmation window. A timeout still requires review.

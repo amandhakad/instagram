@@ -290,7 +290,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
       : input.storyUrl ? { item: target } : action === "comment.like" ? { code: input.post, id: target } : { code: target, id }),
   };
   type Report = ActReport | SendReport | { status: string };
-  const result = await page.invoke<Report>(command, args, { deadlineMs: action === "comment.like" ? 1600 : 18_000 });
+  const result = await page.invoke<Report>(command, args, { deadlineMs: action === "comment.like" ? 6000 : 18_000 });
   const value = result.value;
   job.code = value?.status ?? result.code ?? result.outcome;
   if (measuring() && (result.code === "NOT_ACTIONABLE" || result.code === "DEADLINE")) {
@@ -322,7 +322,7 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   if ((result.outcome === "failed" || result.outcome === "cancelled") && !result.completedSteps && !result.partial) return "failed";
   if (action === "send") return result.outcome === "observed" ? "ok" : "unknown";
   if (action === "comment.like") {
-    const read = await page.invoke<{ answer: boolean | null }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 350 });
+    const read = await page.invoke<{ answer: boolean | null }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
     return read.value?.answer === true ? "ok" : read.value?.answer === false ? "failed" : "unknown";
   }
   if (action === "story.reply") {

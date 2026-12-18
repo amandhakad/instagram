@@ -238,16 +238,16 @@ const CommentRow = memo(function CommentRow({ comment, now, onReply, onLike, onP
     <div className="cm-body">
       <p className="cm-meta"><strong>{comment.user}</strong>{comment.verified && <Verified />}{(time => time && <span>{time}</span>)(timeOf(comment, now))}</p>
       <RichText parts={comment.parts} className="cm-text" />
-      <p className="cm-actions">
+      {!comment.readOnly && <p className="cm-actions">
         <button type="button" onClick={() => onReply(comment.user)}>Reply</button>
         {comment.replies && <span>{comment.replies}</span>}
-      </p>
+      </p>}
     </div>
-    <button type="button" className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
+    {!comment.readOnly && <button type="button" disabled={entry?.phase === "pending"} aria-busy={entry?.phase === "pending"} className={liked ? "cm-like on" : "cm-like"} data-unconfirmed={entry?.phase === "unknown" || undefined} aria-pressed={liked} aria-label={liked ? "Unlike comment" : "Like comment"}
       onClick={() => onLike(comment, !liked)}>
       <Icon name="heart" filled={liked} />
       {shownCount ? <span>{shownCount.toLocaleString("en-US")}</span> : null}
-    </button>
+    </button>}
   </div>;
 });
 

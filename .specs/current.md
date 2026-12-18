@@ -486,3 +486,7 @@ Decision 0052. Home can append new articles after the last mounted overlap even 
 ### Match the active blob player and wait for actionable buttons
 
 Decision 0053. A mounted match still needs the live account and target guard before a click. Inspect app.reels.target, app.write and app.write.refusal for timing and failed checks. A deadline after a possible effect still opens Needs checking. The shared receipt path covers chat on the released host. Verify cold sends and the first write per reel on a phone.
+
+### Show a comment heart only for a real action
+
+Decision 0054. The caption remains readable without Reply or Like. Pending hearts show their new state and cannot be pressed twice. Measure app.write for comment.like and check that only a matching response confirms. A synthetic comment key alone cannot confirm a server mutation.
