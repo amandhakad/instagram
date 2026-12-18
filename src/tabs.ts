@@ -25,7 +25,7 @@ export function scrollFrontToTop() {
   return true;
 }
 
-export function installTabs(hacklet: Hacklet, router: Router, data: AppData) {
+export function installTabs(hacklet: Hacklet, router: Router, data: AppData, openReels: (key: string) => void) {
   let home: number | null = null;
   let peer: number | null = null;
   let stop = () => {};
@@ -85,6 +85,8 @@ export function installTabs(hacklet: Hacklet, router: Router, data: AppData) {
     const navigate = () => {
       if (to !== "home" && !leaveGuard) peer = router.state.contexts.primary.index + Number(mode === "push");
       router.navigate({ url: ORIGIN + path, context: "primary", mode });
+      const host = router.screen();
+      if (to === "reels" && host?.id === "reels-host" && host.context === "primary") openReels(host.key);
     };
     let frame = 0;
     const follow = () => {
@@ -107,8 +109,16 @@ export function installTabs(hacklet: Hacklet, router: Router, data: AppData) {
       if (active !== "primary" || top) router.select("primary");
       // Router Back paints a one-step destination optimistically. Multi-step Back
       // has only the context API, which reports its destination through state.
-      if (depth === 1) router.back();
-      else void hacklet.context("primary").back(depth).catch(() => {
+      const before = router.status("primary").url;
+      if (depth === 1) {
+        router.back();
+        // Back can consume a pending replacement without moving the context.
+        // Only continue if the router synchronously exposed the underlying URL.
+        const state = router.state;
+        if (!arrived() && state.active === "primary" && !state.leaveGuard && !state.overlay.length &&
+            before !== entry.url && router.status("primary").url === entry.url &&
+            state.contexts.primary.index === here && state.contexts.primary.canGoBack) router.back();
+      } else void hacklet.context("primary").back(depth).catch(() => {
         if (stop === cancel && router.state.active === "primary") { waiting = false; navigate(); }
       });
     } else navigate();

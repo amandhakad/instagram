@@ -3,7 +3,7 @@ import type { Hacklet } from "hacklet/sdk";
 import type { Router } from "hacklet/sdk/router";
 import type { AppData } from "./data/index";
 import { ORIGIN } from "./model";
-import { markLeaving, takeResume } from "./reels/session";
+import { markLeaving, resolveHost, takeResume } from "./reels/session";
 
 const home = ORIGIN + "/";
 let open: (url: string, pin: boolean, reviewContext?: string) => void;
@@ -18,7 +18,9 @@ export function openWebsite(url: string, pin = false) {
 }
 
 export function installNavigation(hacklet: Hacklet, router: Router, data: AppData) {
-  const stopTabs = installTabs(hacklet, router, data);
+  const stopTabs = installTabs(hacklet, router, data, key => {
+    resolveHost(key, { screen: "reels", params: { source: "tab" } });
+  });
   let origin: {
     context: string; url: string; index: number; pin: boolean;
     review?: { source: string; overlays: { screen: string; params: Record<string, string> }[] };

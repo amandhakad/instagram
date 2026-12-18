@@ -494,3 +494,7 @@ Decision 0054. The caption remains readable without Reply or Like. Pending heart
 ### Return from checking a write to its source
 
 Decision 0055. Needs checking aligns its heading and rows. View website records the source before leaving. Done or Back restores it before the review reopens. Only a visit to the requested website document enables I checked. Verify app.navigation and app.review for Home and a reel with comments.
+
+### Finish tab returns after a pending navigation
+
+Decision 0056. Home returns through the recorded primary history. Back still respects the leave guard. Check app.tab for missed, mounted and kept on two cycles. On reopen the SDK restores its saved context and route. Check app.restore for the selected context and screen. A fresh document must wait for current account data. The host controls background closure.

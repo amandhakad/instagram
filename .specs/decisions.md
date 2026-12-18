@@ -299,3 +299,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0055: Return from checking a write to its source
 
 2026-12-18, native parity phone follow-up. X5 and X6 came from a generic verb and a direct website navigation that bypassed the return handler. Show a known thumbnail and author or the target path. Save the original context and overlay stack for a review. Avoid pushing the same URL over a comments page.
+
+## decision-0056: Finish tab returns after a pending navigation
+
+2026-12-18, native parity phone follow-up. X7 logged a missed Home return at the tab deadline. On this SDK Back can cancel a pending peer replacement without moving through history. Check the resulting route before attempting the actual return. Open a requested Reels host through its existing resolver in the same turn. Measure mounted screens separately from kept data.

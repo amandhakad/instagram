@@ -55,6 +55,7 @@ export function tab(to: TabId, how: "back" | "push" | "replace" | "select", arri
   if (!client) return;
   const start = performance.now();
   const previous = visit;
+  const mounted = new Set(document.querySelectorAll(".nv-stack > .stage"));
   const check = () => {
     if (!client) return;
     if (!arrived()) {
@@ -62,7 +63,11 @@ export function tab(to: TabId, how: "back" | "push" | "replace" | "select", arri
       else metric("tab", { to, how, ms: elapsed(start), kept: false, missed: true });
       return;
     }
-    requestAnimationFrame(() => metric("tab", { to, how, ms: elapsed(start), kept: previous === visit || !!visit?.kept }));
+    requestAnimationFrame(() => {
+      const front = document.querySelector(".nv-stack > .stage:not([inert])");
+      metric("tab", { to, how, ms: elapsed(start), kept: !!visit && (previous === visit || !!visit.kept),
+        mounted: !!front && mounted.has(front), interrupted: !arrived() });
+    });
   };
   requestAnimationFrame(check);
 }
@@ -73,6 +78,7 @@ export function installMetrics(hacklet: Hacklet, routes: Router, script: number,
   router = routes;
   boot("script", script);
   boot("connected", connected);
+  metric("restore", { saved: !!hacklet.saved?.router, context: routes.state.active, screen: routes.screen()?.id ?? "website" });
   let seq = -1;
   const observe = () => {
     if (seq === routes.transition.seq) return;
