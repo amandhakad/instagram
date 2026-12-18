@@ -217,7 +217,10 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     const owner = userId ? users.get(userId) : null;
     const key = which && owner ? peopleKey(which, owner) : here;
     if (!key) return;
-    merge(FEEDS.people, key, found.people.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
+    const subject = key.split(":")[1];
+    const members = found.people.filter(person => person.user.toLowerCase() !== subject);
+    if (!members.length && found.people.length) return;
+    merge(FEEDS.people, key, members.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
   };
   /** `show_many`: the button of each person row of the people list shown. */
   const statuses = (map: Map<string, Friendship>) => {
@@ -693,22 +696,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       } else if (name === FEEDS.people) {
         const input = main.querySelector<HTMLInputElement>('input[aria-label="Search input"]');
         if (key) setFromDom("people.search", key, !!input);
-        const { avatars, suggested } = connections(main);
+        const id = idOf(name, key);
+        if (!input?.value.trim() && tapped.has(id) && lists.get(id)?.rows.length) continue;
+        const { rows: results, suggested } = connections(main);
         if (input?.value.trim() && key) {
           const query = normQuery(input.value);
-          const results = avatars.map(readPerson).filter(row => row !== null);
           if (results.length || suggested || /No results|No users/i.test(main.textContent ?? "")) {
             merge("people.results", key + ":" + query, results.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: true });
           }
           continue;
         }
-        const id = idOf(name, key);
         const owner = path.split("/")[1]?.toLowerCase();
-        // A partial response can contain only the profile itself. Let mounted
-        // rows fill such a list, but preserve richer IDs from a real response.
-        const old = lists.get(id)?.rows ?? [];
-        if (tapped.has(id) && old.some(row => (row.value as PersonRow).user.toLowerCase() !== owner)) continue;
-        const rows = avatars.map(readPerson).filter((row): row is PersonRow => !!row && row.user.toLowerCase() !== owner);
+        const rows = results.filter(row => row.user.toLowerCase() !== owner);
         if (rows.length) {
           merge(name, key, rows.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: suggested });
         } else if (/No (followers|users)|isn't following anyone/i.test(main.textContent ?? "")) {

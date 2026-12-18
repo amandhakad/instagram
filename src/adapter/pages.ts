@@ -62,7 +62,7 @@ export function profileReady(doc: Document) {
 /** Followers and following, once a row or the empty text shows. */
 export function followsReady(doc: Document) {
   const root = connectionsRoot(doc);
-  return check(doc) && !!root && (connections(root).avatars.length > 0 || /No (followers|users)|isn't following anyone/i.test(root.textContent ?? ""));
+  return check(doc) && !!root && (connections(root, 1).rows.length > 0 || /No (followers|users)|isn't following anyone/i.test(root.textContent ?? ""));
 }
 
 /** Explore, once the grid shows. */

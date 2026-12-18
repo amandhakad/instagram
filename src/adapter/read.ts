@@ -388,19 +388,28 @@ export const GRID = 'a[href*="/p/"], a[href*="/reel/"]';
 
 // ---- People ---------------------------------------------------------------------------------
 
-/** A person row (followers, following, search results): the row around one profile picture. */
-export function connections(main: Element) {
-  const avatars: Element[] = [];
-  for (const node of main.querySelectorAll(AVATAR + ', h1,h2,h3,h4,[role="heading"],span,div[dir="auto"]')) {
-    if (node.closest('nav, [role="navigation"], [hidden], [aria-hidden="true"]')) continue;
+/** Username links survive even when the adjacent photo is decorative or missing. */
+export function connections(main: Element, limit = Infinity) {
+  const people = new Map<string, PersonRow>();
+  let suggested = false;
+  for (const node of main.querySelectorAll(AVATAR + ', a[href], h1,h2,h3,h4,[role="heading"],span,div[dir="auto"]')) {
+    if (node.closest('header, nav, [role="navigation"], [hidden], [aria-hidden="true"]')) continue;
     if (node.matches(AVATAR)) {
-      if (!node.closest("header")) avatars.push(node);
+      const row = readPerson(node);
+      if (row) people.set(row.user.toLowerCase(), row);
+    } else if (node.matches("a[href]")) {
+      const user = userOf(node.getAttribute("href"));
+      if (!user || people.has(user.toLowerCase()) || clean(node.textContent, 64).replace(/^@/, "").toLowerCase() !== user.toLowerCase()) continue;
+      people.set(user.toLowerCase(), {
+        user, url: ORIGIN + "/" + user + "/", avatar: null, verified: verifiedIn(node), name: null, button: null,
+      });
+    } else if (!node.childElementCount && /^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
+      suggested = true;
+      break;
     }
-    else if (!node.childElementCount && /^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
-      return { avatars, suggested: true };
-    }
+    if (people.size >= limit) break;
   }
-  return { avatars, suggested: false };
+  return { rows: [...people.values()], suggested };
 }
 
 export function connectionsRoot(doc: Document) {

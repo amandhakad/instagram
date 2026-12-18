@@ -519,3 +519,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0110: Preload the renderer and separate optional screens and write execution
 
 2026-12-18, native parity phone follow-up. The interactive graph already excluded the viewer entry, but that one import loaded every destination together. Split Create, stories and account switching away from the common destinations. Warm these groups on separate idle turns. Keep the write queue, account and uncertainty guards and optimistic feedback synchronous. Load execution at idle or on demand inside the existing queue. Hint only the renderer and its static dependencies at startup. Personalized Home rows remain in memory under the same account.
+
+## decision-0111: Accept visible username links in connection lists
+
+2026-12-18, native parity phone follow-up. A profile picture can be decorative or lack its English alternate text. Use a visible, exact username link before the suggestions heading as a read-only fallback. Prefer a recognized person row. Exclude headers and navigation, deduplicate accounts, and keep self-only partial answers out of the list. This strengthens the fallback of decision 0104.
