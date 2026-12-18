@@ -676,10 +676,15 @@ export function listIndex(doc: Document, main: Element | null) {
       const rows = [...doc.querySelectorAll(MESSAGE)];
       const width = doc.documentElement.clientWidth;
       const positions = new Map<Element, boolean>();
+      const tops = new Map<Element, number>();
       for (const row of rows) {
         const rect = (row.querySelector('[id^="double_tappable_id"]') ?? row).getBoundingClientRect();
+        if (rect.height > 0) tops.set(row, rect.top);
         positions.set(row, rect.width > 0 && rect.left + rect.width / 2 > width / 2);
       }
+      // The website virtualizes older groups inside a column-reverse container.
+      // Sort the measured bubbles, not the ids or text of their contents.
+      if (tops.size === rows.length) rows.sort((a, b) => tops.get(a)! - tops.get(b)!);
       const keys = indexRows(rows, row => messageId(row) || "m" + hash(clean(row.textContent)));
       const key = (row: Element) => messageId(row) || keys.get(row)!;
       return { rows, key, read: (row: Element) => readMessage(row, key(row), positions.get(row)) };

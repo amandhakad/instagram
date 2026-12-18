@@ -138,6 +138,13 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     return () => body.removeEventListener("scroll", onScroll);
   }, [open, place]);
 
+  const newest = pending.at(-1)?.id;
+  useEffect(() => {
+    if (!open || !newest) return;
+    const body = list.current?.parentElement;
+    if (body) body.scrollTop = body.scrollHeight;
+  }, [open, newest]);
+
   // Posted comments leave the pending rows once the list shows them.
   useEffect(() => {
     const used = new Set<string>();
