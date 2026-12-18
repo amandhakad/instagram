@@ -527,3 +527,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0112: Recheck the Reels source before replacing it
 
 2026-12-18, native parity phone follow-up. A quiet tail can mean an open dialog or a page still loading. Decision 0104 now permits a restart only after a read in the same queue confirms the tab has no dialog, alert or pending loader. Invalidate position hints when paging moves the source. Apply the tab policy to restored pagers with an implicit source as well.
+
+## decision-0113: Check the editor even if attachment loses its reply
+
+2026-12-18, native parity phone follow-up. Navigation to the editor can reject a pending command instead of returning a deadline result. Extend decision 0106 to inspect the destination in both cases. Lock the draft after completed attachment steps even if the result reports a failure. Never run the attachment again to resolve a missing reply.

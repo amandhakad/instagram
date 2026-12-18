@@ -81,6 +81,18 @@ export function CreateScreen() {
     attaching.current = true;
     wait(true);
     let attempted = false;
+    const live = () => turn === epoch && mounted.current;
+    const editorOpen = async () => {
+      if (!attempted || !live()) return false;
+      try {
+        return (await site.command<boolean>("create.editor", {}, { deadlineMs: 1200 })).value === true;
+      } catch { return false; }
+    };
+    const showEditor = () => {
+      lock(true);
+      if (finish) return reveal(true);
+      say("Check your photo in the Instagram editor. Paste your caption there before sharing.");
+    };
     say("Opening the Instagram editor…");
     try {
       const dryRun = localStorage.getItem("instagram.dryRun") === "1";
@@ -93,16 +105,12 @@ export function CreateScreen() {
       // Navigation can retire the original command after the picker accepted
       // its file. Only inspect the destination. Never attach a second time.
       const observed = result.outcome === "done" && !result.value?.status && result.action.outcome === "observed";
-      const editor = observed || !dryRun && (await site.command<boolean>("create.editor", {}, { deadlineMs: 1200 })).value === true;
+      const editor = observed || await editorOpen();
       if (turn !== epoch || !mounted.current) return;
       metric("create.attach", { outcome: result.outcome, status: result.value?.status, editor, dryRun });
       if (result.value?.status === "located") return say("Dry run. Found the photo input. Nothing was attached.");
-      if (editor) {
-        lock(true);
-        if (finish) return reveal(true);
-        return say("Check your photo in the Instagram editor. Paste your caption there before sharing.");
-      }
-      if (result.action.partial || result.action.outcome === "unknown") {
+      if (editor) return showEditor();
+      if (result.action.partial || result.action.outcome === "unknown" || (result.action.completedSteps ?? 0) >= 2) {
         lock(true);
         return say("Check the editor on Instagram before trying again.");
       }
@@ -110,6 +118,10 @@ export function CreateScreen() {
       lock(true);
       say("Check the editor on Instagram before trying again.");
     } catch {
+      const editor = await editorOpen();
+      if (!live()) return;
+      if (attempted) metric("create.attach", { outcome: "lost", editor, dryRun: false });
+      if (editor) return showEditor();
       lock(attempted);
       say(attempted ? "Check the editor on Instagram before trying again." : "Couldn’t open Create. Try again.");
     } finally { attaching.current = false; wait(false); }
