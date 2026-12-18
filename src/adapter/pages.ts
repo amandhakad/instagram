@@ -121,6 +121,20 @@ export function stepTo(doc: Document, selector: string): number | null {
 
 /** A missing layout permits a later measurement. Only the feed proves growth. */
 export function loadMore(doc: Document, args?: Record<string, unknown>): CommandSteps | { layout: false } {
+  // Instagram can leave a gap after its last mounted article. Bring the
+  // loading indicator itself into view without scrolling past it.
+  if (!args?.grid && path(doc) === "/") {
+    const last = [...doc.querySelectorAll("main article")].at(-1);
+    const indicator = [...doc.querySelectorAll('main [role="progressbar"]')].find(node =>
+      last && !last.contains(node) && (last.compareDocumentPosition(node) & 4) &&
+      node.querySelector('svg[aria-label="Loading..."], svg[aria-label="Loading…"]'));
+    const view = doc.defaultView;
+    const rect = indicator?.getBoundingClientRect();
+    if (view && rect && rect.height > 0 && rect.bottom > view.innerHeight) {
+      const y = Math.ceil(view.scrollY + rect.bottom - view.innerHeight / 2);
+      return { steps: [{ op: "scroll", to: { y } }] };
+    }
+  }
   const y = stepTo(doc, args?.grid ? `main :is(${GRID})` : "main article");
   if (y === null) return { layout: false };
   return { steps: [{ op: "scroll", to: { y } }] };

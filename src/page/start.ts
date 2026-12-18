@@ -151,7 +151,17 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       }
       rows.push({ key: post.code, value: embedded && !rows.length ? { ...post, embedded: true } : post });
     }
-    if (rows.length) merge(name, key, rows, { cursor, complete, max: POSTS_MAX });
+    if (rows.length) {
+      const kept = lists.get(idOf(name, key))?.rows;
+      // A cached answer may repeat the entire first page before its new
+      // rows. Treat growth after a known tail as an append even at the cap.
+      const tail = kept?.at(-1)?.key;
+      const at = tail ? rows.findIndex(row => row.key === tail) : -1;
+      const extendsTail = at >= 0 && rows.slice(at + 1).some(row => !kept?.some(old => old.key === row.key));
+      merge(name, key, rows, { cursor: cursor || extendsTail, complete, max: POSTS_MAX });
+    } else if (complete && !items.length && lists.get(idOf(name, key))?.rows.length) {
+      merge(name, key, [], { way: "append", complete, max: POSTS_MAX });
+    }
     return rows.length;
   };
   const grid = (items: unknown[], key: string, cursor: boolean, complete?: boolean) => {
@@ -574,17 +584,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
       if (!main) break;
       if (name === FEEDS.home) {
         // An embedded first page does not guarantee a tap for every later page.
-        // Admit only new articles following a known tail. Never replace a richer answer.
+        // Admit only new articles following the last mounted overlap. Never replace a richer answer.
         const existing = lists.get(idOf(name, key));
         if (existing?.rows.length && tapped.has(idOf(name, key)) && !existing.complete) {
           const articles = [...main.querySelectorAll("article")];
-          const tail = existing.rows.at(-1)!.key;
-          const at = articles.findIndex(article => postKey(article) === tail);
+          const kept = new Set(existing.rows.map(row => row.key));
+          let at = articles.length - 1;
+          while (at >= 0 && !kept.has(postKey(articles[at]))) at--;
           if (at >= 0 && at + 1 < articles.length) {
             const extra = articles.slice(at + 1).flatMap(article => {
               if (article.querySelector('[aria-label="Sponsored"]') || /\bSponsored\b/.test(article.textContent ?? "")) return [];
               const post = readPost(article);
-              if (!post || existing.rows.some(row => row.key === post.code)) return [];
+              if (!post || kept.has(post.code)) return [];
               return [{ key: post.code, value: post }];
             });
             if (extra.length) merge(name, key, extra, { way: "append", max: POSTS_MAX, dom: true });

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { paging } from "../data/metrics.ts";
 import type { ReelView } from "../shared/reels.ts";
-import { moreReels, type PagerParams } from "./session.ts";
+import { atReelLimit, moreReels, type PagerParams } from "./session.ts";
 
 /** One request per displayed tail. A late page also clears the retry for that tail. */
 export function useReelPaging(params: PagerParams, rows: ReelView[], complete: boolean, near: boolean) {
   const tail = rows.at(-1)?.code;
   const [stalled, setStalled] = useState<string>();
+  const [bottom, setBottom] = useState<string>();
   const retry = useRef<string | undefined>(undefined);
   const enabled = near && !!tail && !complete;
   const current = useRef({ rows, complete });
@@ -26,9 +27,14 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
       const grew = latest.rows.length > 0 && latest.rows.at(-1)?.code !== tail;
       if (finish && before) finish(latest.complete ? "end" : grew ? "ready" : outcome,
         latest.rows.length, latest.rows.filter(row => !before.has(row.code)).length);
-      if (!latest.complete && !grew && outcome !== "retired") setStalled(tail);
+      if (!latest.complete && !grew && outcome !== "retired") {
+        setBottom(outcome === "bottom" ? tail : undefined);
+        setStalled(tail);
+      }
     };
-    const timer = setTimeout(() => stop("stalled"), manual ? 8000 : 4000);
+    const timer = setTimeout(() => {
+      void atReelLimit(params).then(limit => stop(limit ? "bottom" : "stalled"), () => stop("stalled"));
+    }, manual ? 8000 : 4000);
     void moreReels(params, () => live, manual).catch(() => false).then(ok => {
       if (!ok) stop("failed");
     });
@@ -36,7 +42,9 @@ export function useReelPaging(params: PagerParams, rows: ReelView[], complete: b
   }, [enabled, params, tail, stalled]);
 
   const footer = !enabled ? null : stalled === tail
-    ? <button type="button" className="rl-more" onClick={() => { retry.current = tail; setStalled(undefined); }}>Couldn't load more reels. Try again</button>
+    ? <button type="button" className="rl-more" onClick={() => { retry.current = tail; setStalled(undefined); }}>
+        {bottom === tail ? "No more reels loaded. Check again" : "Couldn't load more reels. Try again"}
+      </button>
     : <span className="rl-more" role="status" aria-label="Loading more reels"><span className="rl-spinner small" /></span>;
   return { footer };
 }

@@ -478,3 +478,7 @@ Decision 0050. The website spinner returns on reveal or trusted input. On cover 
 ### Reserve decoding for the visible reel
 
 Decision 0051. Only the current Reels slot gets a player. Applet videos share playback ownership. Pausing and opening a blocking sheet stop playback. The comments card can play while visible. Check app.reels.play for playing count and source dimensions. Compare frame times, swipe delay, sound and Back on a phone.
+
+### Keep paged results across streamed answers
+
+Decision 0052. Home can append new articles after the last mounted overlap even when Instagram removed the published tail. A repeated response cannot prove completion. Reels inspects the same scroller again after a stalled delivery. The temporary end note offers Check again. Use app.more to distinguish bottom, end, stalled and ready.

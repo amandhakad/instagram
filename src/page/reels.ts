@@ -134,7 +134,8 @@ export function startReels(page: PageRuntime) {
     }));
     state.rows = joined(state.rows, freshRows, "append");
     // settle marks a trimmed transfer incomplete. A retained tail can still be the site's last page.
-    const end = more === false;
+    const end = more === false || (more === null && state.complete === true &&
+      !freshRows.some(row => !state.texts?.has(row.key)));
     const changed = state.complete !== end;
     state.complete = end;
     if (settle(state, REELS_MAX, BYTES_MAX, true) || changed) {
@@ -227,6 +228,15 @@ function reelsScroller(doc: Document): Element | null {
     }
   }
   return best;
+}
+
+/** A quiet physical bottom is only a temporary limit. Only the clips
+ * response can prove the end of Instagram's feed. */
+export function reelLimit(doc: Document) {
+  if (!isReelsTabPath(doc.location.pathname) || doc.querySelector('[role="dialog"], [role="alert"]')) return false;
+  const box = reelsScroller(doc);
+  return !!box && box.clientHeight > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2 &&
+    !box.querySelector('[role="progressbar"]');
 }
 
 /** Scroll past the last mounted player or tile. The foreground observes actual feed growth. */

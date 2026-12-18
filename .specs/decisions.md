@@ -283,3 +283,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0051: Reserve decoding for the visible reel
 
 2026-12-18, native parity phone follow-up. The phone attributed about 57% of one core to a rotating disc. Keep the rail still and remove SVG filters. Use posters on both sides instead of requesting adjacent video metadata as in decision 0048. Release old players and pause website media on cover, including a player started by the last website tap.
+
+## decision-0052: Keep paged results across streamed answers
+
+2026-12-18, native parity phone follow-up. X2 showed more website articles without a matching delivery. Multiple lines of one GraphQL answer can repeat a connection. Preserve edges from each line. Aim the Home scroll at the observed loading indicator after the last article. For X9 distinguish an unchanged bottom without a spinner from an explicit end flag. A person can still request another check.

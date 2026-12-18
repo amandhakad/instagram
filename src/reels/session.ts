@@ -352,6 +352,13 @@ export const feedKeyOf = (params: PagerParams) =>
   params.source === "grid" && params.key ? reelsKey({ kind: "user", user: params.key })
   : params.source === "audio" && params.key ? reelsKey({ kind: "audio", id: params.key }) : "tab";
 
+export async function atReelLimit({ context, source }: PagerParams) {
+  const { hacklet, router } = binding();
+  if (source !== "tab" || router.state.active !== context || router.revealed()) return false;
+  const result = await hacklet.context(context).command<boolean>("reels.limit", {}, { deadlineMs: 900 });
+  return result.outcome === "done" && result.value === true;
+}
+
 /** Leave the queue free for writes as soon as the scroll has run. */
 export function moreReels(params: PagerParams, current: () => boolean, retry: boolean): Promise<boolean> {
   const { context } = params;

@@ -80,7 +80,19 @@ export function parseBody(body: string): unknown {
     if (!isObject(doc)) continue;
     if (!merged) { merged = doc; continue; }
     const data = objectAt(doc, "data");
-    if (data) merged.data = { ...(objectAt(merged, "data") ?? {}), ...data };
+    if (!data) continue;
+    const prior = objectAt(merged, "data") ?? {};
+    // A later chunk can include the same connection, even just its final
+    // page_info. Keep the earlier edges. The feed deduplicates by media code.
+    for (const name of Object.keys(data)) {
+      if (name !== "xdt_api__v1__feed__timeline__connection" && !/^xdt_api__v1__clips__/.test(name)) continue;
+      const previous = objectAt(prior, name);
+      const next = objectAt(data, name);
+      if (!previous || !next || !Array.isArray(previous.edges)) continue;
+      for (const edge of arrayAt(next, "edges")) previous.edges.push(edge);
+      data[name] = { ...previous, ...next, edges: previous.edges };
+    }
+    merged.data = { ...prior, ...data };
   }
   return merged;
 }
