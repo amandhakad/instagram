@@ -580,3 +580,7 @@ This build has no device evidence yet. Each unchecked item fails the acceptance 
 ### Match measured dimensions without changing the shell, step 23
 
 The header, tabs, avatars and targets use the Android sizes. The feed modes hide on downward scroll. Search uses recent links when Instagram labels the list. Tab changes fade and sheets share one grip. The account reader distinguishes Add from sign-out. Uncertain photo attachments require checking the website. Deferring notification code brings interactive Home to 436,767 JavaScript bytes. Phone checks remain open. Synthetic checks covered account rows, duplicate controls, attachments, story hearts and promotion flags. Check labels, gestures, keyboard, recent links and tap latency live. The shell controls the status bar.
+
+### Check the earlier write before sending another draft
+
+Decision 0070. A blocked message, comment or story reply keeps its draft and asks the person to check the previous change. Back leaves that review unresolved. Direct can close the matching review when the visible chat shows the new outgoing message. A story reply needs Instagram's response or a Sent notice in a live region, status, alert or the reply dialog. Verify late delivery, returning from the website and the location of a live story confirmation on a phone.

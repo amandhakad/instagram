@@ -111,8 +111,15 @@ export function storyReply(doc: Document, args?: Record<string, unknown>): Resul
 }
 
 /** The website's "Sent" notice after a reply. */
-const sentNotice = (doc: Document) => [...doc.querySelectorAll('[role="alert"], [role="status"], div[aria-live] span, span')]
-  .some(element => element.children.length === 0 && clean(element.textContent) === "Sent");
+function sentNotice(doc: Document) {
+  const sent = (element: Element) => !element.children.length && clean(element.textContent) === "Sent";
+  const hasSent = (region: Element) => [...region.querySelectorAll("span")].some(sent);
+  for (const region of doc.querySelectorAll('[role="alert"], [role="status"], [aria-live]')) {
+    if (sent(region) || hasSent(region)) return true;
+  }
+  const dialog = doc.querySelector(REPLY)?.closest('[role="dialog"]');
+  return !!dialog && hasSent(dialog);
+}
 
 /**
  * The outcome of the last reply: `sent` when Instagram answered it or showed "Sent", `refused` when

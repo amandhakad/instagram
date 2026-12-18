@@ -10,6 +10,7 @@
  * posted, or with Retry. The box stays above the keyboard (`visualViewport`).
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BLOCKED } from "../data/actions";
 import { LoadMore } from "../components/more";
 import { VirtualList, useHacklet } from "hacklet/sdk/react";
 import { ago, profileUrl, type CommentView } from "../model.ts";
@@ -72,7 +73,7 @@ interface Pending {
   typed: string;
   before: Set<string>;
   parent?: string;
-  phase: "posting" | "posted" | "failed" | "unsure";
+  phase: "posting" | "posted" | "failed" | "unsure" | "blocked";
 }
 
 /** The keyboard's height over the layout viewport, from `visualViewport`; 0 without one. */
@@ -155,10 +156,9 @@ export function CommentsSheet({ code, context, open, onClose, onClosed, tone = "
     const turn = epoch;
     const before = new Set(comments.items.map(item => item.id));
     setPending(rows => [...rows.filter(row => row.id !== id), { id, text: value, parent, typed, phase: "posting", before }]);
-    const run = () => actions.comment({ code, parent, text: value, id: mediaId ?? known.post(code)?.id ?? null, context });
-    void run().then(outcome => {
+    void actions.text({ action: "comment", target: code, parent, text: value, id: mediaId ?? known.post(code)?.id ?? null, context }).then(({ outcome }) => {
       if (turn !== epoch) return;
-      const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : "failed";
+      const phase: Pending["phase"] = outcome === "ok" || outcome === "satisfied" ? "posted" : outcome === "unknown" ? "unsure" : outcome === "blocked" ? "blocked" : "failed";
       setPending(rows => rows.map(row => (row.id === id ? { ...row, phase } : row)));
       if (phase === "posted") draft.clear(typed);
       if (outcome === "ok") { setAdded(value => value + 1); onPosted?.(); }
@@ -270,8 +270,8 @@ function PendingRow({ row, onRetry, onDrop }: { row: Pending; onRetry: () => voi
       <p className="cm-text">{row.text}</p>
       <p className="cm-actions">
         {row.phase === "posting" ? <span>Posting…</span>
-          : row.phase === "failed" ? <>
-            <span className="cm-error">Couldn't post.</span>
+          : row.phase === "failed" || row.phase === "blocked" ? <>
+            <span className="cm-error">{row.phase === "blocked" ? BLOCKED : "Couldn't post."}</span>
             <button type="button" onClick={onRetry}>Retry</button>
             <button type="button" onClick={onDrop}>Delete</button>
           </>

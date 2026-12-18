@@ -13,7 +13,8 @@ import { pageQueue } from "./page-queue.ts";
 export type WriteAction = "like" | "save" | "follow";
 type Toggle = WriteAction | "comment.like" | "story.like";
 type Kind = Toggle | "comment" | "send" | "story.reply";
-export type Outcome = "superseded" | "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
+export const BLOCKED = "Check the previous change first.";
+export type Outcome = "blocked" | "superseded" | "ok" | "satisfied" | "failed" | "unknown" | "dry-run";
 export interface Shown {
   on: boolean;
   phase: "pending" | "done" | "unknown";
@@ -172,7 +173,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       input.on = prior.desired;
       job.code = "PRIOR_RECEIPT";
       review(job, prior.state === "dispatching" ? undefined : async () => { await prior.consume(); });
-      return "unknown";
+      return input.text ? "blocked" : "unknown";
     }
     const result = await hacklet.actions.perform(job.account, receipt.key, input.on, () => current(job), async submission => {
       if (!ready(job)) { job.code = "NOT_READY"; return "failed" as const; }
@@ -190,7 +191,7 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
   function feedback(job: Job, outcome: Outcome) {
     const { input, code } = job;
     const { context } = input;
-    if (outcome === "unknown") notice.set({ context, text: "Instagram didn't confirm.", action: "Check" });
+    if (outcome === "unknown" || outcome === "blocked") notice.set({ context, text: outcome === "blocked" ? BLOCKED : "Instagram didn't confirm.", action: "Check" });
     else if (outcome === "dry-run") notice.set({ context, text: "Dry run. Nothing was sent." });
     else if (outcome === "failed") {
       if (code === "ACCOUNT" || code === "NOT_READY") notice.set({ context, text: "Couldn't confirm your account.", action: "Reload" });
@@ -206,8 +207,8 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
     const { context, target, action } = input;
     const key = keyOf(action, target);
     if (reviews.getSnapshot().some(entry => entry.key === key)) {
-      notice.set({ context, text: "Check the previous change first.", action: "Check" });
-      return { outcome: "unknown" };
+      notice.set({ context, text: BLOCKED, action: "Check" });
+      return { outcome: "blocked" };
     }
     const clock = startWrite(action, context);
     const waiting = jobs.get(key);
@@ -270,14 +271,12 @@ export function createActions(hacklet: Hacklet, router: Router, session: Store<{
       return pages.schedule(context, false, run, cancelled);
     },
     async write(input: WriteInput) { return (await submit({ ...input })).outcome; },
-    async comment(input: { parent?: string; code: string; text: string; id?: string | null; context: string }) {
-      return (await submit({ ...input, action: "comment", target: input.code, on: true })).outcome;
-    },
-    send(input: { thread: string; text: string; context: string }) {
-      return submit({ ...input, action: "send", target: input.thread, on: true });
-    },
-    reply(input: { target: string; text: string; context: string; storyUrl: string; prepare: WriteInput["prepare"] }) {
-      return submit({ ...input, action: "story.reply", on: true });
+    text(input: { target: string; text: string; context: string } & (
+      | { action: "comment"; parent?: string; id?: string | null }
+      | { action: "send" }
+      | { action: "story.reply"; storyUrl: string; prepare: WriteInput["prepare"] }
+    )) {
+      return submit({ ...input, on: true });
     },
     clear() {
       pages.clear();

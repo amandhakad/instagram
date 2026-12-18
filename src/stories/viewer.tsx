@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
 import { type StoryItem, type StoryReel, type StoryRing } from "../model.ts";
 import { FEEDS } from "../shared/feeds.ts";
+import { BLOCKED } from "../data/actions.ts";
 import { useData, useList } from "../ui/data.ts";
 import { useVisibleScreen } from "../ui/data.ts";
 import { measuring, visible } from "../data/metrics.ts";
@@ -603,7 +604,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
     setSending(true);
     setRetry(null);
     onTyping(true);
-    const { outcome } = await actions.reply({ context: STORY_CONTEXT, target: own, storyUrl: url, text: body, prepare });
+    const { outcome } = await actions.text({ action: "story.reply", context: STORY_CONTEXT, target: own, storyUrl: url, text: body, prepare });
     setSending(false);
     if (outcome === "ok") {
       setText(value => value.trim() === body ? "" : value);
@@ -615,7 +616,7 @@ function ReplyBar({ reel, item, onTyping, onWebsite }: { reel: StoryReel; item: 
       setRetry(body);
       setNote("Couldn't send.");
     } else {
-      setNote(outcome === "unknown" ? "Check the story before sending again." : "Nothing sent.");
+      setNote(outcome === "blocked" ? BLOCKED : outcome === "unknown" ? "Check the story before sending again." : "Nothing sent.");
       onTyping(!!input.current?.matches(":focus"));
     }
   };

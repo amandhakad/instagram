@@ -355,3 +355,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0069: Match measured dimensions without changing the shell
 
 2026-12-18, native parity step 23. Use the Android map for dimensions, including the inset beneath the tabs. Keep semantic account and promotion labels tied to website evidence. Use the stack's directional motion and reduced motion handling. The manifest offers a single shell accent and no per-screen status bar color.
+
+## decision-0070: Distinguish blocked drafts from uncertain sends
+
+2026-12-18, native parity review. A pending review or an earlier receipt stops the next text before dispatch. Keep the draft and direct the person to the previous change. Refine decision 0036 for Direct when the open thread shows a new outgoing match after the original tail. Only that send's review can clear. Older history and a different draft cannot confirm it. Never replay the send. The story inspection located the reply field but did not locate a confirmation. Accept a Sent notice only in a status, alert or live region or in the dialog that owns the reply field.

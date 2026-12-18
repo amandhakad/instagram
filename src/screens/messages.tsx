@@ -1,14 +1,15 @@
 import { LoadMore } from "../components/more";
 import { ScreenState } from "../components/state";
-import { scoped } from "../data/account";
+import { BLOCKED, type Review } from "../data/actions";
+import { epoch, scoped } from "../data/account";
 import { openWebsite, reviewWebsite } from "../navigation";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import { useRouterActions, VirtualList, useCommand, usePending } from "hacklet/sdk/react";
+import { useRouterActions, VirtualList, useCommand, usePending, useStore } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
 import { Avatar, Icon, InlineError, Notice, PageScroller, Skeleton, TopBar, useOpenUrl, Verified } from "../components/ui";
-import { useData, useDraft, useFeed, useList } from "../ui/data";
+import { useData, useDraft, useFeed, useList, useVisibleScreen } from "../ui/data";
 import { useRefresh, useScreenPage } from "../screen";
 
 /**
@@ -144,7 +145,7 @@ export function ThreadScreen() {
     {newer && <button type="button" className="secondary" onClick={bottom}>New messages</button>}
     {request ? <button type="button" className="secondary" onClick={() => reviewWebsite(page.url, context)}>Accept, delete or block in website <Icon name="external" /></button>
       : here && key(FEEDS.thread) && <Composer key={key(FEEDS.thread)} thread={key(FEEDS.thread)!} context={context} disabled={page.stale || page.status !== "ready"}
-      onPending={setPending} matches={text => rows.filter(message => message.mine && flat(message.text ?? "") === text).length} />}
+      onPending={setPending} rows={rows} ready={messages.status === "ready"} />}
   </div>;
 }
 
@@ -156,26 +157,35 @@ const flat = (value: string) => value.replace(/\s+/g, " ").trim();
  * applies, and only into the chat `thread` names. After a send whose outcome is unknown, Send stays
  * off until the person edits the text or the chat shows the message, so one tap never sends it twice.
  */
-function Composer({ thread, context, disabled, matches, onPending }: { onPending: (value: { thread: string; count: number; text: string } | null) => void; thread: string; context: string; disabled: boolean; matches: (text: string) => number }) {
+function Composer({ thread, context, disabled, rows, ready, onPending }: { onPending: (value: { thread: string; count: number; text: string } | null) => void; thread: string; context: string; disabled: boolean; rows: readonly MessageView[]; ready: boolean }) {
   const { actions } = useData();
   const draft = useDraft("thread." + thread);
   const text = draft.text;
   const [failed, setFailed] = useState<string | null>(null);
-  const [unsure, setUnsure] = useState<{ text: string; count: number } | null>(null);
+  const visible = useVisibleScreen();
+  const reviews = useStore(actions.reviews);
+  const [unsure, setUnsure] = useState<{ text: string; count: number; tail?: string; review: Review } | null>(null);
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
-  const arrived = unsure !== null && matches(unsure.text) > unsure.count;
+  const matches = (value: string) => rows.filter(row => row.mine && flat(row.text ?? "") === value).length;
+  // Loading older history can increase the count. Require a match after the old tail.
+  const previous = unsure?.tail ? rows.findIndex(row => row.id === unsure.tail) : -1;
+  const arrived = unsure && visible && ready && !disabled && matches(unsure.text) > unsure.count &&
+    (!unsure.tail || previous >= 0) && rows.slice(previous + 1).some(row => row.mine && flat(row.text ?? "") === unsure.text);
   useEffect(() => {
-    if (!arrived) return;
+    if (!unsure || (!arrived && reviews.includes(unsure.review))) return;
     setUnsure(null);
     setFailed(null);
-    if (unsure && flat(text) === unsure.text) draft.clear(text);
-  }, [arrived]);
+    if (!arrived || !reviews.includes(unsure.review)) return;
+    if (flat(text) === unsure.text) draft.clear(text);
+    void unsure.review.checked?.().catch(() => setFailed(BLOCKED));
+  }, [arrived, reviews, unsure]);
   const submitted = useRef("");
   const locked = useRef(false);
   const submit = () => {
     const value = text.trim();
-    if (disabled || !value || unsure || locked.current) return;
+    if (disabled || !value || unsure?.text === flat(value) || locked.current) return;
+    const turn = epoch;
     locked.current = true;
     setRetryable(false);
     submitted.current = text;
@@ -183,14 +193,17 @@ function Composer({ thread, context, disabled, matches, onPending }: { onPending
     setFailed(null);
     setSending(true);
     onPending({ thread, text: value, count });
-    void actions.send({ thread, text: value, context }).then(result => {
+    void actions.text({ action: "send", target: thread, text: value, context }).then(result => {
       locked.current = false;
+      if (turn !== epoch) return;
       onPending(null);
       setSending(false);
       if (result.outcome === "ok") draft.clear(text);
       else if (result.outcome === "dry-run") setFailed("Dry run: the message box was found and nothing was sent.");
+      else if (result.outcome === "blocked") setFailed(BLOCKED);
       else if (result.outcome === "unknown") {
-        setUnsure({ text: flat(value), count });
+        const review = actions.reviews.getSnapshot().find(item => item.key === "send:" + thread);
+        if (review && ready) setUnsure({ text: flat(value), count, tail: rows.at(-1)?.id, review });
         setFailed("Instagram hasn't shown the message yet. Check the chat before sending again.");
       } else {
         setFailed(result.message ?? "Instagram couldn't send the message. Check your account.");
@@ -200,16 +213,15 @@ function Composer({ thread, context, disabled, matches, onPending }: { onPending
   };
   const edit = (value: string) => {
     draft.edit(value);
-    if (unsure || failed) {
+    if (failed) {
       setRetryable(false);
-      setUnsure(null);
       setFailed(null);
     }
   };
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-row">
       <textarea rows={2} aria-label="Message" placeholder="Message…" value={sending && text === submitted.current ? "" : text} maxLength={1000} onChange={event => edit(event.target.value)} disabled={draft.loading} />
-      <button type="submit" className="link primary-text" onPointerDown={event => event.preventDefault()} disabled={disabled || sending || unsure !== null || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
+      <button type="submit" className="link primary-text" onPointerDown={event => event.preventDefault()} disabled={disabled || sending || unsure?.text === flat(text) || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
     </div>
     {draft.failed && <InlineError>Draft storage unavailable.</InlineError>}
     {failed && <InlineError>{failed} {retryable &&
