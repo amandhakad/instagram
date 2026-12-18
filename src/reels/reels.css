@@ -6,10 +6,10 @@
 
 .rl-screen { position: absolute; inset: 0; overflow: hidden; background: #000; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rl-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; background: #000;
-  transform-origin: 50% 0; transition: transform 280ms cubic-bezier(.2, .9, .1, 1), border-radius 280ms; }
+  transform-origin: 50% 0; transition: transform 280ms cubic-bezier(.2, .9, .1, 1); }
 /* Comments over a reel: the reel shrinks to a rounded card above the sheet, as in the app. */
 .rl-viewport.shrunk { transform: translate3d(0, calc(env(safe-area-inset-top) + 8px), 0) scale(.4); border-radius: 24px; }
-.rl-track { position: absolute; inset: 0; will-change: transform; }
+.rl-track { position: absolute; inset: 0; }
 .rl-slot { position: absolute; inset: 0; overflow: hidden; contain: strict; background: #000; }
 
 .rl-video, .rl-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
@@ -33,7 +33,7 @@
 
 .rl-heart { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; pointer-events: none; z-index: 5;
   transform: rotate(var(--tilt, 0deg)); animation: rl-heart .9s cubic-bezier(.2, .9, .1, 1) forwards; }
-.rl-heart svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 12px rgb(0 0 0 / .3)); }
+.rl-heart svg { width: 100%; height: 100%; }
 @keyframes rl-heart {
   0% { opacity: 0; transform: rotate(var(--tilt)) scale(.2); }
   15% { opacity: 1; transform: rotate(var(--tilt)) scale(1.15); }
@@ -54,28 +54,23 @@
 .rl-header .rl-icon:first-child { margin-left: calc(-1 * var(--edge) + 4px); }
 .rl-grow { flex: 1; }
 .rl-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; border: 0; padding: 0; background: none; color: #fff; }
-.rl-icon svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+.rl-icon svg { width: 26px; height: 26px; }
 
 /* Chrome on each reel: it moves with its reel. */
 .rl-chrome { position: absolute; inset: 0; z-index: 2; pointer-events: none;
   padding: 0 max(0px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left)); }
 .rl-chrome button, .rl-chrome a, .rl-chrome [role="button"] { pointer-events: auto; }
-.rl-rail { position: absolute; right: max(4px, env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.rl-rail { background: linear-gradient(90deg, transparent, rgb(0 0 0 / .22)); position: absolute; right: max(4px, env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .rl-action { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; min-height: 48px; padding: 4px 0; border: 0; background: none; color: #fff;
   font-size: 12px; font-weight: 600; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
-.rl-action svg { width: 28px; height: 28px; stroke-width: 1.8; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+.rl-action svg { width: 28px; height: 28px; stroke-width: 1.8; }
 .rl-action.liked svg { color: var(--like, #e0245e); fill: currentColor; }
 .rl-action:active svg { transform: scale(.88); }
 .rl-bounce { display: inline-flex; animation: rl-bounce .36s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes rl-bounce { 0% { transform: scale(.7); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
 .rl-count { line-height: 14px; }
 .rl-disc { width: 44px; height: 44px; margin-top: 6px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: none; }
-.rl-disc > img, .rl-disc > span { width: 32px; height: 32px; border-radius: 8px; border: 2px solid #fff; object-fit: cover; background: #333; animation: rl-spin 6s linear infinite; }
-.rl-slot:not([data-playing]) .rl-disc > *,
-.rl-slot:not([data-playing]) .song-disc,
-.rl-slot:not([data-playing]) .song-line > span { animation-play-state: paused; }
-.rl-disc:disabled > img, .rl-disc:disabled > span { animation: none; }
-
+.rl-disc > img, .rl-disc > span { width: 32px; height: 32px; border-radius: 8px; border: 2px solid #fff; object-fit: cover; background: #333; }
 .rl-info { position: absolute; left: max(var(--edge, 16px), env(safe-area-inset-left)); right: calc(72px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 8px; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
 .rl-author { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -166,7 +161,7 @@
 @media (prefers-reduced-motion: reduce) {
   .rl-viewport, .rl-header { transition: none; }
   .rl-heart { animation-duration: .45s; }
-  .rl-disc > img, .rl-disc > span, .rl-bounce { animation: none; }
+  .rl-bounce { animation: none; }
 }
 
 /* Keep paging feedback below the caption, outside the action rail. */

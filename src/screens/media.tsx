@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { useRouterActions, useScreen, useScreenActive } from "hacklet/sdk/react";
+import { useRouterActions, useScreen } from "hacklet/sdk/react";
 import { videoUrl, type MediaItem } from "../model";
 import { slidesOf, useWrite } from "../components/post";
 import { Icon } from "../components/ui";
 import { SongRow } from "../music/index";
-import { useData } from "../ui/data";
+import { useData, useVisibleScreen } from "../ui/data";
 import { useScreenContext } from "../screen";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { burstHeart } from "../gestures/heart";
@@ -221,7 +221,7 @@ export function MediaScreen() {
 /** One slide: a picture, or a video that plays while it shows and pauses otherwise. */
 function Slide({ item, current }: { item: MediaItem; current: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const front = useScreenActive();
+  const front = useVisibleScreen();
   const src = item.kind === "video" ? videoUrl(item.video) : null;
   useReleased(video);
   useEffect(() => {

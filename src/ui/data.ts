@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useSyncExternalStore } from "react";
-import { useScreenActive, useStore } from "hacklet/sdk/react";
+import { useRevealed, useScreenActive, useStore } from "hacklet/sdk/react";
 import { EMPTY_STORE, type AppData, type FeedSnapshot } from "../data/index.ts";
 
 function observeVisibility(update: () => void) {
@@ -10,7 +10,8 @@ function observeVisibility(update: () => void) {
 export function useVisibleScreen() {
   const active = useScreenActive();
   const visible = useSyncExternalStore(observeVisibility, () => !document.hidden);
-  return active && visible;
+  const website = useRevealed();
+  return active && visible && !website;
 }
 
 export const DataContext = createContext<AppData | null>(null);

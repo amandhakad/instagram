@@ -1,3 +1,4 @@
+import { claim, release } from "../ui/video.ts";
 import { watched } from "../data/watched.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useCommand, useHacklet, useRouterActions, useScreen } from "hacklet/sdk/react";
@@ -463,6 +464,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
     if (!element) return;
     if (!active || paused) { element.pause(); return; }
     let live = true;
+    claim(element);
     element.muted = muted;
     element.play().catch(() => {
       if (!live) return;
@@ -471,14 +473,14 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
       setMuted(true);
       void element.play().catch(() => {});
     });
-    return () => { live = false; };
+    return () => { live = false; element.pause(); };
   }, [active, paused, muted, item?.id]);
-  useEffect(() => () => {
+  useEffect(() => {
     const element = video.current;
-    if (element) { element.pause(); element.removeAttribute("src"); element.load(); }
-  }, []);
+    return () => { if (element) release(element); };
+  }, [item?.id, active]);
 
-  // The next story loads ahead: a picture into the cache, a video's first seconds.
+  // The next story loads ahead: only its picture goes into the cache.
   useEffect(() => {
     if (!nextItem?.src || nextItem.kind === "video") return;
     const image = new Image();
@@ -497,7 +499,7 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
 
   return <section className="sv-face" data-offset={offset} aria-hidden={!active}>
     <div className="sv-card">
-      {item?.kind === "video" && item.video
+      {active && item?.kind === "video" && item.video
         ? <video ref={video} key={item.id} className={ready ? "sv-media in" : "sv-media"} src={item.video} poster={item.src ?? undefined} playsInline preload="auto"
           muted={muted} style={{ objectFit: fit }} onLoadedData={setReady} onWaiting={() => setBuffering(true)} onPlaying={() => setBuffering(false)}
           onEnded={() => active && onEnd()} aria-label={item.alt || "Video"} />
@@ -506,7 +508,6 @@ function Face({ offset, reel, index, active, paused, name, avatar, missing, next
             style={{ objectFit: fit }} ref={element => { if (element?.complete && element.naturalWidth > 0 && !ready) setReady(); }}
             onLoad={setReady} onError={() => { if (item) { setFailedId(item.id); setReadyId(item.id); } }} />
           : null}
-      {active && nextItem?.kind === "video" && nextItem.video && <video className="sv-preload" src={nextItem.video} preload="auto" muted playsInline aria-hidden="true" />}
       {active && (!item || !ready || buffering) && <div className="sv-wait">{item ? <RingSpinner light /> : <>
         <Avatar src={avatar} size={72} name={name} />
         {missing}

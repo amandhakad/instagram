@@ -474,3 +474,7 @@ Decision 0049. The top line fades in during a slow load. Loading indicators sett
 ### Keep the paging sentinel in layout
 
 Decision 0050. The website spinner returns on reveal or trusted input. On cover the applet disables it again. Compare app.page.motion, app.more and idle CPU. Verify Home and Direct still update after the website replaces a container. The website controls its own impression scripts.
+
+### Reserve decoding for the visible reel
+
+Decision 0051. Only the current Reels slot gets a player. Applet videos share playback ownership. Pausing and opening a blocking sheet stop playback. The comments card can play while visible. Check app.reels.play for playing count and source dimensions. Compare frame times, swipe delay, sound and Back on a phone.

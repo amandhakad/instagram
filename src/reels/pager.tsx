@@ -3,12 +3,11 @@
  * app pages them. The finger moves the track 1:1 (`transform` only); a release past 30% of the page
  * or a fling commits, and the track settles in 220 ms with the app's easing. The ends rubber-band.
  *
- * Three slots are mounted. The next video waits for the current one to buffer and
- * only the settled reel plays. Instagram's hidden page serves the rows and is never shown.
+ * Three slots are mounted. Only the settled slot mounts a player. Instagram's hidden page serves the rows and is never shown.
  */
 import { elapsed, measuring, metric } from "../data/metrics.ts";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
-import { useHacklet, useRouterActions, useScreen, useScreenActive, useStore } from "hacklet/sdk/react";
+import { useHacklet, useRouterActions, useScreen, useStore } from "hacklet/sdk/react";
 import { chooseTab } from "../tabs";
 import { profileUrl } from "../model.ts";
 import type { ReelView } from "../shared/reels.ts";
@@ -18,7 +17,7 @@ import { Avatar, Icon, RichText, Verified } from "../components/ui.tsx";
 import { SongRow } from "../music/song-row.tsx";
 import { useMusic } from "../music/install.ts";
 import { CommentsSheet } from "../comments/sheet.tsx";
-import { useData } from "../ui/data.ts";
+import { useData, useVisibleScreen } from "../ui/data.ts";
 import { claim, posterOf, useReleased } from "../ui/video.ts";
 import { asReel, moved, short, useReelRows, useReelWrite, videoOf, writeReel } from "./data.ts";
 import {
@@ -48,7 +47,7 @@ export function ReelsScreen() {
   const raw = screen?.params;
   const params = useMemo(() => paramsOf(raw), [raw?.source, raw?.key, raw?.code, raw?.context]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { noteOpened(params.context); }, [params.context]);
-  const active = useScreenActive();
+  const active = useVisibleScreen();
   const hacklet = useHacklet();
   const { navigate, back } = useRouterActions();
   const music = useMusic();
@@ -115,7 +114,7 @@ export function ReelsScreen() {
     const element = track.current;
     if (!element) return;
     element.style.transition = ms ? `transform ${ms}ms ${EASE}` : "none";
-    element.style.transform = `translate3d(0, ${px}px, 0)`;
+    element.style.transform = px || ms ? `translate3d(0, ${px}px, 0)` : "none";
   };
 
   /** Settles the track one page up (+1), down (-1) or back (0), then shows that reel. */
@@ -258,7 +257,6 @@ export function ReelsScreen() {
 
   // ---- More reels -----------------------------------------------------------------------------
 
-  const [buffered, setBuffered] = useState<string | null>(null);
   // Leave an individual link on its own page until that page supplies its video.
   const near = (wantsNext || autoScroll) && rows.length - index <= 4 &&
     (params.source !== "code" || !!videoOf(rows[0]));
@@ -321,7 +319,7 @@ export function ReelsScreen() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const playing = active && !paused && sheet !== "more";
+  const playing = active && !paused && !musicOpen && (!sheet || sheet === "comments");
   // Auto scroll waits while a sheet is open: the comments or share sheet belongs to this reel.
   const onEnded = useCallback(() => {
     const advance = autoScroll && sheet === null;
@@ -350,7 +348,7 @@ export function ReelsScreen() {
         <ScreenState name="reels" feed={snapshot} seeded={rows.length > 0}
           loading={<div className="rl-empty" role="status" aria-label="Loading reels"><span className="rl-spinner" /></div>}
           empty={<div className="rl-empty">No reels yet</div>}>
-          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index} load={i === index || (i > index && active && buffered === reel.code)} onBuffered={setBuffered}
+          {slots.map(i => <Slot key={rows[i]!.code} reel={rows[i]!} offset={i - index}
             playing={playing && i === index} current={i === index} muted={muted} rate={rate} captions={captions} context={params.context}
             footer={i === index && atEnd && !sheet && !fullscreen && (complete
               ? <span className="rl-more" role="status">No more reels right now</span>
@@ -406,9 +404,7 @@ function SoundIcon({ muted }: { muted: boolean }) {
 interface SlotProps {
   reel: ReelView;
   offset: number;
-  load: boolean;
   footer: React.ReactNode;
-  onBuffered: (code: string) => void;
   playing: boolean;
   current: boolean;
   muted: boolean;
@@ -426,16 +422,16 @@ interface SlotProps {
 }
 
 const Slot = memo(function Slot(props: SlotProps) {
-  const { reel, offset, load, current } = props;
-  return <section className="rl-slot" style={{ transform: `translate3d(0, ${offset * 100}%, 0)` }}
-    data-playing={props.playing || undefined} aria-hidden={current ? undefined : true} inert={current ? undefined : true} aria-label={`Reel by ${reel.user || "Instagram"}`}>
-    {load ? <ReelVideo {...props} /> : <img className="rl-poster" src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" referrerPolicy="no-referrer" decoding="async" />}
+  const { reel, offset, current } = props;
+  return <section className="rl-slot" style={{ transform: offset ? `translate3d(0, ${offset * 100}%, 0)` : "none" }}
+    aria-hidden={current ? undefined : true} inert={current ? undefined : true} aria-label={`Reel by ${reel.user || "Instagram"}`}>
+    {current ? <ReelVideo {...props} /> : <img className="rl-poster" src={posterOf(reel.poster ?? reel.images[0]?.src)} alt="" referrerPolicy="no-referrer" decoding="async" />}
     <div className="rl-shade" aria-hidden="true" />
     <Chrome {...props} />
   </section>;
 });
 
-function ReelVideo({ reel, playing, current, muted, rate, captions, context, onEnded, onAutoMuted, onBuffered }: SlotProps) {
+function ReelVideo({ reel, playing, current, muted, rate, captions, context, onEnded, onAutoMuted }: SlotProps) {
   const { known } = useData();
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
@@ -447,9 +443,6 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   const [fresh, setFresh] = useState<string | null>(null);
   useReleased(video);
   const src = fresh ?? videoOf(reel);
-  useEffect(() => {
-    if (current && video.current?.readyState === HTMLMediaElement.HAVE_ENOUGH_DATA) onBuffered(reel.code);
-  }, [current, src, onBuffered, reel.code]);
   const started = useRef(0);
   const retries = useRef(0);
   const settled = useRef(0);
@@ -498,7 +491,7 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
       onAutoMuted();
       element.play().catch(() => undefined);
     });
-    return () => { live = false; };
+    return () => { live = false; element.pause(); };
   }, [playing, current, src, onAutoMuted]);
 
   // Let the media clock update progress without a JS callback for every decoded frame.
@@ -532,15 +525,18 @@ function ReelVideo({ reel, playing, current, muted, rate, captions, context, onE
   }, [measure]);
 
   return <>
-    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={current ? "auto" : "metadata"}
+    <video ref={video} className={`rl-video ${fit}`} src={src ?? undefined} poster={poster} playsInline loop={false} preload={playing ? "auto" : "none"}
       muted={muted} crossOrigin={captions && reel.captions ? "anonymous" : undefined} disablePictureInPicture
-      onCanPlayThrough={() => { if (current) onBuffered(reel.code); }}
       onLoadedData={() => media(true)}
       onError={() => { media(false); setBroken(value => (value === "retrying" ? value : "yes")); }}
       onLoadedMetadata={measure} onWaiting={() => setWaiting(true)} onCanPlay={() => setWaiting(false)}
-      onPlaying={() => {
+      onPlaying={event => {
+        const element = event.currentTarget;
+        if (!playing) { element.pause(); return; }
         setWaiting(false);
-        if (settled.current) metric("reels.play", { ms: elapsed(settled.current), prepared: prepared.current });
+        if (settled.current) metric("reels.play", { ms: elapsed(settled.current), prepared: prepared.current,
+          width: element.videoWidth, height: element.videoHeight,
+          playing: [...document.querySelectorAll("video")].filter(item => !item.paused).length });
         settled.current = 0;
       }}
       onEnded={event => { if (playing && !onEnded()) { const element = event.currentTarget; element.currentTime = 0; void element.play().catch(() => undefined); } }}>

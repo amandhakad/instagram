@@ -279,3 +279,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0050: Keep the paging sentinel in layout
 
 2026-12-18, native parity phone follow-up. The hidden loading SVG cost about 19% of one core. Stop only its paint and animation so the progressbar can still intersect the viewport. Hacklet forbids blocking site scripts. Replace the periodic root scan in decision 0037 with child list observations on ancestor nodes and bounded startup checks.
+
+## decision-0051: Reserve decoding for the visible reel
+
+2026-12-18, native parity phone follow-up. The phone attributed about 57% of one core to a rotating disc. Keep the rail still and remove SVG filters. Use posters on both sides instead of requesting adjacent video metadata as in decision 0048. Release old players and pause website media on cover, including a player started by the last website tap.

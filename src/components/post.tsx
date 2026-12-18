@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouterActions, useScreenActive, type PendingInput } from "hacklet/sdk/react";
+import { useRouterActions, type PendingInput } from "hacklet/sdk/react";
 import { commentsUrl, profileUrl, videoUrl, type MediaItem, type PostView } from "../model";
-import { useData } from "../ui/data";
+import { useData, useVisibleScreen } from "../ui/data";
 import { tap } from "../ui/press";
 import { openWebsite } from "../navigation";
 import { Avatar, Icon, RichText, useOpenUrl, Verified } from "./ui";
@@ -58,7 +58,7 @@ export function ratioOf(item: MediaItem | undefined): string | undefined {
 function InlineVideo({ item, onEnded }: { item: MediaItem; onEnded?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  const front = useScreenActive();
+  const front = useVisibleScreen();
   const src = videoUrl(item.video);
   useReleased(video);
   useEffect(() => { if (!front) video.current?.pause(); }, [front]);
