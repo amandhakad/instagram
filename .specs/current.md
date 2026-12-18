@@ -592,3 +592,7 @@ Decision 0072. The checkpoint feed reports a check on recognized paths or headin
 ### Bound Home likes and saves
 
 Decision 0073. Home keeps targeting keys when the media batch shrinks. A missing article gets one jump based on its nearest known neighbor and one guarded lookup. The tap budget includes queue time. A partial or uncertain result cannot start another lookup or offer Retry. Compare app.home.target, app.act.report and app.write on distant posts and media details. A layout miss may still require opening the post. The live confirmation target is 1200 ms.
+
+### Recognize comment mutations and count unique reviews
+
+Decision 0074. The page reads comment identifiers from links and attributes and recognizes additional website and GraphQL responses. A new identifier must belong to the original row. The review sheet and count share one list keyed by action and target. Numbered rows distinguish separate receipts on the same post. Check app.comment.evidence for numeric identifiers, named answers and matches, then compare app.review row counts. Live mutation shapes and the reported duplicate remain unverified.

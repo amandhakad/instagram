@@ -12,9 +12,13 @@ export function WriteFeedback() {
   const router = useRouter();
   const hacklet = useHacklet();
   const toast = useStore(actions.notice);
-  const reviews = useStore(actions.reviews);
+  const pending = useStore(actions.reviews);
+  const reviews = [...new Map(pending.map(item => [item.key, item])).values()];
   const unfollow = useStore(actions.unfollow);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) metric("review", { event: "rows", pending: pending.length, rows: reviews.length });
+  }, [open, pending, reviews.length]);
   const [visit, setVisit] = useState<Review | null>(null);
   const [visited, setVisited] = useState<Review | null>(null);
   const [error, setError] = useState(false);
@@ -86,7 +90,8 @@ export function WriteFeedback() {
       <button type="button" className="check-writes" onClick={() => setOpen(true)}>Needs checking ({reviews.length})</button>}
     <BottomSheet open={open} onClose={() => setOpen(false)} label="Needs checking" className="review-sheet"
       header={<h2>Needs checking</h2>}>
-      {reviews.map(item => <div key={item.key} className="review-row">
+      {reviews.map((item, i) => <div key={item.key} className="review-row">
+        {reviews.length > 1 && <small>{i + 1}</small>}
         {subject(item)}
         <button type="button" className="link" onClick={() => show(item)}>View website ↗</button>
         {visited === item && item.checked && <button type="button" className="link" onClick={() => void check(item)}>I checked</button>}

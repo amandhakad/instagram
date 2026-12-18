@@ -16,8 +16,8 @@ import { locate, rememberAuthor, rememberPlayer } from "./act.ts";
 import { audioOf } from "./audio.ts";
 import { joined, settle, type ListState } from "./lists.ts";
 import { collectMedia, compact, embeddedAnswer, type endpointOf, graphqlRoots, hasMore, mediaOfNode, nodesOf, postOf } from "./normalize.ts";
-import { GRID, commentHeart, commentKey, commentRow } from "../adapter/read.ts";
-import { commentLikeOf } from "./mutations.ts";
+import { GRID, commentFingerprint, commentId, commentHeart, commentKey, commentRow } from "../adapter/read.ts";
+import { commentEvidence, commentLikeOf } from "./mutations.ts";
 import { REELS_FEEDS, REELS_MAX, audioIdOf, isReelsTabPath, reelsKey, reelsUserOf, type AudioPageValue, type ReelView } from "../shared/reels.ts";
 
 type Json = Record<string, unknown>;
@@ -317,18 +317,28 @@ export function likeComment(doc: Document, args: { code?: unknown; id?: unknown;
   if ((heart.getAttribute("aria-label") === "Unlike") === on) return { satisfied: true };
   if (args.dryRun) return { status: "would-click" };
   const since = Date.now();
-  lastLike = { since, id, on, write: args.write };
+  const time = row.querySelector("time")!;
+  const fingerprint = commentFingerprint(time);
+  const evidence = () => {
+    if (/^\d+$/.test(id)) return commentLikeOf(id, on, since);
+    // A first like may add a liked_by link. Require the original row and content.
+    if (!row.isConnected || doc.location.pathname !== path || !row.contains(time) ||
+        commentFingerprint(time) !== fingerprint) return null;
+    const server = commentId(row);
+    return server ? commentLikeOf(server, on, since) : null;
+  };
+  lastLike = { since, id, on, write: args.write, evidence };
   return {
     guard: (element: Element | null) => element === button && doc.location.pathname === path &&
       commentRowOf(doc, id) === row && commentHeart(row)?.heart === heart && button.contains(heart) &&
       heart.getAttribute("aria-label") === (on ? "Like" : "Unlike") && !doc.querySelector('[role="dialog"]'),
     steps: [{ op: "click", target: { css: cssPath(button), strict: true } }],
-    until: () => commentLikeOf(id, on, since) !== null,
+    until: () => evidence() !== null,
     deadlineMs: 5000,
   };
 }
 
-let lastLike: { since: number; id: string; on: boolean; write?: string } | undefined;
+let lastLike: { since: number; id: string; on: boolean; write?: string; evidence: () => ReturnType<typeof commentLikeOf> } | undefined;
 
 function commentRowOf(doc: Document, id: string): Element | null {
   const times = [...doc.querySelectorAll("main time")].filter(time => commentKey(time) === id);
@@ -338,5 +348,6 @@ function commentRowOf(doc: Document, id: string): Element | null {
 export function likeCommentResult(_doc: Document, args: { id?: unknown; on?: unknown; write?: unknown }) {
   const like = lastLike;
   if (!like || args.write !== like.write || args.id !== like.id || args.on !== like.on) return { answer: null };
-  return { answer: commentLikeOf(like.id, like.on, like.since)?.ok ?? null };
+  lastLike = undefined;
+  return { answer: like.evidence()?.ok ?? null, numeric: /^\d+$/.test(like.id), ...commentEvidence(like.since) };
 }

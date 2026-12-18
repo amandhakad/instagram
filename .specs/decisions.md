@@ -371,3 +371,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0073: Bound Home targeting before a single click
 
 2026-12-18, native parity follow-up. The developer requested a short failure path. The old reveal loop could spend eight deadlines looking for a virtualized article. Jump by measured article spacing and keep the exact permalink guard. A scroll grants no permission to click. Retain the receipt if any effect is uncertain.
+
+## decision-0074: Match comment hearts to a server comment
+
+2026-12-18, native parity follow-up. The phone saw delivered likes without confirmation. Accept a matching comment mutation from GraphQL or the website endpoint. Do not infer server success from a heart changing. Keep separate receipts for separate comments even when their parent and action label match.

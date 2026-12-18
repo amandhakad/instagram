@@ -24,7 +24,7 @@ import {
 } from "../shared/feeds.ts";
 import {
   PATTERNS, activityOf, collectMedia, commentsOf, embeddedAnswer, endpointOf, friendshipsOf, graphqlRoots, gridItemOf, hasMore, isCommentsRoot, mediaOfNode,
-  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, publicPreview, reelsOf, searchOf, storiesOf, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
+  nodesOf, parseBody, peopleOf, postOf, profileIn, profileMedia, publicPreview, reelsOf, searchOf, storiesOf, commentLikeRoot, commentLikeOfPath, isSendPath, isSendRoot, writeOfGraphql, writeOfPath, writeOk, type Friendship,
 } from "./normalize.ts";
 import { answer, resetExpected, noteCommentLike, noteRoots, noteSend } from "./mutations.ts";
 import { countsOfAnswer, joinBadges, navBadges, NO_BADGES } from "./badges.ts";
@@ -315,6 +315,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
   function graphql(response: NetResponse, json: unknown, embedded = false) {
     const roots = graphqlRoots(json);
     const names = Object.keys(roots);
+    const heart = response.method !== "GET" && commentLikeRoot(roots);
+    if (heart) return noteCommentLike({ ...heart, ok: !heart.refused && writeOk(response.status, json), at: Date.now() });
     const writeFound = writeOfGraphql(roots);
     if (writeFound) return write(writeFound, response, json);
     if (response.method !== "GET" && names.some(isSendRoot)) return noteSend(writeOk(response.status, json));

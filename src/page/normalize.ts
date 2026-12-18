@@ -52,13 +52,14 @@ export type Endpoint =
   | { api: "v1"; path: string; params: URLSearchParams };
 
 /** The substrings the tap listens for. */
-export const PATTERNS = ["/api/v1/", "/api/graphql", "/graphql/query"];
+export const PATTERNS = ["/api/v1/", "/api/graphql", "/graphql/query", "/web/comments/"];
 
 export function endpointOf(href: string): Endpoint | null {
   let url: URL;
   try { url = new URL(href, ORIGIN); } catch { return null; }
   if (!/(^|\.)instagram\.com$/.test(url.hostname)) return null;
   if (url.pathname === "/api/graphql" || url.pathname.startsWith("/api/graphql/") || url.pathname.startsWith("/graphql/query")) return { api: "graphql" };
+  if (url.pathname.startsWith("/web/comments/")) return { api: "v1", path: url.pathname.replace(/\/?$/, "/"), params: url.searchParams };
   const v1 = /^\/api\/v1(\/.*)$/.exec(url.pathname);
   return v1 ? { api: "v1", path: v1[1].replace(/\/?$/, "/"), params: url.searchParams } : null;
 }
@@ -809,9 +810,19 @@ export function writeOfGraphql(roots: Json): WriteAnswer | null {
 export const isSendPath = (path: string) => /^\/direct_v2\/threads\/broadcast\/[a-z_]{1,40}\/$/.test(path);
 export const isSendRoot = (name: string) => /direct.*(send|broadcast)|reel_share|send_message|story_reply/i.test(name);
 
+export function commentLikeRoot(roots: Json) {
+  for (const [key, value] of Object.entries(roots)) {
+    const match = /^(?:xig_comment_|xdt_comment_|xdt_api__v1__media__comment_id__comment_)(like|unlike)$/.exec(key);
+    if (!match || !isObject(value)) continue;
+    const id = idAt(value, "comment_id") ?? idAt(objectAt(value, "comment"), "pk", "id") ?? idAt(value, "pk", "id");
+    return { id, on: match[1] === "like", refused: value.status === "fail" || value.success === false };
+  }
+  return null;
+}
+
 /** A comment like or unlike the website sends, with the comment's id. */
 export function commentLikeOfPath(path: string): { id: string; on: boolean } | null {
-  const match = /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
+  const match = /^\/(?:web\/)?comments\/(\d+)\/(like|unlike)\/$/.exec(path) ?? /^\/(?:web\/)?comments\/(like|unlike)\/(\d+)\/$/.exec(path) ?? /^\/media\/(\d+)\/comment_(like|unlike)\/$/.exec(path);
   if (!match) return null;
   const [word, id] = match[1] === "like" || match[1] === "unlike" ? [match[1], match[2]!] : [match[2]!, match[1]!];
   return { id, on: word === "like" };

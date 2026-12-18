@@ -350,7 +350,9 @@ async function dispatch(hacklet: Hacklet, job: Job, reveal = true): Promise<Outc
   if ((result.outcome === "failed" || result.outcome === "cancelled") && !result.completedSteps && !result.partial) return "failed";
   if (action === "send") return result.outcome === "observed" ? "ok" : "unknown";
   if (action === "comment.like") {
-    const read = await page.invoke<{ answer: boolean | null }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
+    const read = await page.invoke<{ answer: boolean | null; numeric?: boolean; responses?: number; named?: number }>("comments.likeResult", { id: target, on, write: submission }, { deadlineMs: 1200 });
+    const { numeric, responses, named } = read.value ?? {};
+    metric("comment.evidence", { numeric, responses, named, matched: read.value?.answer != null });
     return read.value?.answer === true ? "ok" : read.value?.answer === false ? "failed" : "unknown";
   }
   if (action === "story.reply") {

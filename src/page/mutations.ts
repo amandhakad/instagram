@@ -88,6 +88,11 @@ export function noteCommentLike(like: CommentLike): void {
   commentLikes = [...commentLikes.filter(old => like.at - old.at < EXPECT_MS), like].slice(-12);
 }
 
+export function commentEvidence(since: number) {
+  const recent = commentLikes.filter(like => like.at >= since);
+  return { responses: recent.length, named: recent.filter(like => like.id !== null).length };
+}
+
 /** A synthetic DOM key cannot identify a server response. */
 export function commentLikeOf(id: string, on: boolean, since: number): CommentLike | null {
   return commentLikes.find(like => like.at >= since && like.on === on && like.id === id) ?? null;

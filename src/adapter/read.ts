@@ -222,9 +222,15 @@ export function commentHeart(row: Element) {
   return heart && button && row.contains(button) ? { heart, button } : null;
 }
 
-function commentId(row: Element): string | null {
+export function commentId(row: Element): string | null {
+  const explicit = row.getAttribute("data-comment-id");
+  if (explicit && /^\d+$/.test(explicit)) return explicit;
+  for (const link of row.querySelectorAll('a[href*="comment_id="]')) {
+    const match = /[?&]comment_id=(\d+)(?:&|$)/.exec(link.getAttribute("href") ?? "");
+    if (match) return match[1];
+  }
   for (const link of row.querySelectorAll('a[href*="/c/"]')) {
-    const id = /\/c\/(\d+)\//.exec(link.getAttribute("href") ?? "")?.[1];
+    const id = /\/c\/(\d+)(?:\/|[?#]|$)/.exec(link.getAttribute("href") ?? "")?.[1];
     if (id) return id;
   }
   return null;
@@ -232,7 +238,16 @@ function commentId(row: Element): string | null {
 
 export function commentKey(time: Element): string {
   const row = commentRow(time);
-  return commentId(row) ?? `c${hash(clean(row.textContent, 400))}`;
+  return commentId(row) ?? commentFingerprint(time);
+}
+
+// Counts and relative timestamps change on a tap. Neither identifies a comment.
+export function commentFingerprint(time: Element) {
+  const row = commentRow(time);
+  const user = row.querySelector("a[href]")?.getAttribute("href");
+  const body = [...row.querySelectorAll("span[dir=auto]")].find(span =>
+    !span.closest("a, button, [role=button], time") && !span.querySelector("a, time"));
+  return "c" + hash([user, time.getAttribute("datetime"), clean(body?.textContent, 2200)].join("|"));
 }
 
 /** "View all 1 replies" as "1 reply", "View 12 replies" as "12 replies". */
@@ -261,7 +276,7 @@ export function readComment(time: Element): CommentView | null {
   return {
     mentionOnly: !replyButton(row),
     readOnly: !commentHeart(row),
-    id: commentId(row) ?? `c${hash(clean(row.textContent, 400))}`,
+    id: commentKey(time),
     user,
     avatar: avatarOf(row),
     verified: verifiedIn(row),
