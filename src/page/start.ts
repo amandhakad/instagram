@@ -209,18 +209,22 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     if (!key || !key.startsWith(`${section}:`)) return owner && section === "posts" ? gridKey({ user: owner, section }) : null;
     return owner && key !== gridKey({ user: owner, section }) ? null : key;
   };
-  const people = (json: unknown, userId: string | null, which: "followers" | "following" | null, params?: URLSearchParams) => {
+  const people = (json: unknown, userId: string | null, which: "followers" | "following", params?: URLSearchParams) => {
     const found = peopleOf(json, me);
     if (params?.get("query") || params?.get("search_surface") || !found.people.length && found.more !== false) return;
     for (const person of found.people) if (person.id) remember(users, person.id, person.user);
     const here = keyHere(FEEDS.people);
     const owner = userId ? users.get(userId) : null;
-    const key = which && owner ? peopleKey(which, owner) : here;
-    if (!key) return;
+    const key = owner ? peopleKey(which, owner) : here;
+    if (!key?.startsWith(which + ":")) return;
     const subject = key.split(":")[1];
     const members = found.people.filter(person => person.user.toLowerCase() !== subject);
     if (!members.length && found.people.length) return;
-    merge(FEEDS.people, key, members.map(person => ({ key: person.user, value: person })), { cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX });
+    // During a tab switch the DOM can still contain the other tab's rows.
+    const first = !tapped.has(idOf(FEEDS.people, key)) || (params && !cursorIn(params));
+    merge(FEEDS.people, key, members.map(person => ({ key: person.user.toLowerCase(), value: person })), {
+      way: first ? "replace" : undefined, cursor: cursorIn(params), complete: found.more === null ? undefined : !found.more, max: ROWS_MAX,
+    });
   };
   /** `show_many`: the button of each person row of the people list shown. */
   const statuses = (map: Map<string, Friendship>) => {
@@ -389,7 +393,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         if (query) set(FEEDS.search, normQuery(query), { query, ...searchOf(json, me) } satisfies SearchValue);
       } else if (/friendships.*(followers|following)/.test(name)) {
         used = true;
-        people(json, null, null);
+        if (!/suggest|recommend/.test(name)) people(root, null, name.includes("followers") ? "followers" : "following");
       } else if (/news__inbox|activity_feed|notifications/.test(name)) {
         used = true;
         activity(json);
@@ -710,7 +714,7 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const owner = path.split("/")[1]?.toLowerCase();
         const rows = results.filter(row => row.user.toLowerCase() !== owner);
         if (rows.length) {
-          merge(name, key, rows.map(value => ({ key: value.user, value })), { way: "replace", max: ROWS_MAX, dom: true, complete: suggested });
+          merge(name, key, rows.map(value => ({ key: value.user.toLowerCase(), value })), { way: "replace", max: ROWS_MAX, dom: true, complete: suggested });
         } else if (/No (followers|users)|isn't following anyone/i.test(main.textContent ?? "")) {
           merge(name, key, [], { way: "replace", max: ROWS_MAX, dom: true, complete: true });
         }

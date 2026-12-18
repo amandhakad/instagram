@@ -403,7 +403,8 @@ export function connections(main: Element, limit = Infinity) {
       people.set(user.toLowerCase(), {
         user, url: ORIGIN + "/" + user + "/", avatar: null, verified: verifiedIn(node), name: null, button: null,
       });
-    } else if (!node.childElementCount && /^suggested for you$/i.test(clean(node.textContent, 40)) && !node.closest("a,button,[role=button]")) {
+    } else if (node.childElementCount <= 3 && !node.closest("a,button,[role=button]") &&
+      /^(?:suggested for you|suggested accounts|suggestions for you|people you may know|discover people)$/i.test(clean(node.textContent, 40))) {
       suggested = true;
       break;
     }

@@ -660,11 +660,15 @@ export function friendshipOf(raw: unknown): Friendship {
 
 /** Followers or following (`users`), with whether more follow. */
 export function peopleOf(json: unknown, me: string | null): { people: PersonRow[]; more: boolean | null } {
-  const roots = graphqlRoots(json);
-  const connection = Object.keys(roots).find(key => /friendships|followers|following/.test(key) && isObject(roots[key]));
-  const raw = connection ? (arrayAt(roots[connection], "users").length ? arrayAt(roots[connection], "users") : nodesOf(roots[connection])) : arrayAt(json, "users");
-  const page = connection ? roots[connection] : json;
-  return { people: raw.map(person => personOf(person, null, me)).filter((person): person is PersonRow => person !== null), more: hasMore(page) };
+  const users = arrayAt(json, "users");
+  const raw = users.length ? users : nodesOf(json);
+  const people: PersonRow[] = [];
+  for (const row of raw) {
+    if (boolAt(row, "is_suggested") || boolAt(row, "is_recommended") || boolAt(objectAt(row, "user"), "is_suggested")) continue;
+    const person = personOf(row, null, me);
+    if (person) people.push(person);
+  }
+  return { people, more: hasMore(json) };
 }
 
 /** `friendships/show_many`: the viewer's status with each user id. */

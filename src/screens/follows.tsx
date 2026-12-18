@@ -35,7 +35,17 @@ export function FollowsScreen() {
   // The website takes a while to switch lists, so the tab moves at once and the other list's skeleton shows.
   const [asked, setAsked] = useState<string | null>(null);
   useEffect(() => setAsked(null), [which, user]);
-  const rows = useMemo(() => people.items.filter(row => row.user !== user), [people.items, user]);
+  const rows = useMemo(() => {
+    const names = new Set([user.toLowerCase()]);
+    const ids = new Set<string>();
+    return people.items.filter(row => {
+      const name = row.user.toLowerCase();
+      if (names.has(name) || (row.id && ids.has(row.id))) return false;
+      names.add(name);
+      if (row.id) ids.add(row.id);
+      return true;
+    });
+  }, [people.items, user]);
   const refresh = useRefresh(page, context);
   return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={user} />
