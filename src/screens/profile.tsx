@@ -1,6 +1,9 @@
 import { ScreenState } from "../components/state";
-import { useCallback } from "react";
-import { useStore, useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
+import { LinkActions, WebAction } from "../sheets/share";
+import { BottomSheet } from "../music/bottom-sheet";
+import { openWebsite, reviewWebsite } from "../navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useHacklet, useScreenActive, useStore, useCommand, usePending, useRouterActions } from "hacklet/sdk/react";
 import { ORIGIN, postsShowNone, profileUrl, type GridItem, type ProfileHeader } from "../model";
 import { FEEDS, profileKey, previewSlot } from "../shared/feeds";
 import { Grid } from "../components/grid";
@@ -26,6 +29,8 @@ const SECTIONS = [
 export function ProfileScreen() {
   const { navigate } = useRouterActions();
   const { page, context, here, key } = useScreenPage("profile");
+  const [menu, setMenu] = useState(false);
+  const close = () => setMenu(false);
   const { known, session } = useData();
   const account = useStore(session).value;
   const header = useFeed<never, ProfileHeader>(FEEDS.profile, key(FEEDS.profile), context);
@@ -41,6 +46,9 @@ export function ProfileScreen() {
   const section = SECTIONS.find(option => option.id && path.endsWith(`/${option.id}`))?.id ?? "";
   const sections = SECTIONS.filter(option => option.id !== "saved/" || profile?.own);
   const refresh = useRefresh(page, context);
+  const extras = useFeed<never, { archive?: string; highlights: { id: string; label: string; image: string | null }[] }>("profile.links", key(FEEDS.profile), context).value;
+  const open = useOpenUrl();
+  const website = (url: string) => { close(); openWebsite(ORIGIN + url); };
   // A profile's reels open the Reels pager at the reel, paging through the profile's reels (decision-0021).
   const reelsUser = section === "reels/" ? profile?.user ?? user : "";
   const openReel = useCallback((item: GridItem) => {
@@ -58,13 +66,34 @@ export function ProfileScreen() {
 
   return <PageScroller busy={refresh.busy} context={context}>
     <TopBar title={<>{profile?.user ?? seed?.user ?? user}{(profile ?? seed)?.verified && <Verified />}</>}>
-      {profile?.own && <button type="button" className="icon-button" aria-label="Settings" onClick={() => navigate({ screen: "settings" })}><Icon name="menu" /></button>}
+      <button type="button" className="icon-button" aria-label="Profile menu" onClick={() => setMenu(true)}><Icon name={self ? "menu" : "more"} /></button>
     </TopBar>
+    <BottomSheet open={menu} onClose={close} label="Profile menu" low={0.55} high={0.8}>
+      <div className="rl-options">
+        {self ? <>
+          <button type="button" className="rl-option" onClick={() => { close(); navigate({ screen: "settings" }); }}>Settings</button>
+          <button type="button" className="rl-option" onClick={() => { close(); open(profileUrl(user) + "saved/"); }}>Saved</button>
+          <WebAction label="Archive" open={() => { close(); reviewWebsite(extras?.archive ?? profileUrl(user), context); }} />
+          <WebAction label="Close friends" open={() => website("/accounts/close_friends/")} />
+          <WebAction label="Instagram settings" open={() => website("/accounts/settings/")} />
+        </> : <>
+          <LinkActions url={profileUrl(user)} context={context} close={close} profile />
+          {["About this account", "Report", "Block", "Restrict"].map(label => <WebAction key={label} label={label + " in website"} open={() => {
+            close(); reviewWebsite(profileUrl(user), context);
+          }} />)}
+        </>}
+      </div>
+    </BottomSheet>
     <ScreenState name="profile" feed={header} replay={!!copy} seeded={!!seed || !!copy} empty={<Notice title="Profile unavailable" />}
       loading={<><Skeleton label="Loading profile" kind="profile" /><Skeleton label="Loading posts" kind="grid" /></>}>
       {profile ? <>
         {copy && <p className="muted" role="status">Saved preview · Updating profile</p>}
         <Header profile={profile} context={context} actionable={signedIn(page)} />
+        {!!extras?.highlights.length && <div className="stories">{extras.highlights.map(item =>
+          <button type="button" className="story" key={item.id} data-viewer-source={"story:highlight:" + item.id}
+            onClick={() => open(ORIGIN + "/stories/highlights/" + item.id + "/")}>
+            <Avatar src={item.image} size={52} name={item.label} /><span className="story-name">{item.label}</span>
+          </button>)}</div>}
         <ModeTabs label="Profile sections" icons active={section} options={sections.map(option => ({
           ...option, go: () => navigate({ url: `${profileUrl(profile.user)}${option.id}`, context, mode: "replace" }),
         }))} />
@@ -88,6 +117,16 @@ function Stat({ value, label, url }: { value: string | null; label: string; url?
 function Header({ profile, context, actionable }: { profile: ProfileHeader; context: string; actionable: boolean }) {
   const open = useOpenUrl();
   const base = profileUrl(profile.user);
+  const hacklet = useHacklet();
+  const { actions } = useData();
+  const front = useScreenActive();
+  const editing = useRef(false);
+  useEffect(() => {
+    if (front && editing.current) {
+      editing.current = false;
+      hacklet.context(context).resync();
+    }
+  }, [front, context, hacklet]);
   return <header className="profile">
     <div className="profile-top">
       <Avatar src={profile.avatar} size={86} name={profile.user} />
@@ -104,8 +143,13 @@ function Header({ profile, context, actionable }: { profile: ProfileHeader; cont
     {profile.followedBy && <button type="button" className="link muted followed-by" onClick={() => open(`${base}followers/mutualOnly`)}>{profile.followedBy}</button>}
     <div className="profile-actions">
       {profile.own ? <>
-        <OpenOnWebsite url={`${ORIGIN}/accounts/edit/`} label="Edit profile" />
-        <OpenOnWebsite label="Share profile" />
+        <button type="button" className="secondary" onClick={() => {
+          editing.current = true;
+          openWebsite(ORIGIN + "/accounts/edit/");
+        }}>Edit profile <Icon name="external" /></button>
+        {hacklet.limits.userActions ? <button type="button" className="secondary" onClick={() =>
+          void hacklet.share({ url: base }).catch(() => actions.notice.set({ context, text: "Couldn't open sharing." }))}>Share profile</button>
+          : <OpenOnWebsite label="Share profile" />}
       </> : <>
         {profile.follow && <Follow profile={profile} label={profile.follow} context={context} actionable={actionable} />}
         {profile.canMessage && <MessageButton context={context} actionable={actionable} />}

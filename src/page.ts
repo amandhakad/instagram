@@ -66,6 +66,7 @@ export default definePageModule({
     [FEEDS.comments]: feed({ keyed: true }),
     [FEEDS.commentCount]: feed({ shape: "value", keyed: true }),
     [FEEDS.preview]: feed({ shape: "value", keyed: true, persist: true }),
+    "profile.links": feed({ shape: "value", keyed: true }),
     [FEEDS.profile]: feed({ shape: "value", keyed: true }),
     [FEEDS.grid]: feed({ keyed: true }),
     [FEEDS.people]: feed({ keyed: true }),

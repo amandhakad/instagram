@@ -331,3 +331,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0063: Keep requests read only
 
 2026-12-18, native parity step 16. The phone showed an empty requests inbox and button rows without links. Prefer a thread link when present. Never enable sending in a request thread. Keep New message on Instagram because the recipient field, result and confirmation controls have no verified structure.
+
+## decision-0064: Return profile edits to the same profile
+
+2026-12-18, native parity step 17. Keep edit and safety forms on Instagram. Resync on return and use only highlight links and archive destinations that the current page supplies. Shared profile links come from the route name.

@@ -11,7 +11,7 @@
  */
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
+import { imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
 import {
   accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
@@ -620,7 +620,15 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
           if (caption?.readOnly && caption.parts.length) setFromDom("caption", key, caption);
         }
         domList<CommentView>(name, key, () => main.querySelectorAll("time"), readComment, commentKey);
-      } else if (name === FEEDS.profile && key && !tapped.has(idOf(name, key))) {
+      } else if (name === FEEDS.profile && key) {
+        const highlights = [...main.querySelectorAll('a[href^="/stories/highlights/"]')].slice(0, 40).flatMap(link => {
+          const id = /^\/stories\/highlights\/(\d{1,30})\/?$/.exec(link.getAttribute("href") ?? "")?.[1];
+          return id ? [{ id, label: link.textContent?.trim().slice(0, 60) || "Highlight", image: imageUrl(link.querySelector("img")?.getAttribute("src")) }] : [];
+        });
+        const href = [...main.querySelectorAll("a[href]")].find(link => link.textContent?.trim() === "View archive")?.getAttribute("href");
+        const archive = href && /^\/[a-z0-9_/]+$/i.test(href) && href.includes("archive") ? ORIGIN + href : undefined;
+        setFromDom("profile.links", key, { highlights, archive });
+        if (tapped.has(idOf(name, key))) continue;
         const header = main.querySelector("header");
         const value = header ? readProfile(header) : ownProfile(main, path.split("/")[1] ?? "");
         if (value && value.user.toLowerCase() === key) setFromDom(name, key, value);

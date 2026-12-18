@@ -52,11 +52,11 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 4 Reels | Native Reels pager (decision-0021): vertical paging, tap to pause, double-tap like, long-press options (speed, auto scroll, captions, full screen), like, comment sheet, share (copy link, Android share), save, follow, caption, song chip, audio page with its reels grid; profile reels open the pager | Repost | Sending to a person in Direct, Use audio (camera) | Remix, Series, Friends tab |
 | 5 Creation | "+" opens Instagram's Post and Story menu (decision-0010) | | Picker, editor, post details | Reel timeline editor, Live from the web |
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
-| 7 Profiles | Own and other profile header, Posts / Reels / Tagged / Saved (own) grids, follow and unfollow, Message, followers and following with row follow, post screen, comments screen with posting | Highlights row, saved collections | Edit profile, share profile, close friends, archive | Reposts tab, grid reorder |
+| 7 Profiles | Profile menus, sharing, linked highlights, own and other profile header, Posts / Reels / Tagged / Saved (own) grids, follow and unfollow, Message, followers and following with row follow, post screen, comments screen with posting | Saved collections | Edit profile, close friends, archive | Reposts tab, grid reorder |
 | 8 Notifications | Activity rows grouped by period, Follow Back | | Notification settings | |
 | 9 Messages | Inbox, chat (text, shared posts, images), send text, unread badge and read-only requests | Notes tray | New chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
 | 10 Shopping and business | | | Professional dashboard, insights | Plus, gifts |
-| 11 Settings and safety | | Profile menu sheet | Settings, Accounts Center, privacy, report | Family Center supervision |
+| 11 Settings and safety | Profile menu sheet | | Settings, Accounts Center, privacy, report | Family Center supervision |
 | 4b Music (added, not in the PRD) | Music chip on posts, the media viewer and Reels, add the song to a Spotify or YouTube Music playlist (or Liked Songs) through that service's own page (decision-0017) |  | The service's sign-in; Open on a playlist | Instagram's original audio (not a released song) |
 | 12 Cross-cutting | Layout skeletons with one shimmer, delayed loaders and a top hairline, fade-in pictures, a centred column on wide and rotated screens (decision-0019), stale copies, inline errors, empty states, light and dark themes, labels | Toasts with Undo | Uploads | Ranking, moderation |
 
@@ -528,3 +528,7 @@ Feed captions expand in place. Reel captions scroll independently. Share and Mor
 ### Keep requests read only, step 16
 
 The Requests route reads its own list and empty state. Chats use the tapped row as a preview, show unsupported media links, and keep the multiline composer available during a send. A bottom observer protects the reading position. The Messages tab uses the primary unread badge. Phone checks remain open. Check the keyboard, consecutive sends, the new messages button and a populated request list. Capture the recipient picker and a selected result before replacing New message.
+
+### Return profile edits to the same profile, step 17
+
+The profile menu opens Settings, Saved, Archive, Close friends and Instagram settings. Other profiles offer sharing and website safety actions. The profile.links feed supplies linked highlights and archive destinations. Edit profile requests a fresh snapshot on return. Phone checks remain open. Confirm Back and Done without saving edits. Check a profile with highlights and the archive link.
