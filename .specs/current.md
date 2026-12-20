@@ -54,7 +54,7 @@ Delivery is **Applet** (a custom screen over website data, with actions through 
 | 6 Explore | Explore grid, account search, hashtag suggestions, keyword and hashtag grids, load more | Place pages | QR scan | Map, Audio and Places tabs |
 | 7 Profiles | Profile menus, sharing, linked highlights, own and other profile header, Posts / Reels / Tagged / Saved (own) grids, follow and unfollow, Message, followers and following with row follow, post screen, comments screen with posting | Saved collections | Edit profile, close friends, archive | Reposts tab, grid reorder |
 | 8 Notifications | Activity rows grouped by period, Follow Back | | Notification settings | |
-| 9 Messages | Inbox, chat (text, shared posts, images), send text, unread badge and read-only requests | Notes tray | New chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
+| 9 Messages | Inbox, chat (text, shared posts, images, earlier messages on scrolling up), send text, unread badge and read-only requests | Notes tray | New chat, chat details, media, voice, calls | Instants, Blend, games, scheduled messages |
 | 10 Shopping and business | | | Professional dashboard, insights | Plus, gifts |
 | 11 Settings and safety | Profile menu sheet | | Settings, Accounts Center, privacy, report | Family Center supervision |
 | 4b Music (added, not in the PRD) | Music chip on posts, the media viewer and Reels, add the song to a Spotify or YouTube Music playlist (or Liked Songs) through that service's own page (decision-0017) |  | The service's sign-in; Open on a playlist | Instagram's original audio (not a released song) |
@@ -82,7 +82,7 @@ Status is implementation status. Evidence is in **Verification**.
 | Profile tab: own profile, grids, followers, saved | Own data; after sign-out the tab forgets the old account | built |
 | Other profile: follow, message | Follow state from the website; Message opens the chat | built |
 | Heart: notifications | Activity grouped by period; Follow Back | built |
-| Messages: inbox, chat, send text | Thread; sent message appears | built |
+| Messages: inbox, chat, send text | Thread; sent message appears; scrolling up loads earlier messages (decision-0135) | built |
 | "+" create | Choose a JPEG, preview it and draft a caption. Finish in the website editor. Back asks before discarding a draft. | Partial. Native publishing lacks editor evidence. |
 | Unrouted page, Done | The website, then the previous screen | built |
 | Account change | Open Accounts from the profile, Messages, Settings or a long press on Profile. Add opens Instagram sign-in. A verified owner change resets the stack to Home. | Two-account row and switch need live verification. |

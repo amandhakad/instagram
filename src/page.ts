@@ -9,7 +9,7 @@ import { act, actResult, comment, locate, postStates, reveal } from "./page/act.
 import { quietMotion } from "./page/quiet.ts";
 import { startPage } from "./page/start.ts";
 import { storyHeart, storyLike, storyPause, storyReply, storyReplyResult, storyView } from "./stories/page.ts";
-import { FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
+import { FEEDS, MESSAGES_MAX, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX } from "./shared/feeds.ts";
 import { ORIGIN } from "./model.ts";
 import { MUSIC_FEEDS, MUSIC_WRITES_MAX } from "./shared/music.ts";
 import { isMusicPage, musicCommand, startMusic } from "./page/music/index.ts";
@@ -78,7 +78,7 @@ export default definePageModule({
     requests: feed(),
     "ready.requests": value(onInstagram(inboxReady), { root: "body" }),
     [FEEDS.threads]: feed(),
-    [FEEDS.messages]: feed({ keyed: true }),
+    [FEEDS.messages]: feed({ keyed: true, max: MESSAGES_MAX }),
     [FEEDS.thread]: feed({ shape: "value", keyed: true }),
     checkpoint: feed({ shape: "value" }),
     [FEEDS.session]: feed({ shape: "value" }),

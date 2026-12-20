@@ -4,7 +4,7 @@ import { cssPath } from "../page/reels.ts";
 import { value, type CommandSteps } from "hacklet/sdk/page";
 import { ORIGIN, postRef, validCode, validUser } from "../model.ts";
 import {
-  connections, connectionsRoot, directList, inboxScroller, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
+  connections, connectionsRoot, directList, inboxScroller, listIndex, accountOf, activityAnchors, activityKey, buttonLabel, activityRow, AVATAR, clean, commentKey, commentRow, failureText, GRID, gridKey, MESSAGE, messageKey, navOf,
   ownProfile, permalinkOf, personKey, personRow, readActivity, readComment, readGridItem, readMessage, readPerson, readPost, readProfile,
   readStory, readTag, readThread, readThreadHeader, storyKey, THREAD, threadKeys,
 } from "./read.ts";
@@ -150,8 +150,22 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
     const list = args.list;
     const matches = list === "comments" ? /\/comments\/?$/.test(route)
       : list === "people" ? /\/(followers|following)\/?$/.test(route)
+      : list === "messages" ? /^\/direct\/t\/[^/]+\/?$/.test(route)
       : list === "threads" && /^\/direct\/inbox\/?$/.test(route);
     if (!matches) return { layout: false };
+    if (list === "messages") {
+      // A chat scrolls in a column-reverse box, so its oldest end is the most negative offset, which
+      // the browser clamps to. Instagram fetches the earlier messages there and mounts them first.
+      const first = () => {
+        const messages = listIndex(doc, null).messages();
+        return messages.rows[0] ? messages.key(messages.rows[0]) : null;
+      };
+      const before = first();
+      const row = doc.querySelector(MESSAGE);
+      const box = row && inboxScroller(doc, row);
+      if (!before || !box || box === doc.scrollingElement) return { layout: false };
+      return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: -box.scrollHeight } }], until: () => first() !== before, deadlineMs: 10_000 };
+    }
     if (list === "threads") {
       const last = directList(doc, false).rows.at(-1);
       const box = last && inboxScroller(doc, last);

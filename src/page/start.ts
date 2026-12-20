@@ -19,7 +19,7 @@ import {
   storyKey, THREAD, threadKeys,
 } from "../adapter/read.ts";
 import {
-  FEEDS, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey, previewSlot,
+  FEEDS, MESSAGES_MAX, MUTATIONS_MAX, POSTS_MAX, STORY_MEDIA_MAX, ROWS_MAX, gridKey, homeKey, normQuery, pageKeys, peopleKey, profileKey, previewSlot,
   type Badges, type CountSource, type GridSection, type Mutation, type SearchValue, type SessionValue,
 } from "../shared/feeds.ts";
 import {
@@ -595,9 +595,9 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     /**
      * A list the page shows and no answer filled: its rows join the list's state, merged in place
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
-     * comes later joins them rather than replacing them.
+     * comes later joins them rather than replacing them. `"span"` joins a run of a chat in place.
      */
-    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging = true, complete?: boolean) => {
+    const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging: boolean | "span" = true, complete?: boolean) => {
       // Before any query: a list an answer filled is the answer's.
       if (tapped.has(idOf(name, key))) return;
       const rows: Row[] = [];
@@ -616,13 +616,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
         const head = rows.findIndex(row => row.key === kept[0].key);
         if (head > 0) rows.splice(0, head);
       }
-      merge(name, key, rows, { way: merging && kept?.length ? "append" : "replace", max: name === FEEDS.home ? POSTS_MAX : ROWS_MAX, dom: true, complete });
+      const way: Way = !kept?.length ? "replace" : merging === "span" ? "span" : merging ? "append" : "replace";
+      const max = name === FEEDS.home ? POSTS_MAX : name === FEEDS.messages ? MESSAGES_MAX : ROWS_MAX;
+      merge(name, key, rows, { way, max, dom: true, complete });
     };
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
+      // Instagram mounts only the messages near its view, so each read joins the run it shows and
+      // the messages it took off its page stay. The cap keeps the oldest rows: past it, a read of
+      // the newest messages no longer overlaps and replaces the list.
       if (name === FEEDS.messages) {
         const messages = index.messages();
-        domList(name, key, () => messages.rows, messages.read, messages.key, false);
+        domList(name, key, () => messages.rows, messages.read, messages.key, "span");
         continue;
       }
       if (name === FEEDS.thread) {

@@ -9,12 +9,15 @@
  * - a page whose request carried a cursor (`max_id`, `after`, …) goes below;
  * - a page that holds the list's first row is a newer first page and goes on top;
  * - any other page, overlapping further down or not at all, goes below, merged in place.
+ *
+ * A chat is read only from its DOM, where Instagram keeps a moving window of messages. Each read
+ * is one unbroken run of the conversation, so it joins `span`: it replaces the rows it covers.
  */
 
 import type { CommentView } from "../model.ts";
 
 export type Row = { key: string; value: unknown };
-export type Way = "top" | "append" | "replace";
+export type Way = "top" | "append" | "replace" | "span";
 
 export interface ListState {
   rows: Row[];
@@ -36,11 +39,20 @@ export function wayOf(have: readonly Row[], fresh: readonly Row[], cursor = fals
 
 /**
  * `have` with `fresh` joined `way`: `replace` takes `fresh` alone; `append` replaces rows it has in
- * place and adds the others below; `top` puts `fresh` first and keeps the rest below it.
+ * place and adds the others below; `top` puts `fresh` first and keeps the rest below it; `span`
+ * puts `fresh` in place of the rows from the first to the last key both hold, keeping those above
+ * and below. A row inside that stretch that `fresh` lacks was removed on the site and is dropped.
+ * Without a shared key the two runs cannot be ordered, so `span` takes `fresh` alone.
  */
 export function joined(have: readonly Row[], fresh: readonly Row[], way: Way): Row[] {
   const byKey = new Map(fresh.map(row => [row.key, row]));
   if (way === "replace") return [...byKey.values()];
+  if (way === "span") {
+    const first = have.findIndex(row => byKey.has(row.key));
+    if (first < 0) return [...byKey.values()];
+    const last = have.length - 1 - [...have].reverse().findIndex(row => byKey.has(row.key));
+    return [...have.slice(0, first), ...byKey.values(), ...have.slice(last + 1)];
+  }
   if (way === "append") {
     const rows = have.map(row => byKey.get(row.key) ?? row);
     const kept = new Set(rows.map(row => row.key));

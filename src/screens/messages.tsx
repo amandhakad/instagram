@@ -4,7 +4,7 @@ import { BLOCKED, type Review } from "../data/actions";
 import { epoch, scoped } from "../data/account";
 import { openWebsite, reviewWebsite } from "../navigation";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import { useRouterActions, VirtualList, useCommand, usePending, useStore } from "hacklet/sdk/react";
+import { useRouterActions, VirtualList, useCommand, useLoadMore, usePending, useScreenActive, useStore } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -136,12 +136,61 @@ export function ThreadScreen() {
     else if (tail) showNewer(true);
   }, [tail, pending]);
 
+  // Earlier messages: near the top, after the person touched the chat, the page scrolls
+  // Instagram's own chat up and Instagram loads them. A screen never asks on its own at start.
+  // The marker mounts with the first messages, after the screen, so it is state, not a ref.
+  const [start, setStart] = useState<HTMLDivElement | null>(null);
+  const head = rows[0]?.id ?? null;
+  const front = useScreenActive();
+  const older = useLoadMore("loadMore", { context, args: { list: "messages" }, deadlineMs: 12_000,
+    after: here && page.status === "ready" && !page.stale && messages.status === "ready" ? head : null });
+  const { load } = older;
+  useEffect(() => {
+    const root = start?.closest(".screen");
+    if (!start || !root || !front) return;
+    let near = false;
+    let touched = false;
+    const go = () => { if (near && touched) load(); };
+    const touch = () => { touched = true; go(); };
+    const observer = new IntersectionObserver(([entry]) => {
+      near = !!entry?.isIntersecting;
+      go();
+    }, { root, rootMargin: root.clientHeight + "px 0px 0px" });
+    observer.observe(start);
+    root.addEventListener("pointerdown", touch, { passive: true });
+    root.addEventListener("wheel", touch, { passive: true });
+    root.addEventListener("scroll", go, { passive: true });
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("pointerdown", touch);
+      root.removeEventListener("wheel", touch);
+      root.removeEventListener("scroll", go);
+    };
+  }, [start, front, load]);
+  // Rows joined above keep the messages in view where they were; a pinned chat stays at its end.
+  const above = useRef<{ head: string | null; height: number }>({ head: null, height: 0 });
+  useLayoutEffect(() => {
+    const root = start?.closest(".screen");
+    if (!root) return;
+    const before = above.current;
+    if (before.head && head !== before.head && !pinned.current) root.scrollTop += root.scrollHeight - before.height;
+    above.current = { head, height: root.scrollHeight };
+  });
+
+  // No pull refresh: a pull at the top would reload Instagram's chat while earlier messages load.
   return <div className="screen-with-composer">
-    <PageScroller busy={refresh.busy} context={context} className="chat">
+    <PageScroller busy={refresh.busy} context={context} className="chat" pull={false}>
       <TopBar title={header && (here || seed) ? <button type="button" className="chat-title" disabled={!header.user} onClick={() => header.user && openUrl(profileUrl(header.user))}>
         <Avatar src={header.avatar ?? (header.user ? known.profile(header.user)?.avatar : null) ?? null} size={30} name={header.title} />{header.title}
       </button> : "Chat"} />
       <ScreenState name="messages" feed={messages} loading={<Skeleton label="Loading chat" kind="thread" />} empty={<Notice title="Say hi" />}>
+        <div ref={setStart} className="more" aria-live="polite">
+          {older.state === "loading" && <span className="spinner" role="status" aria-label="Loading earlier messages" />}
+          {older.state === "failed" && <>
+            <InlineError>Couldn't load earlier messages.</InlineError>
+            <button type="button" className="secondary" onClick={load}>Try again</button>
+          </>}
+        </div>
         <VirtualList id={"messages:" + thread} keys={messages.keys} estimateHeight={48} renderItem={id => {
           const message = rows[messages.keys.indexOf(id)];
           if (!message) return null;

@@ -615,3 +615,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0134: Check the Story heart after the tap
 
 2026-12-18, requested after phone run 10. Extend decision 0127. The page showed Unlike without a recognized response. Accept the transition on the exact story only if the unique control still shows the requested state after 400 ms in the same document and account. Give a matched response priority. Keep a review action in the viewer after the short notice expires. An uncertain tap opens review on further input and never repeats the write.
+
+## decision-0135: Load earlier chat messages and keep the ones Instagram unmounts
+
+2026-12-20, requested by the user: scrolling up in a chat should load earlier messages. Instagram's chat mounts only the messages near its view, so each read is one unbroken run and joins the chat's list in place of the rows it covers (`span` in `src/page/lists.ts`); a read that shares no message replaces the list. Near the top, after the person touched the chat, `loadMore` with `list: "messages"` scrolls Instagram's column-reverse chat to its oldest end and waits until an earlier message mounts. The chat keeps up to 300 messages (`MESSAGES_MAX`); past it the newest are trimmed. The chat has no pull refresh, because a pull at the top reloads Instagram's chat page and drops what it loaded.
