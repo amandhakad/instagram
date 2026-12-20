@@ -173,6 +173,8 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
   }
   if (!args?.grid) {
     if (path(doc) !== "/") return { layout: false, reason: "route" };
+    // A dialog, such as Instagram's "Save your login info?", holds the page still. Only the person
+    // answers it, on the website (decision-0137).
     const blocked = () => doc.querySelector('[role="dialog"],[role="alertdialog"]') !== null;
     if (blocked()) return { layout: false, reason: "dialog" };
     const view = doc.defaultView;

@@ -615,3 +615,7 @@ Keep the carousel position stable across recycled cards and limit offscreen medi
 ## decision-0134: Check the Story heart after the tap
 
 2026-12-18, requested after phone run 10. Extend decision 0127. The page showed Unlike without a recognized response. Accept the transition on the exact story only if the unique control still shows the requested state after 400 ms in the same document and account. Give a matched response priority. Keep a review action in the viewer after the short notice expires. An uncertain tap opens review on further input and never repeats the write.
+
+## decision-0137: Stop Home paging at a prompt on Instagram's page and offer View website
+
+2026-12-20, requested by the user. A dialog Instagram opens on the hidden Home page, such as "Save your login info?", holds the page still. On a `dialog` refusal from `loadMore`, Home stops at once and offers View website; paging resumes when the person returns. The applet never clicks the dialog's buttons itself: the person answers it on the website, because automatic clicks can look like a bot to Instagram and risk a penalty on the account (user-paced writes). Extends decision 0133.

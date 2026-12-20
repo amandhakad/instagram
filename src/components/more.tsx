@@ -1,10 +1,14 @@
 import { useData } from "../ui/data";
 import { metric, paging } from "../data/metrics.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useBoundedCommand, useScreenActive, useStore } from "hacklet/sdk/react";
-import { InlineError } from "./ui";
+import { useBoundedCommand, useRevealed, useRouterActions, useScreenActive, useStore } from "hacklet/sdk/react";
+import { Icon, InlineError } from "./ui";
 
-/** On Home a new tail can also rearm the observer without another swipe. */
+/**
+ * On Home a new tail can also rearm the observer without another swipe. A dialog Instagram opens
+ * on its Home page, such as "Save your login info?", holds the page still until the person
+ * answers it on the website (decision-0137).
+ */
 export function LoadMore({ context, keys, list, grid = false, after, complete = false, onRequest }: {
   onRequest?: () => void; context: string; list?: "threads" | "people" | "comments"; keys: readonly string[]; grid?: boolean; after: string | null; complete?: boolean;
 }) {
@@ -24,7 +28,21 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
     return () => { for (const event of events) root?.removeEventListener(event, allow); };
   }, []);
   const [stuck, setStuck] = useState<string | null>(null);
+  // Set with `stuck` when a dialog on Instagram's page stopped paging. The applet never answers
+  // one, so the notice offers the website, and paging resumes when the person comes back.
+  const [prompt, setPrompt] = useState(false);
   const blocked = after !== null && after === stuck && !complete;
+  const { viewWebsite } = useRouterActions();
+  const revealed = useRevealed();
+  const shown = useRef(revealed);
+  useEffect(() => {
+    const returned = shown.current === context && revealed !== context;
+    shown.current = revealed;
+    if (returned && prompt) {
+      progressed.current = true;
+      setStuck(null);
+    }
+  }, [revealed, context, prompt]);
   const current = useRef({ front, after, complete, keys });
   current.current = { front, after, complete, keys };
   const running = useRef<{ check(): void; retire(): void } | null>(null);
@@ -59,7 +77,10 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
       report?.(outcome, now.keys.length, added);
       if (!retire) {
         if (home && outcome === "ready") progressed.current = true;
-        if (expired && outcome === failure) setStuck(after);
+        if (expired && outcome === failure) {
+          setStuck(after);
+          setPrompt(failure === "dialog");
+        }
         setLoading(false);
       }
     }
@@ -84,7 +105,11 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
         const result = await scroll({ grid, list }, { deadlineMs: 1200 });
         if (running.current !== job) return;
         if (home) metric("home.step", { attempt, outcome: result.outcome, reason: result.value?.reason, code: result.code });
-        if (home && attempt < 3) {
+        if (result.value?.reason === "dialog") {
+          // The dialog stays until the person answers it, so waiting cannot help.
+          failure = "dialog";
+          finish(false, true);
+        } else if (home && attempt < 3) {
           timer = setTimeout(() => measure(attempt + 1), 1300 * 2 ** attempt);
         } else if (drifted && attempt < 7 && result.outcome === "done" && result.value?.layout !== false) {
           timer = setTimeout(() => measure(attempt + 1), 2000);
@@ -144,9 +169,12 @@ export function LoadMore({ context, keys, list, grid = false, after, complete = 
   return <div ref={sentinel} className="more" aria-live="polite">
     {loading && <span className="spinner" role="status" aria-label={"Loading more " + noun} />}
     {complete && <p className="muted">Instagram returned no more {noun}.</p>}
-    {blocked && !loading && <>
+    {blocked && !loading && (prompt ? <>
+      <InlineError>A prompt on Instagram's website is stopping more {noun} from loading. Answer it there, then tap Done to come back.</InlineError>
+      <button type="button" className="secondary" onClick={() => viewWebsite(context)}>View website <Icon name="external" /></button>
+    </> : <>
       <InlineError>{list ? "No more " + noun + " loaded." : "Couldn't load more posts."}</InlineError>
       <button type="button" className="secondary" disabled={writing || !after} onClick={ask}>Try again</button>
-    </>}
+    </>)}
   </div>;
 }
