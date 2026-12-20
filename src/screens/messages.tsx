@@ -4,7 +4,7 @@ import { BLOCKED, type Review } from "../data/actions";
 import { epoch, scoped } from "../data/account";
 import { openWebsite, reviewWebsite } from "../navigation";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import { useRouterActions, VirtualList, useCommand, useLoadMore, usePending, useScreenActive, useStore } from "hacklet/sdk/react";
+import { useRouterActions, VirtualList, useBoundedCommand, useCommand, useLoadMore, usePending, useScreenActive, useStore } from "hacklet/sdk/react";
 import { ORIGIN, profileUrl, type MessageView, type ThreadHeader, type ThreadRow } from "../model";
 import { FEEDS } from "../shared/feeds";
 import { invoked } from "../components/post";
@@ -145,12 +145,17 @@ export function ThreadScreen() {
   const older = useLoadMore("loadMore", { context, args: { list: "messages" }, deadlineMs: 12_000,
     after: here && page.status === "ready" && !page.stale && messages.status === "ready" ? head : null });
   const { load } = older;
+  const away = useRef(false);
   useEffect(() => {
     const root = start?.closest(".screen");
     if (!start || !root || !front) return;
     let near = false;
     let touched = false;
-    const go = () => { if (near && touched) load(); };
+    const go = () => {
+      if (!near || !touched) return;
+      away.current = true;
+      load();
+    };
     const touch = () => { touched = true; go(); };
     const observer = new IntersectionObserver(([entry]) => {
       near = !!entry?.isIntersecting;
@@ -167,6 +172,20 @@ export function ThreadScreen() {
       root.removeEventListener("scroll", go);
     };
   }, [start, front, load]);
+  // Back at the end, Instagram's chat returns to its newest messages too: while it shows earlier
+  // ones, what arrives and what the person sends stay off its page and out of the chat.
+  const newest = useBoundedCommand<{ list: string; newest: boolean }, unknown>("loadMore", context);
+  useEffect(() => {
+    const target = end.current;
+    if (!target || !front) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting || !away.current) return;
+      away.current = false;
+      void newest({ list: "messages", newest: true }, { deadlineMs: 6_000 });
+    }, { root: target.closest(".screen"), rootMargin: "60px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [front, newest]);
   // Rows joined above keep the messages in view where they were; a pinned chat stays at its end.
   const above = useRef<{ head: string | null; height: number }>({ head: null, height: 0 });
   useLayoutEffect(() => {

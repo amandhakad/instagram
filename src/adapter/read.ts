@@ -615,23 +615,35 @@ export function messageKey(message: Element): string {
 }
 
 /**
- * A message. Instagram marks no sender on one's own messages, only their place on the right.
+ * Whether a message is the account's own. Instagram marks no sender on one's own messages; it
+ * lays their row out reversed, so the message's parent is a `row-reverse` flex box, and a received
+ * message's a `row` one. The style holds while Instagram hides a group of messages with
+ * `display: none`, which it does as it loads and scrolls the chat. Without it, the side is the
+ * bubble's place on the right, and null for a bubble that has no layout.
+ */
+function sideOf(message: Element, bubble: Element, width: number): boolean | null {
+  const holder = message.parentElement;
+  const style = holder ? message.ownerDocument.defaultView?.getComputedStyle?.(holder) : undefined;
+  if (style?.display === "flex" && (style.flexDirection === "row" || style.flexDirection === "row-reverse")) return style.flexDirection === "row-reverse";
+  const rect = bubble.getBoundingClientRect();
+  return rect.width > 0 ? rect.left + rect.width / 2 > width / 2 : null;
+}
+
+/**
+ * A message, on its side as `sideOf` measures it.
  * Text sits in a `div[dir=auto]` or, on a notice such as "Message unavailable", a `span[dir=auto]`;
  * the bubble's hidden label ("Like message") is never its text. A shared video draws Instagram's
  * own play icon (a relative `/images/` path) before its CDN thumbnail, so the image is the first
  * one from the CDN.
  */
-export function readMessage(message: Element, id = messageKey(message), mine?: boolean): MessageView | null {
+export function readMessage(message: Element, id = messageKey(message), mine?: boolean | null): MessageView | null {
   const bubble = message.querySelector('[id^="double_tappable_id"]') ?? message;
   const text = [...bubble.querySelectorAll(":is(div, span)[dir=auto]")].filter(element => !element.closest("[hidden]"))
     .map(element => clean(element.textContent, 2000)).find(Boolean) ?? null;
   const image = [...bubble.querySelectorAll("img")].filter(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))
     .map(img => imageUrl(img.getAttribute("src"))).find(Boolean) ?? null;
   const unsupported = !text && !image ? (bubble.querySelector('audio,[aria-label*="Voice"]') ? "Voice message" : "Message") : undefined;
-  if (mine === undefined) {
-    const rect = bubble.getBoundingClientRect();
-    mine = rect.width > 0 && rect.left + rect.width / 2 > message.ownerDocument.documentElement.clientWidth / 2;
-  }
+  if (mine === undefined) mine = sideOf(message, bubble, message.ownerDocument.documentElement.clientWidth);
   return { id, mine, text, image, ...(unsupported ? { unsupported } : {}) };
 }
 
@@ -746,12 +758,13 @@ export function listIndex(doc: Document, main: Element | null) {
     messages() {
       const rows = [...doc.querySelectorAll(MESSAGE)];
       const width = doc.documentElement.clientWidth;
-      const positions = new Map<Element, boolean>();
+      const positions = new Map<Element, boolean | null>();
       const tops = new Map<Element, number>();
       for (const row of rows) {
-        const rect = (row.querySelector('[id^="double_tappable_id"]') ?? row).getBoundingClientRect();
+        const bubble = row.querySelector('[id^="double_tappable_id"]') ?? row;
+        const rect = bubble.getBoundingClientRect();
         if (rect.height > 0) tops.set(row, rect.top);
-        positions.set(row, rect.width > 0 && rect.left + rect.width / 2 > width / 2);
+        positions.set(row, sideOf(row, bubble, width));
       }
       // The website virtualizes older groups inside a column-reverse container.
       // Sort the measured bubbles, not the ids or text of their contents.

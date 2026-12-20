@@ -164,6 +164,12 @@ export function loadMore(doc: Document, args?: Record<string, unknown>): Command
       const row = doc.querySelector(MESSAGE);
       const box = row && inboxScroller(doc, row);
       if (!before || !box || box === doc.scrollingElement) return { layout: false };
+      // `newest` returns to offset 0, the newest end, where Instagram shows what arrives and what
+      // the person sends.
+      if (args.newest === true) {
+        if (box.scrollTop > -2) return { layout: false, reason: "newest" };
+        return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: 0 } }], until: () => box.scrollTop > -2, deadlineMs: 5_000 };
+      }
       return { steps: [{ op: "scroll", target: { css: cssPath(box), strict: true }, to: { y: -box.scrollHeight } }], until: () => first() !== before, deadlineMs: 10_000 };
     }
     if (list === "threads") {

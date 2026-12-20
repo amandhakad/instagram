@@ -210,8 +210,11 @@ export interface ThreadRow {
 export interface MessageView {
   unsupported?: string;
   id: string;
-  /** True for the account's own messages, which Instagram aligns to the right. */
-  mine: boolean;
+  /**
+   * True for the account's own messages, which Instagram lays out on the right; null when neither
+   * Instagram's markup nor the layout tells (`sideOf` in `src/adapter/read.ts`).
+   */
+  mine: boolean | null;
   text: string | null;
   image: string | null;
 }

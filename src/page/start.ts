@@ -12,7 +12,7 @@
 import { challenged, CHECK_DIALOGS } from "../shared/checkpoint.ts";
 import { readBatch } from "hacklet/sdk/page";
 import type { FeedHandle, NetResponse, PageRuntime } from "hacklet/sdk/page";
-import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type PersonRow, type StoryRing } from "../model.ts";
+import { facebookImage, imageUrl, ORIGIN, type CommentView, type GridItem, type MessageView, type PersonRow, type StoryRing } from "../model.ts";
 import {
   connections, connectionsRoot, directList, inboxScroller, accountOf, AVATAR, commentKey, GRID, listIndex, MESSAGE, navOf, ownProfile, postKey,
   readComment, readGridItem, readPerson, readPost, readProfile, readStory, readTag, readThread, readThreadHeader,
@@ -595,7 +595,8 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     /**
      * A list the page shows and no answer filled: its rows join the list's state, merged in place
      * (the DOM keeps what Instagram took off its page) or as the whole list, so a tapped page that
-     * comes later joins them rather than replacing them. `"span"` joins a run of a chat in place.
+     * comes later joins them rather than replacing them. `"span"` joins a read of a chat beside the
+     * messages it knows.
      */
     const domList = <T>(name: string, key: string | undefined, elements: () => Iterable<Element>, read: (element: Element) => T | null, keyOf: (element: Element) => string, merging: boolean | "span" = true, complete?: boolean) => {
       // Before any query: a list an answer filled is the answer's.
@@ -622,12 +623,18 @@ export function startPage(page: PageRuntime, readReels: ReturnType<typeof import
     };
     for (const { feed: name, key } of pageKeys(href)) {
       // A chat's page draws no `main`: its messages and header are read from the whole document.
-      // Instagram mounts only the messages near its view, so each read joins the run it shows and
-      // the messages it took off its page stay. The cap keeps the oldest rows: past it, a read of
-      // the newest messages no longer overlaps and replaces the list.
+      // Instagram mounts only the messages near its view, so each read joins the rows it shows
+      // beside the messages already known, and the messages it took off its page stay. The cap keeps the oldest rows: past it, a read of
+      // the newest messages no longer overlaps and replaces the list. A message read without layout
+      // keeps the side an earlier read found.
       if (name === FEEDS.messages) {
         const messages = index.messages();
-        domList(name, key, () => messages.rows, messages.read, messages.key, "span");
+        const sides = new Map((lists.get(idOf(name, key))?.rows ?? []).map(row => [row.key, (row.value as MessageView).mine]));
+        const read = (row: Element) => {
+          const message = messages.read(row);
+          return message?.mine === null ? { ...message, mine: sides.get(message.id) ?? null } : message;
+        };
+        domList(name, key, () => messages.rows, read, messages.key, "span");
         continue;
       }
       if (name === FEEDS.thread) {
