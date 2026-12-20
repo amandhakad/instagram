@@ -180,7 +180,7 @@ Phase 1 read the instagram.com mobile website in the Hacklet WebView on `emulato
 | Stories | `/stories/<user>/` | "View as <user>?" interstitial, then the player (decision-0006) |
 | Favorites, Following feeds | `/?variant=…` | An empty feed shows an `h3` heading and no `article` |
 | Create | `/` | The header Create icon opens the Post and Story menu; it opens a `[role=dialog]` with Post and Story. `/create/select/` is an account's profile, not a create page |
-| Chat | `/direct/t/<id>/` | The inbox stays in the DOM inside `[role=navigation]` with the account's own name in an `h2`; on Direct without bottom navigation only one valid username in that region can identify the sender. The chat title is the first `h2` outside it |
+| Chat | `/direct/t/<id>/` | The inbox stays in the DOM inside `[role=navigation]` with the account's own name in an `h2`; on Direct without bottom navigation only one valid username in that region can identify the sender. The chat title is the first `h2` outside it. Each message is `div[role=article][aria-roledescription=message]` around a `double_tappable_id.<id>` bubble with a hidden "Like message" label. Text is in `div[dir=auto]`, or `span[dir=auto]` for notices such as "Message unavailable". A shared video draws Instagram's play icon (`/images/mercury/…`) before its CDN thumbnail |
 
 ## Page module
 

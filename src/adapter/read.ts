@@ -614,11 +614,19 @@ export function messageKey(message: Element): string {
   return placed(message, message.ownerDocument.querySelectorAll(MESSAGE), base);
 }
 
-/** A message. Instagram marks no sender on one's own messages, only their place on the right. */
+/**
+ * A message. Instagram marks no sender on one's own messages, only their place on the right.
+ * Text sits in a `div[dir=auto]` or, on a notice such as "Message unavailable", a `span[dir=auto]`;
+ * the bubble's hidden label ("Like message") is never its text. A shared video draws Instagram's
+ * own play icon (a relative `/images/` path) before its CDN thumbnail, so the image is the first
+ * one from the CDN.
+ */
 export function readMessage(message: Element, id = messageKey(message), mine?: boolean): MessageView | null {
   const bubble = message.querySelector('[id^="double_tappable_id"]') ?? message;
-  const text = [...bubble.querySelectorAll("div[dir=auto]")].map(div => clean(div.textContent, 2000)).find(Boolean) ?? null;
-  const image = imageUrl([...bubble.querySelectorAll("img")].find(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))?.getAttribute("src"));
+  const text = [...bubble.querySelectorAll(":is(div, span)[dir=auto]")].filter(element => !element.closest("[hidden]"))
+    .map(element => clean(element.textContent, 2000)).find(Boolean) ?? null;
+  const image = [...bubble.querySelectorAll("img")].filter(img => !PROFILE_PICTURE.test(img.getAttribute("alt") ?? ""))
+    .map(img => imageUrl(img.getAttribute("src"))).find(Boolean) ?? null;
   const unsupported = !text && !image ? (bubble.querySelector('audio,[aria-label*="Voice"]') ? "Voice message" : "Message") : undefined;
   if (mine === undefined) {
     const rect = bubble.getBoundingClientRect();
